@@ -14,7 +14,9 @@ vars:
 tasks:
     electron:dev:
         desc: Run the Electron application via the Vite dev server (enables hot reloading).
-        cmd: npm run dev
+        cmds:
+            - task: electron:brand-dev
+            - npm run dev
         aliases:
             - dev
         deps:
@@ -24,9 +26,17 @@ tasks:
             NYXTERM_ENVFILE: "{{.ROOT_DIR}}/.env"
             NYXTERM_NOCONFIRMQUIT: "1"
 
+    electron:brand-dev:
+        desc: Rebrand the dev Electron.app (Dock name and icon) as NyxTerm on macOS.
+        internal: true
+        platforms: [darwin]
+        cmd: node build/scripts/brand-dev-electron.cjs
+
     electron:start:
         desc: Run the Electron application directly.
-        cmd: npm run start
+        cmds:
+            - task: electron:brand-dev
+            - npm run start
         aliases:
             - start
         deps:
@@ -37,7 +47,9 @@ tasks:
 
     electron:quickdev:
         desc: Run the Electron application via the Vite dev server (quick dev - arm64 only, no generate, no wsh).
-        cmd: npm run dev
+        cmds:
+            - task: electron:brand-dev
+            - npm run dev
         deps:
             - npm:install
             - build:backend:quickdev

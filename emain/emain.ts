@@ -4,6 +4,7 @@
 import { RpcApi } from "@/app/store/wshclientapi";
 import * as electron from "electron";
 import { globalEvents } from "emain/emain-events";
+import * as path from "path";
 import { sprintf } from "sprintf-js";
 import * as services from "../frontend/app/store/services";
 import { initElectronWshrpc, shutdownWshrpc } from "../frontend/app/store/wshrpcutil-base";
@@ -381,6 +382,12 @@ async function appMain() {
     const ready = await getWaveSrvReady();
     console.log("wavesrv ready signal received", ready, Date.now() - startTs, "ms");
     await electronApp.whenReady();
+    if (unamePlatform === "darwin" && isDev) {
+        // dev runs inside the stock Electron.app bundle, so without this the Dock shows Electron's icon
+        electronApp.dock?.setIcon(
+            path.join(getElectronAppBasePath(), "..", "public", "logos", "nyxterm-icon-macos-512.png")
+        );
+    }
     configureAuthKeyRequestInjection(electron.session.defaultSession);
     initIpcHandlers();
 
