@@ -27,8 +27,22 @@ if (!fs.existsSync(plist)) {
     process.exit(0);
 }
 
+// The Dock only shows a localized name when LSHasLocalizedDisplayName is set and the Info.plist name still matches
+// the bundle's file name ("Electron"), so the display name goes into InfoPlist.strings instead of Info.plist.
 for (const key of ["CFBundleName", "CFBundleDisplayName"]) {
-    execFileSync("plutil", ["-replace", key, "-string", DevAppName, plist]);
+    execFileSync("plutil", ["-replace", key, "-string", "Electron", plist]);
+}
+execFileSync("plutil", ["-replace", "LSHasLocalizedDisplayName", "-bool", "YES", plist]);
+const resourcesDir = path.join(appDir, "Contents", "Resources");
+const lprojDirs = fs.readdirSync(resourcesDir).filter((name) => name.endsWith(".lproj"));
+if (lprojDirs.length === 0) {
+    lprojDirs.push("en.lproj");
+}
+const infoStrings = `CFBundleName = "${DevAppName}";\nCFBundleDisplayName = "${DevAppName}";\n`;
+for (const lproj of lprojDirs) {
+    const dir = path.join(resourcesDir, lproj);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "InfoPlist.strings"), infoStrings);
 }
 execFileSync("plutil", ["-replace", "CFBundleIdentifier", "-string", DevBundleId, plist]);
 fs.copyFileSync(path.join(root, "build", "icon.icns"), path.join(appDir, "Contents", "Resources", "electron.icns"));
