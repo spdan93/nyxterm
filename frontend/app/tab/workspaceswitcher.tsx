@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { useWaveEnv, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import {
     ExpandableMenu,
@@ -19,7 +20,6 @@ import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { CSSProperties, forwardRef, useCallback, useEffect } from "react";
 import WorkspaceSVG from "../asset/workspace.svg";
 import { IconButton } from "../element/iconbutton";
-import { globalStore } from "@/app/store/jotaiStore";
 import { makeORef } from "../store/wos";
 import { waveEventSubscribeSingle } from "../store/wps";
 import { WorkspaceEditor } from "./workspaceeditor";
@@ -136,14 +136,14 @@ const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
                     {isActiveWorkspaceSaved ? (
                         <ExpandableMenuItem onClick={() => env.electron.createWorkspace()}>
                             <ExpandableMenuItemLeftElement>
-                                <i className="fa-sharp fa-solid fa-plus"></i>
+                                <i className="fa-solid fa-plus"></i>
                             </ExpandableMenuItemLeftElement>
                             <div className="content">Create new workspace</div>
                         </ExpandableMenuItem>
                     ) : (
                         <ExpandableMenuItem onClick={() => saveWorkspace()}>
                             <ExpandableMenuItemLeftElement>
-                                <i className="fa-sharp fa-solid fa-floppy-disk"></i>
+                                <i className="fa-solid fa-floppy-disk"></i>
                             </ExpandableMenuItemLeftElement>
                             <div className="content">Save workspace</div>
                         </ExpandableMenuItem>
@@ -203,7 +203,7 @@ const WorkspaceSwitcherItem = ({
         elemtype: "iconbutton",
         className: "window",
         noAction: true,
-        icon: isCurrentWorkspace ? "check" : "window",
+        icon: isCurrentWorkspace ? "check" : "window-maximize",
         title: isCurrentWorkspace ? "This is your current workspace" : "This workspace is open",
     };
 

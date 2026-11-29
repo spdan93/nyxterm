@@ -127,8 +127,7 @@ export const ConnStatusOverlay = React.memo(
         const [overlayRefCallback, _, domRect] = useDimensionsWithCallbackRef(30);
         const width = domRect?.width;
         const [showError, setShowError] = React.useState(false);
-        const wshConfigEnabled =
-            jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "conn:wshenabled")) ?? true;
+        const wshConfigEnabled = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "conn:wshenabled")) ?? true;
         const [showWshError, setShowWshError] = React.useState(false);
 
         React.useEffect(() => {
@@ -183,7 +182,7 @@ export const ConnStatusOverlay = React.memo(
         let reconDisplay = null;
         let reconClassName = "outlined grey";
         if (width && width < 350) {
-            reconDisplay = <i className="fa-sharp fa-solid fa-rotate-right"></i>;
+            reconDisplay = <i className="fa-solid fa-rotate-right"></i>;
             reconClassName = clsx(reconClassName, "text-[12px] py-[5px] px-[6px]");
         } else {
             reconDisplay = "Reconnect";

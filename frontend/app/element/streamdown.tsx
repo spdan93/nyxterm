@@ -166,7 +166,7 @@ const CodeBlock = ({ children, onClickExecute, codeBlockMaxWidthAtom }: CodeBloc
                         <IconButton
                             decl={{
                                 elemtype: "iconbutton",
-                                icon: "regular@square-terminal",
+                                icon: "terminal",
                                 click: handleExecute,
                             }}
                         />

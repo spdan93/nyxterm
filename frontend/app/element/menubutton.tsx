@@ -15,7 +15,7 @@ const MenuButtonComponent = ({ items, className, text, title }: MenuButtonProps)
                     title={title}
                 >
                     <div>{text}</div>
-                    <i className="fa-sharp fa-solid fa-angle-down"></i>
+                    <i className="fa-solid fa-angle-down"></i>
                 </Button>
             </FlyoutMenu>
         </div>

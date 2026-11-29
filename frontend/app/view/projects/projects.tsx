@@ -276,7 +276,7 @@ const ProjectRow = React.memo(({ project, model }: { project: ProjectEntry; mode
     return (
         <div className="group flex flex-col gap-1 rounded px-3 py-2 hover:bg-hover">
             <div className="flex items-center gap-2">
-                <i className="fa-sharp fa-solid fa-folder text-accent" />
+                <i className="fa-solid fa-folder text-accent" />
                 <span className="font-semibold text-primary truncate">{project.name}</span>
                 {project.connection !== "local" && (
                     <span className="text-xs text-muted rounded border border-border px-1">{project.connection}</span>
@@ -287,7 +287,7 @@ const ProjectRow = React.memo(({ project, model }: { project: ProjectEntry; mode
                     title="Open a new terminal here"
                     onClick={() => model.openTerminalAt(project)}
                 >
-                    <i className="fa-sharp fa-solid fa-terminal" />
+                    <i className="fa-solid fa-terminal" />
                 </button>
             </div>
             <div className="text-xs text-muted truncate" title={project.cwd}>

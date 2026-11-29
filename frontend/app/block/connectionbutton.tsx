@@ -84,7 +84,7 @@ export const ConnectionButton = React.memo(
                     showDisconnectedSlash = true;
                 } else if (connStatus?.connhealthstatus === "degraded" || connStatus?.connhealthstatus === "stalled") {
                     color = "var(--warning-color)";
-                    iconName = "signal-bars-slash";
+                    iconName = "link-slash";
                     if (connStatus.connhealthstatus === "degraded") {
                         titleText = "Connection degraded: " + connection;
                     } else {

@@ -21,7 +21,7 @@ const ErrorDisplay = memo(({ message, variant = "error" }: ErrorDisplayProps) =>
 
     return (
         <div className={`${baseClasses} ${variantClasses}`}>
-            <i className={`fa-sharp fa-solid ${icon}`} />
+            <i className={`fa-solid ${icon}`} />
             <span>{message}</span>
         </div>
     );
@@ -31,7 +31,7 @@ ErrorDisplay.displayName = "ErrorDisplay";
 const LoadingSpinner = memo(({ message }: { message: string }) => {
     return (
         <div className="flex flex-col items-center justify-center gap-3 py-12">
-            <i className="fa-sharp fa-solid fa-spinner fa-spin text-2xl text-zinc-400" />
+            <i className="fa-solid fa-spinner fa-spin text-2xl text-zinc-400" />
             <span className="text-zinc-400">{message}</span>
         </div>
     );
@@ -41,14 +41,14 @@ LoadingSpinner.displayName = "LoadingSpinner";
 const EmptyState = memo(({ onAddSecret }: { onAddSecret: () => void }) => {
     return (
         <div className="flex flex-col items-center justify-center gap-4 py-12 h-full bg-zinc-800/50 rounded-lg">
-            <i className="fa-sharp fa-solid fa-key text-4xl text-zinc-600" />
+            <i className="fa-solid fa-key text-4xl text-zinc-600" />
             <h3 className="text-lg font-semibold text-zinc-400">No Secrets</h3>
             <p className="text-zinc-500">Add a secret to get started</p>
             <button
                 className="flex items-center gap-2 px-4 py-2 bg-accent-600 hover:bg-accent-500 rounded cursor-pointer transition-colors"
                 onClick={onAddSecret}
             >
-                <i className="fa-sharp fa-solid fa-plus" />
+                <i className="fa-solid fa-plus" />
                 <span className="font-medium">Add New Secret</span>
             </button>
         </div>
@@ -60,7 +60,7 @@ const CLIInfoBubble = memo(() => {
     return (
         <div className="flex flex-col gap-2 p-4 m-4 bg-zinc-800/50 rounded-lg">
             <div className="flex items-center gap-2">
-                <i className="fa-sharp fa-solid fa-terminal text-zinc-400" />
+                <i className="fa-solid fa-terminal text-zinc-400" />
                 <div className="text-sm font-medium text-zinc-300">CLI Access</div>
             </div>
             <div className="font-mono text-xs bg-black/20 px-3 py-2 rounded leading-relaxed text-zinc-300">
@@ -93,9 +93,9 @@ const SecretListView = memo(({ secretNames, onSelectSecret, onAddSecret }: Secre
                         )}
                         onClick={() => onSelectSecret(name)}
                     >
-                        <i className="fa-sharp fa-solid fa-key text-accent-500" />
+                        <i className="fa-solid fa-key text-accent-500" />
                         <span className="flex-1 font-mono">{name}</span>
-                        <i className="fa-sharp fa-solid fa-chevron-right text-zinc-500 text-sm" />
+                        <i className="fa-solid fa-chevron-right text-zinc-500 text-sm" />
                     </div>
                 ))}
                 <div
@@ -104,7 +104,7 @@ const SecretListView = memo(({ secretNames, onSelectSecret, onAddSecret }: Secre
                     )}
                     onClick={onAddSecret}
                 >
-                    <i className="fa-sharp fa-solid fa-plus text-accent-500" />
+                    <i className="fa-solid fa-plus text-accent-500" />
                     <span className="font-medium text-accent-500">Add New Secret</span>
                 </div>
             </div>
@@ -184,7 +184,7 @@ const AddSecretForm = memo(
                     >
                         {isLoading ? (
                             <>
-                                <i className="fa-sharp fa-solid fa-spinner fa-spin" />
+                                <i className="fa-solid fa-spinner fa-spin" />
                                 Adding...
                             </>
                         ) : (
@@ -216,7 +216,7 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
     return (
         <div className="flex flex-col gap-4 min-h-full p-6 bg-zinc-800/50 rounded-lg">
             <div className="flex items-center gap-2">
-                <i className="fa-sharp fa-solid fa-key text-accent-500" />
+                <i className="fa-solid fa-key text-accent-500" />
                 <h3 className="text-lg font-semibold">{secretName}</h3>
             </div>
             <div className="flex flex-col gap-2">
@@ -245,7 +245,7 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
                         The current secret value is not shown by default for security purposes.{" "}
                         {isLoading ? (
                             <span className="text-zinc-500">
-                                <i className="fa-sharp fa-solid fa-spinner fa-spin" /> Loading...
+                                <i className="fa-solid fa-spinner fa-spin" /> Loading...
                             </span>
                         ) : (
                             <button
@@ -268,12 +268,12 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
                 >
                     {isLoading ? (
                         <>
-                            <i className="fa-sharp fa-solid fa-spinner fa-spin" />
+                            <i className="fa-solid fa-spinner fa-spin" />
                             Deleting...
                         </>
                     ) : (
                         <>
-                            <i className="fa-sharp fa-solid fa-trash" />
+                            <i className="fa-solid fa-trash" />
                             Delete
                         </>
                     )}
@@ -293,7 +293,7 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
                     >
                         {isLoading ? (
                             <>
-                                <i className="fa-sharp fa-solid fa-spinner fa-spin" />
+                                <i className="fa-solid fa-spinner fa-spin" />
                                 Saving...
                             </>
                         ) : (

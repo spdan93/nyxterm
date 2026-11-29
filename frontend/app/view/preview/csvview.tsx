@@ -180,9 +180,9 @@ const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
                                         >
                                             {flexRender(header.column.columnDef.header, header.getContext())}
                                             {header.column.getIsSorted() === "asc" ? (
-                                                <i className="sort-icon fa-sharp fa-solid fa-sort-up"></i>
+                                                <i className="sort-icon fa-solid fa-sort-up"></i>
                                             ) : header.column.getIsSorted() === "desc" ? (
-                                                <i className="sort-icon fa-sharp fa-solid fa-sort-down"></i>
+                                                <i className="sort-icon fa-solid fa-sort-down"></i>
                                             ) : null}
                                         </div>
                                     )}

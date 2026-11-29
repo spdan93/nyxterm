@@ -236,12 +236,12 @@ const EmojiPalette = memo(({ className, placement, onSelect }: EmojiPaletteProps
         <div className={clsx("emoji-palette", className)}>
             <Popover placement={placement}>
                 <PopoverButton className="ghost grey">
-                    <i className="fa-sharp fa-solid fa-face-smile"></i>
+                    <i className="fa-solid fa-face-smile"></i>
                 </PopoverButton>
                 <PopoverContent className="emoji-palette-content">
                     <InputGroup>
                         <InputLeftElement>
-                            <i className="fa-sharp fa-solid fa-magnifying-glass"></i>
+                            <i className="fa-solid fa-magnifying-glass"></i>
                         </InputLeftElement>
                         <Input placeholder="Search emojis..." value={searchTerm} onChange={handleSearchChange} />
                     </InputGroup>

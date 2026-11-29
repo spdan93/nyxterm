@@ -113,7 +113,7 @@ const QuickTips = () => {
                     </div>
                     <div className="flex items-center gap-3 p-2 rounded-md hover:bg-white/5 transition-colors">
                         <IconBox variant="secondary">
-                            <i className="fa-solid fa-sharp fa-laptop fa-fw" />
+                            <i className="fa-solid fa-laptop fa-fw" />
                         </IconBox>
                         <div className="flex flex-col gap-0.5 flex-1">
                             <span className="text-[15px]">Connect to a remote server</span>
@@ -122,13 +122,13 @@ const QuickTips = () => {
                     </div>
                     <div className="flex items-center gap-3 p-2 rounded-md hover:bg-white/5 transition-colors">
                         <IconBox variant="secondary">
-                            <i className="fa-solid fa-sharp fa-cog fa-fw" />
+                            <i className="fa-solid fa-cog fa-fw" />
                         </IconBox>
                         <span className="text-[15px]">Block Settings</span>
                     </div>
                     <div className="flex items-center gap-3 p-2 rounded-md hover:bg-white/5 transition-colors">
                         <IconBox variant="secondary">
-                            <i className="fa-solid fa-sharp fa-xmark-large fa-fw" />
+                            <i className="fa-solid fa-xmark fa-fw" />
                         </IconBox>
                         <div className="flex flex-col gap-0.5 flex-1">
                             <span className="text-[15px]">Close Block</span>
@@ -244,7 +244,7 @@ const QuickTips = () => {
                 <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-3 p-2 rounded-md hover:bg-white/5 transition-colors">
                         <IconBox variant="secondary">
-                            <i className="fa-solid fa-sharp fa-computer-mouse fa-fw" />
+                            <i className="fa-solid fa-computer-mouse fa-fw" />
                         </IconBox>
                         <span>
                             <b>Tabs</b> - Right click any tab to change backgrounds or rename.
@@ -252,7 +252,7 @@ const QuickTips = () => {
                     </div>
                     <div className="flex items-center gap-3 p-2 rounded-md hover:bg-white/5 transition-colors">
                         <IconBox variant="secondary">
-                            <i className="fa-solid fa-sharp fa-cog fa-fw" />
+                            <i className="fa-solid fa-cog fa-fw" />
                         </IconBox>
                         <span>
                             <b>Web View</b> - Click the gear in the web view to set your homepage
@@ -260,7 +260,7 @@ const QuickTips = () => {
                     </div>
                     <div className="flex items-center gap-3 p-2 rounded-md hover:bg-white/5 transition-colors">
                         <IconBox variant="secondary">
-                            <i className="fa-solid fa-sharp fa-cog fa-fw" />
+                            <i className="fa-solid fa-cog fa-fw" />
                         </IconBox>
                         <span>
                             <b>Terminal</b> - Click the gear in the terminal to set your terminal theme and font size
@@ -277,7 +277,7 @@ const QuickTips = () => {
                 <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
                     <div className="flex items-center gap-3 p-3 rounded-md bg-black/20 hover:bg-black/30 transition-colors cursor-pointer">
                         <IconBox variant="secondary">
-                            <i className="fa-solid fa-sharp fa-book fa-fw" />
+                            <i className="fa-solid fa-book fa-fw" />
                         </IconBox>
                         <a
                             target="_blank"

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
-import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { openProjectLayout } from "@/app/view/projectexplorer/projectlayout";
 import { useWaveEnv, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { shouldIncludeWidgetForWorkspace } from "@/app/workspace/widgetfilter";
@@ -83,7 +82,7 @@ const Widget = memo(({ widget, mode, env }: WidgetPropsType) => {
             divOnClick={() => handleWidgetSelect(widget, env)}
         >
             <div style={{ color: widget.color }}>
-                <i className={makeIconClass(widget.icon, true, { defaultIcon: "browser" })}></i>
+                <i className={makeIconClass(widget.icon, true, { defaultIcon: "globe" })}></i>
             </div>
             {mode === "normal" && !isBlank(widget.label) ? (
                 <div

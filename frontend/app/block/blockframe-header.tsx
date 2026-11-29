@@ -101,7 +101,7 @@ const HeaderTextElems = React.memo(({ viewModel, blockId, preview, error }: Head
         headerTextElems.push(
             <div className="iconbutton disabled" key="controller-status" onClick={copyHeaderErr}>
                 <i
-                    className="fa-sharp fa-solid fa-triangle-exclamation"
+                    className="fa-solid fa-triangle-exclamation"
                     title={"Error Rendering View Header: " + error.message}
                 />
             </div>
@@ -197,7 +197,7 @@ const HeaderEndIcons = React.memo(({ viewModel, nodeModel, blockId }: HeaderEndI
 
     const closeDecl: IconButtonDecl = {
         elemtype: "iconbutton",
-        icon: "xmark-large",
+        icon: "xmark",
         title: "Close",
         click: () => uxCloseBlock(nodeModel.blockId),
     };
@@ -282,7 +282,7 @@ const BlockFrame_Header = ({
             )}
             {useTermHeader && badge && (
                 <div className="pointer-events-none flex items-center px-1" style={{ color: badge.color || "#fbbf24" }}>
-                    <i className={makeIconClass(badge.icon, true, { defaultIcon: "circle-small" })} />
+                    <i className={makeIconClass(badge.icon, true, { defaultIcon: "circle" })} />
                 </div>
             )}
             <HeaderTextElems viewModel={viewModel} blockId={nodeModel.blockId} preview={preview} error={error} />

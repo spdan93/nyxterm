@@ -128,7 +128,7 @@ export class TermViewModel implements ViewModel {
                 return [
                     {
                         elemtype: "iconbutton",
-                        icon: "square-terminal",
+                        icon: "terminal",
                         title: "Switch back to Terminal",
                         click: () => {
                             this.setTermMode("term");
@@ -185,7 +185,7 @@ export class TermViewModel implements ViewModel {
                         } else {
                             rtn.push({
                                 elemtype: "iconbutton",
-                                icon: "xmark-large",
+                                icon: "xmark",
                                 iconColor: "var(--error-color)",
                                 title: "Exit Code: " + fullShellProcStatus?.shellprocexitcode,
                                 noAction: true,

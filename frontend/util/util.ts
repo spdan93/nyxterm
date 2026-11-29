@@ -149,13 +149,10 @@ function makeIconClass(icon: string, fw: boolean, opts?: { spin?: boolean; defau
         baseClass = `fa fa-solid fa-${icon}`;
     } else if (icon.match(/^regular@[a-z0-9-]+$/)) {
         icon = icon.replace(/^regular@/, "");
-        baseClass = `fa fa-sharp fa-regular fa-${icon}`;
+        baseClass = `fa fa-regular fa-${icon}`;
     } else if (icon.match(/^brands@[a-z0-9-]+$/)) {
         icon = icon.replace(/^brands@/, "");
         baseClass = `fa fa-brands fa-${icon}`;
-    } else if (icon.match(/^custom@[a-z0-9-]+$/)) {
-        icon = icon.replace(/^custom@/, "");
-        baseClass = `fa fa-kit fa-${icon}`;
     } else {
         if (opts?.defaultIcon != null) {
             return makeIconClass(opts.defaultIcon, fw, { spin: opts?.spin });

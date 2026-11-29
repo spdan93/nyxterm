@@ -144,14 +144,14 @@ const SearchComponent = ({
 
     const closeDecl: IconButtonDecl = {
         elemtype: "iconbutton",
-        icon: "xmark-large",
+        icon: "xmark",
         title: "Close (Esc)",
         click: () => setIsOpen(false),
     };
 
-    const regexDecl = createToggleButtonDecl(regexAtom, "custom@regex", "Regular Expression");
-    const wholeWordDecl = createToggleButtonDecl(wholeWordAtom, "custom@whole-word", "Whole Word");
-    const caseSensitiveDecl = createToggleButtonDecl(caseSensitiveAtom, "custom@case-sensitive", "Case Sensitive");
+    const regexDecl = createToggleButtonDecl(regexAtom, "asterisk", "Regular Expression");
+    const wholeWordDecl = createToggleButtonDecl(wholeWordAtom, "w", "Whole Word");
+    const caseSensitiveDecl = createToggleButtonDecl(caseSensitiveAtom, "font", "Case Sensitive");
 
     return (
         <>

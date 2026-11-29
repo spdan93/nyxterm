@@ -10,7 +10,7 @@ import {
     transformBlocks,
 } from "@/app/element/markdown-util";
 import remarkMermaidToTag from "@/app/element/remark-mermaid-to-tag";
-import { boundNumber, useAtomValueSafe, cn } from "@/util/util";
+import { boundNumber, cn, useAtomValueSafe } from "@/util/util";
 import clsx from "clsx";
 import { Atom } from "jotai";
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from "overlayscrollbars-react";
@@ -171,7 +171,7 @@ const CodeBlock = ({ children, onClickExecute }: CodeBlockProps) => {
                     <IconButton
                         decl={{
                             elemtype: "iconbutton",
-                            icon: "regular@square-terminal",
+                            icon: "terminal",
                             click: handleExecute,
                         }}
                     />

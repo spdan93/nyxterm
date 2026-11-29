@@ -49,7 +49,7 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
                 {renderBackdrop(onClickBackdrop)}
                 <div ref={ref} className={clsx(`modal`, className)}>
                     <Button className="grey ghost modal-close-btn" onClick={onClose} title="Close (ESC)">
-                        <i className="fa-sharp fa-solid fa-xmark"></i>
+                        <i className="fa-solid fa-xmark"></i>
                     </Button>
                     <div className="content-wrapper">
                         <ModalContent>{children}</ModalContent>

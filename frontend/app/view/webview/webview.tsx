@@ -155,7 +155,7 @@ export class WebViewModel implements ViewModel {
             if (mediaPlaying) {
                 divChildren.push({
                     elemtype: "iconbutton",
-                    icon: mediaMuted ? "volume-slash" : "volume",
+                    icon: mediaMuted ? "volume-xmark" : "volume-high",
                     click: this.handleMuteChange.bind(this),
                 });
             }
@@ -1032,7 +1032,7 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
             fireAndForget(() => openLink(newUrl, true));
         };
         const startLoadingHandler = () => {
-            model.setRefreshIcon("xmark-large");
+            model.setRefreshIcon("xmark");
             model.setIsLoading(true);
             webview.style.backgroundColor = "transparent";
         };

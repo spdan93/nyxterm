@@ -70,7 +70,7 @@ export const TabBarMockTabs: PreviewTabEntry[] = [
         tabName: "A Very Long Tab Name To Show Truncation",
         badges: [
             { badgeid: "01958000-0000-7000-0000-000000000003", icon: "bell", color: "#f87171", priority: 2 },
-            { badgeid: "01958000-0000-7000-0000-000000000004", icon: "circle-small", color: "#fbbf24", priority: 1 },
+            { badgeid: "01958000-0000-7000-0000-000000000004", icon: "circle", color: "#fbbf24", priority: 1 },
         ],
     },
     { tabId: "preview-tab-5", tabName: "Agent" },

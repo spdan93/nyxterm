@@ -4,6 +4,7 @@
 import { recordTEvent } from "@/app/store/global";
 import { TermViewModel } from "@/app/view/term/term-model";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
+import { AppDocsUrl } from "@/util/branding";
 import * as util from "@/util/util";
 import { cn } from "@/util/util";
 import {
@@ -17,7 +18,6 @@ import {
     useHover,
     useInteractions,
 } from "@floating-ui/react";
-import { AppDocsUrl } from "@/util/branding";
 import * as jotai from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { BlockEnv } from "./blockenv";
@@ -53,7 +53,7 @@ function StandardSessionContent({ viewModel, onClose }: StandardSessionContentPr
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
-                <i className="fa-sharp fa-regular fa-shield text-muted" />
+                <i className="fa-solid fa-shield opacity-50 text-muted" />
                 Standard SSH Session
             </div>
             <div className="text-xs text-secondary leading-relaxed">
@@ -80,7 +80,7 @@ function DurableAttachedContent({ onClose }: DurableAttachedContentProps) {
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
-                <i className="fa-sharp fa-solid fa-shield text-sky-500" />
+                <i className="fa-solid fa-shield text-sky-500" />
                 Durable Session (Attached)
             </div>
             <div className="text-xs text-secondary leading-relaxed">
@@ -100,7 +100,7 @@ function DurableDetachedContent({ onClose }: DurableDetachedContentProps) {
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
-                <i className="fa-sharp fa-solid fa-shield text-sky-300" />
+                <i className="fa-solid fa-shield text-sky-300" />
                 Durable Session (Detached)
             </div>
             <div className="text-xs text-secondary leading-relaxed">
@@ -128,7 +128,7 @@ function DurableAwaitingStart({ connected, viewModel, onClose }: DurableAwaiting
         return (
             <div className="flex flex-col gap-2 max-w-[280px]">
                 <div className="font-semibold text-sm flex items-center gap-2 text-secondary whitespace-nowrap">
-                    <i className="fa-sharp fa-solid fa-shield text-muted" />
+                    <i className="fa-solid fa-shield text-muted" />
                     Durable Session (Awaiting Connection)
                 </div>
                 <div className="text-xs text-secondary leading-relaxed">
@@ -142,7 +142,7 @@ function DurableAwaitingStart({ connected, viewModel, onClose }: DurableAwaiting
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary whitespace-nowrap">
-                <i className="fa-sharp fa-solid fa-shield text-muted" />
+                <i className="fa-solid fa-shield text-muted" />
                 Durable Session (Awaiting Start)
             </div>
             <div className="text-xs text-secondary leading-relaxed">
@@ -168,7 +168,7 @@ function DurableStartingContent({ onClose }: DurableStartingContentProps) {
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
-                <i className="fa-sharp fa-solid fa-shield text-sky-300" />
+                <i className="fa-solid fa-shield text-sky-300" />
                 Durable Session (Starting)
             </div>
             <div className="text-xs text-secondary leading-relaxed">The durable session is starting.</div>
@@ -213,7 +213,7 @@ function DurableEndedContent({ doneReason, startupError, viewModel, onClose }: D
         return (
             <div className="flex flex-col gap-2 max-w-[280px]">
                 <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
-                    <i className="fa-sharp fa-solid fa-shield text-muted" />
+                    <i className="fa-solid fa-shield text-muted" />
                     {titleText}
                 </div>
                 <div className="text-xs text-secondary leading-relaxed">{descriptionText}</div>
@@ -233,7 +233,7 @@ function DurableEndedContent({ doneReason, startupError, viewModel, onClose }: D
                     className="bg-zinc-700 text-foreground rounded px-3 py-1.5 text-xs font-medium hover:bg-zinc-600 transition-colors cursor-pointer flex items-center justify-center gap-2"
                     onClick={handleRestartAsStandard}
                 >
-                    <i className="fa-sharp fa-regular fa-shield text-muted" />
+                    <i className="fa-solid fa-shield opacity-50 text-muted" />
                     Restart as Standard
                 </button>
                 <LearnMoreButton />
@@ -244,7 +244,7 @@ function DurableEndedContent({ doneReason, startupError, viewModel, onClose }: D
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
-                <i className="fa-sharp fa-solid fa-shield text-muted" />
+                <i className="fa-solid fa-shield text-muted" />
                 {titleText}
             </div>
             <div className="text-xs text-secondary leading-relaxed">{descriptionText}</div>
@@ -300,11 +300,10 @@ function getContentToRender(
 
 function getIconProps(jobStatus: BlockJobStatusData, connStatus: ConnStatus, isConfigedDurable?: boolean | null) {
     let color = "text-muted";
-    let iconType: "fa-solid" | "fa-regular" = "fa-solid";
+    const iconType = "fa-solid";
 
     if (isConfigedDurable === false) {
-        color = "text-muted";
-        iconType = "fa-regular";
+        color = "text-muted opacity-50";
         return { color, iconType };
     }
 
@@ -413,7 +412,7 @@ export function DurableSessionFlyover({
     return (
         <>
             <div ref={refs.setReference} {...getReferenceProps()} className={divClassName}>
-                <i className={`fa-sharp ${durableIconType} fa-shield ${durableIconColor}`} />
+                <i className={`${durableIconType} fa-shield ${durableIconColor}`} />
             </div>
             {isOpen && (
                 <FloatingPortal>

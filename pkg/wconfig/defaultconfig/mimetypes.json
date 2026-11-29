@@ -19,7 +19,7 @@
         "color": "var(--term-bright-blue)"
     },
     "font": {
-        "icon": "book-font"
+        "icon": "font"
     },
     "image": {
         "icon": "file-image"

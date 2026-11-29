@@ -256,7 +256,7 @@ function LauncherView({ blockId, model }: ViewComponentProps<LauncherViewModel>)
                         <div style={{ color: widget.color }}>
                             <i
                                 className={makeIconClass(widget.icon, true, {
-                                    defaultIcon: "browser",
+                                    defaultIcon: "globe",
                                 })}
                             />
                         </div>

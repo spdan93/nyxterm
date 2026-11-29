@@ -228,7 +228,7 @@ const TypeAheadModal = ({
                         placeholder={label}
                     />
                     <InputRightElement>
-                        <i className="fa-regular fa-magnifying-glass"></i>
+                        <i className="fa-solid fa-magnifying-glass"></i>
                     </InputRightElement>
                 </InputGroup>
                 <div

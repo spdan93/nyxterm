@@ -295,7 +295,7 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
     if (status == null && error != null) {
         return (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-sm">
-                <i className="fa-sharp fa-solid fa-triangle-exclamation text-error" />
+                <i className="fa-solid fa-triangle-exclamation text-error" />
                 <div className="break-all text-error">{error}</div>
             </div>
         );
@@ -317,7 +317,7 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
     if (groups.length === 0) {
         return (
             <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-sm text-muted">
-                <i className="fa-sharp fa-solid fa-check text-success" />
+                <i className="fa-solid fa-check text-success" />
                 No changes
             </div>
         );
@@ -335,7 +335,7 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
                         >
                             <i
                                 className={cn(
-                                    "fa-sharp fa-solid w-3 text-[10px]",
+                                    "fa-solid w-3 text-[10px]",
                                     isCollapsed ? "fa-chevron-right" : "fa-chevron-down"
                                 )}
                             />

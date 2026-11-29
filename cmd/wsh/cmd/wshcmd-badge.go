@@ -68,7 +68,7 @@ func badgeRun(cmd *cobra.Command, args []string) (rtnErr error) {
 	if badgeClear {
 		eventData.Clear = true
 	} else {
-		icon := "circle-small"
+		icon := "circle"
 		if len(args) > 0 {
 			icon = args[0]
 		}

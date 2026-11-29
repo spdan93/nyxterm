@@ -1,7 +1,7 @@
 {
     "defwidget@terminal": {
         "display:order": -5,
-        "icon": "square-terminal",
+        "icon": "terminal",
         "label": "terminal",
         "blockdef": {
             "meta": {
@@ -63,7 +63,7 @@
     },
     "defwidget@processviewer": {
         "display:order": -1,
-        "icon": "list-tree",
+        "icon": "folder-tree",
         "label": "processes",
         "blockdef": {
             "meta": {

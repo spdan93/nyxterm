@@ -677,7 +677,7 @@ const ActionStatusBar = React.memo(function ActionStatusBar({ model }: { model: 
                     className="ml-2 shrink-0 flex items-center justify-center w-4 h-4 rounded hover:bg-white/10 transition-colors cursor-pointer text-secondary hover:text-primary"
                     onClick={() => model.clearActionStatus()}
                 >
-                    <i className="fa-sharp fa-solid fa-xmark text-[10px]" />
+                    <i className="fa-solid fa-xmark text-[10px]" />
                 </button>
             )}
         </div>
@@ -769,7 +769,7 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                         className={`shrink-0 flex items-center justify-center w-4 h-4 rounded hover:bg-white/10 transition-colors cursor-pointer hover:text-primary ${searchOpen ? "text-primary" : "text-secondary"}`}
                         onClick={() => (searchOpen ? model.closeSearch() : model.openSearch())}
                     >
-                        <i className="fa-sharp fa-solid fa-magnifying-glass text-[10px]" />
+                        <i className="fa-solid fa-magnifying-glass text-[10px]" />
                     </button>
                 </Tooltip>
             </div>
@@ -825,7 +825,7 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                         className={`shrink-0 ml-1 flex items-center justify-center w-4 h-4 rounded hover:bg-white/10 transition-colors cursor-pointer hover:text-primary ${searchOpen ? "text-primary" : "text-secondary"}`}
                         onClick={() => (searchOpen ? model.closeSearch() : model.openSearch())}
                     >
-                        <i className="fa-sharp fa-solid fa-magnifying-glass text-[10px]" />
+                        <i className="fa-solid fa-magnifying-glass text-[10px]" />
                     </button>
                 </Tooltip>
             </div>
@@ -868,7 +868,7 @@ const SearchBar = React.memo(function SearchBar({ model }: { model: ProcessViewe
                 className="shrink-0 flex items-center justify-center w-4 h-4 rounded hover:bg-white/10 transition-colors cursor-pointer text-secondary hover:text-primary"
                 onClick={() => model.closeSearch()}
             >
-                <i className="fa-sharp fa-solid fa-xmark text-[10px]" />
+                <i className="fa-solid fa-xmark text-[10px]" />
             </button>
         </div>
     );

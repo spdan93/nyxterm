@@ -35,7 +35,7 @@ var WorkspaceColors = [...]string{
 
 var WorkspaceIcons = [...]string{
 	"terminal",
-	"triangle",
+	"cube",
 	"star",
 	"heart",
 	"bolt",

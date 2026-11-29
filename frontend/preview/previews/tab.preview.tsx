@@ -23,8 +23,8 @@ const tabDefs: PreviewTabEntry[] = [
         active: true,
         badges: [
             { badgeid: "b2", icon: "circle-check", color: "#4ade80", priority: 3 },
-            { badgeid: "b1", icon: "circle-small", color: "#fbbf24", priority: 1 },
-            { badgeid: "b3", icon: "circle-small", color: "red", priority: 1 },
+            { badgeid: "b1", icon: "circle", color: "#fbbf24", priority: 1 },
+            { badgeid: "b3", icon: "circle", color: "red", priority: 1 },
         ],
     },
     {
@@ -33,7 +33,7 @@ const tabDefs: PreviewTabEntry[] = [
         active: false,
         badges: [
             { badgeid: "b2", icon: "bell", color: "#4ade80", priority: 3 },
-            { badgeid: "b1", icon: "circle-small", color: "red", priority: 1 },
+            { badgeid: "b1", icon: "circle", color: "red", priority: 1 },
         ],
     },
     { tabId: "preview-tab-3", tabName: "T3", active: false, flagColor: "#4ade80" },
@@ -41,7 +41,7 @@ const tabDefs: PreviewTabEntry[] = [
         tabId: "preview-tab-4",
         tabName: "1 Badge",
         active: false,
-        badges: [{ badgeid: "b1", icon: "circle-small", color: "#fbbf24", priority: 1 }],
+        badges: [{ badgeid: "b1", icon: "circle", color: "#fbbf24", priority: 1 }],
         flagColor: "#fbbf24",
     },
     {
@@ -49,7 +49,7 @@ const tabDefs: PreviewTabEntry[] = [
         tabName: "3 Badges",
         active: false,
         badges: [
-            { badgeid: "b1", icon: "circle-small", color: "#fbbf24", priority: 1 },
+            { badgeid: "b1", icon: "circle", color: "#fbbf24", priority: 1 },
             { badgeid: "b2", icon: "circle-check", color: "#4ade80", priority: 3 },
             { badgeid: "b3", icon: "triangle-exclamation", color: "#f87171", priority: 2 },
             { badgeid: "b4", icon: "bell", color: "#f87171", priority: 2 },

@@ -164,7 +164,7 @@ const FlyoutMenuComponent = memo(
                                 ) : (
                                     <div key={key} {...menuItemProps}>
                                         <span className="label">{item.label}</span>
-                                        {item.subItems && <i className="fa-sharp fa-solid fa-chevron-right"></i>}
+                                        {item.subItems && <i className="fa-solid fa-chevron-right"></i>}
                                     </div>
                                 );
 
@@ -269,7 +269,7 @@ const SubMenu = memo(
                     ) : (
                         <div key={newKey} {...menuItemProps}>
                             <span className="label">{item.label}</span>
-                            {item.subItems && <i className="fa-sharp fa-solid fa-chevron-right"></i>}
+                            {item.subItems && <i className="fa-solid fa-chevron-right"></i>}
                         </div>
                     );
 

@@ -93,7 +93,7 @@ const ModeBar = React.memo(function ModeBar({ model }: { model: ProjectExplorerV
             <ModeTab model={model} mode="changes" active={mode === "changes"} label="Changes" count={changeCount} />
             {branch ? (
                 <div className="ml-auto flex min-w-0 items-center gap-1 px-1 text-xs text-muted" title={branch}>
-                    <i className="fa-sharp fa-solid fa-code-branch text-[10px]" />
+                    <i className="fa-solid fa-code-branch text-[10px]" />
                     <span className="truncate">{branch}</span>
                 </div>
             ) : null}
@@ -143,7 +143,7 @@ const ExplorerTree = React.memo(function ExplorerTree({ model }: { model: Projec
     if (error != null) {
         return (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-sm">
-                <i className="fa-sharp fa-solid fa-triangle-exclamation text-error" />
+                <i className="fa-solid fa-triangle-exclamation text-error" />
                 <div className="text-error break-all">{error}</div>
                 <button
                     className="mt-1 rounded px-2 py-1 bg-accent/80 text-primary hover:bg-accent transition-colors cursor-pointer"
