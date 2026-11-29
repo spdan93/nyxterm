@@ -1,0 +1,376 @@
+// Copyright 2026, Command Line Inc.
+// SPDX-License-Identifier: Apache-2.0
+
+import { globalStore } from "@/app/store/jotaiStore";
+import { WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
+import { cn, fireAndForget, isBlank, isLocalConnName, makeIconClass } from "@/util/util";
+import * as jotai from "jotai";
+import * as React from "react";
+
+type ProjectsEnv = WaveEnvSubset<{
+    electron: {
+        setActiveTab: WaveEnv["electron"]["setActiveTab"];
+        switchWorkspace: WaveEnv["electron"]["switchWorkspace"];
+    };
+    atoms: {
+        workspace: WaveEnv["atoms"]["workspace"];
+    };
+    services: {
+        workspace: WaveEnv["services"]["workspace"];
+        object: WaveEnv["services"]["object"];
+    };
+    createBlock: WaveEnv["createBlock"];
+}>;
+
+type ProjectLocation = {
+    workspaceId: string;
+    workspaceName: string;
+    tabId: string;
+    tabName: string;
+    blockId: string;
+};
+
+type ProjectEntry = {
+    key: string;
+    name: string;
+    cwd: string;
+    connection: string;
+    locations: ProjectLocation[];
+};
+
+type WorkspaceSummary = {
+    oid: string;
+    name: string;
+    icon: string;
+    color: string;
+    tabCount: number;
+    termCount: number;
+    isOpen: boolean;
+};
+
+type ProjectsData = {
+    workspaces: WorkspaceSummary[];
+    projects: ProjectEntry[];
+    tabCount: number;
+    termCount: number;
+};
+
+const PollIntervalMs = 5000;
+const UnnamedWorkspace = "Unnamed workspace";
+
+function getPathBaseName(path: string): string {
+    const trimmed = path.replace(/[\\/]+$/, "");
+    if (trimmed === "") {
+        return path;
+    }
+    const parts = trimmed.split(/[\\/]/);
+    return parts[parts.length - 1] || trimmed;
+}
+
+function normalizeConnName(conn: string): string {
+    if (isBlank(conn) || isLocalConnName(conn)) {
+        return "local";
+    }
+    return conn;
+}
+
+function getWorkspaceName(ws: Workspace): string {
+    return isBlank(ws.name) ? UnnamedWorkspace : ws.name;
+}
+
+async function loadObjects<T extends WaveObj>(env: ProjectsEnv, otype: string, ids: string[]): Promise<T[]> {
+    if (ids == null || ids.length === 0) {
+        return [];
+    }
+    const objs = await env.services.object.GetObjects(ids.map((id) => `${otype}:${id}`));
+    return ((objs ?? []) as T[]).filter((obj) => obj != null);
+}
+
+function getBlockProjectDir(block: Block): string {
+    if (block.meta?.view === "term") {
+        return block.meta["cmd:cwd"];
+    }
+    if (block.meta?.view === "projectexplorer") {
+        return block.meta.file;
+    }
+    return null;
+}
+
+async function loadProjectsData(env: ProjectsEnv): Promise<ProjectsData> {
+    const wsList = (await env.services.workspace.ListWorkspaces()) ?? [];
+    // ListWorkspaces only returns saved workspaces, but the unsaved one in this window still has projects
+    const curWorkspace = globalStore.get(env.atoms.workspace);
+    if (curWorkspace != null && !wsList.some((entry) => entry.workspaceid === curWorkspace.oid)) {
+        wsList.unshift({ workspaceid: curWorkspace.oid, windowid: "current" });
+    }
+    const workspaces: WorkspaceSummary[] = [];
+    const projectMap = new Map<string, ProjectEntry>();
+    let tabCount = 0;
+    let termCount = 0;
+    for (const entry of wsList) {
+        const ws = await env.services.workspace.GetWorkspace(entry.workspaceid);
+        if (ws == null) {
+            continue;
+        }
+        const tabs = await loadObjects<Tab>(env, "tab", ws.tabids);
+        const wsName = getWorkspaceName(ws);
+        let wsTermCount = 0;
+        for (const tab of tabs) {
+            const blocks = await loadObjects<Block>(env, "block", tab.blockids);
+            for (const block of blocks) {
+                if (block.meta?.view === "term") {
+                    wsTermCount++;
+                }
+                const cwd = getBlockProjectDir(block);
+                if (isBlank(cwd)) {
+                    continue;
+                }
+                const connection = normalizeConnName(block.meta?.connection);
+                const key = `${connection}|${cwd}`;
+                let project = projectMap.get(key);
+                if (project == null) {
+                    project = { key, name: getPathBaseName(cwd), cwd, connection, locations: [] };
+                    projectMap.set(key, project);
+                }
+                project.locations.push({
+                    workspaceId: ws.oid,
+                    workspaceName: wsName,
+                    tabId: tab.oid,
+                    tabName: tab.name,
+                    blockId: block.oid,
+                });
+            }
+        }
+        tabCount += tabs.length;
+        termCount += wsTermCount;
+        workspaces.push({
+            oid: ws.oid,
+            name: wsName,
+            icon: ws.icon,
+            color: ws.color,
+            tabCount: tabs.length,
+            termCount: wsTermCount,
+            isOpen: !isBlank(entry.windowid),
+        });
+    }
+    const projects = Array.from(projectMap.values()).sort((a, b) => {
+        if (b.locations.length !== a.locations.length) {
+            return b.locations.length - a.locations.length;
+        }
+        return a.name.localeCompare(b.name);
+    });
+    return { workspaces, projects, tabCount, termCount };
+}
+
+export class ProjectsViewModel implements ViewModel {
+    viewType: string;
+    blockId: string;
+    env: ProjectsEnv;
+
+    viewIcon = jotai.atom<string>("folder-tree");
+    viewName = jotai.atom<string>("Projects");
+    noPadding = jotai.atom<boolean>(true);
+    dataAtom = jotai.atom<ProjectsData>(null) as jotai.PrimitiveAtom<ProjectsData>;
+    errorAtom = jotai.atom<string>(null) as jotai.PrimitiveAtom<string>;
+
+    endIconButtons: jotai.Atom<IconButtonDecl[]>;
+
+    disposed = false;
+    pollTimer: ReturnType<typeof setInterval> = null;
+
+    constructor({ blockId, waveEnv }: ViewModelInitType) {
+        this.viewType = "projects";
+        this.blockId = blockId;
+        this.env = waveEnv;
+        this.endIconButtons = jotai.atom<IconButtonDecl[]>([
+            {
+                elemtype: "iconbutton",
+                icon: "gauge-high",
+                title: "Add CPU/Memory and Processes blocks to this tab",
+                click: () => fireAndForget(() => this.addSystemBlocks()),
+            },
+            {
+                elemtype: "iconbutton",
+                icon: "rotate-right",
+                title: "Refresh",
+                click: () => fireAndForget(() => this.refresh()),
+            },
+        ]);
+        fireAndForget(() => this.refresh());
+        this.pollTimer = setInterval(() => fireAndForget(() => this.refresh()), PollIntervalMs);
+    }
+
+    get viewComponent(): ViewComponent {
+        return ProjectsView;
+    }
+
+    async refresh() {
+        if (this.disposed) {
+            return;
+        }
+        try {
+            const data = await loadProjectsData(this.env);
+            if (this.disposed) {
+                return;
+            }
+            globalStore.set(this.dataAtom, data);
+            globalStore.set(this.errorAtom, null);
+        } catch (e) {
+            if (this.disposed) {
+                return;
+            }
+            globalStore.set(this.errorAtom, String(e));
+        }
+    }
+
+    async addSystemBlocks() {
+        await this.env.createBlock({ meta: { view: "sysinfo", "sysinfo:type": "CPU + Mem" } });
+        await this.env.createBlock({ meta: { view: "processviewer" } });
+    }
+
+    openLocation(loc: ProjectLocation) {
+        const curWorkspace = globalStore.get(this.env.atoms.workspace);
+        if (curWorkspace?.oid === loc.workspaceId) {
+            this.env.electron.setActiveTab(loc.tabId);
+            return;
+        }
+        this.env.electron.switchWorkspace(loc.workspaceId);
+    }
+
+    openWorkspace(workspaceId: string) {
+        const curWorkspace = globalStore.get(this.env.atoms.workspace);
+        if (curWorkspace?.oid === workspaceId) {
+            return;
+        }
+        this.env.electron.switchWorkspace(workspaceId);
+    }
+
+    openTerminalAt(project: ProjectEntry) {
+        const meta: MetaType = { view: "term", controller: "shell", "cmd:cwd": project.cwd };
+        if (project.connection !== "local") {
+            meta.connection = project.connection;
+        }
+        fireAndForget(() => this.env.createBlock({ meta }));
+    }
+
+    dispose() {
+        this.disposed = true;
+        if (this.pollTimer != null) {
+            clearInterval(this.pollTimer);
+            this.pollTimer = null;
+        }
+    }
+}
+
+const StatCard = React.memo(({ label, value }: { label: string; value: number }) => {
+    return (
+        <div className="flex flex-col rounded border border-border px-3 py-2 min-w-[90px]">
+            <span className="text-xl font-semibold text-primary">{value}</span>
+            <span className="text-xs text-muted">{label}</span>
+        </div>
+    );
+});
+StatCard.displayName = "StatCard";
+
+const ProjectRow = React.memo(({ project, model }: { project: ProjectEntry; model: ProjectsViewModel }) => {
+    return (
+        <div className="group flex flex-col gap-1 rounded px-3 py-2 hover:bg-hover">
+            <div className="flex items-center gap-2">
+                <i className="fa-sharp fa-solid fa-folder text-accent" />
+                <span className="font-semibold text-primary truncate">{project.name}</span>
+                {project.connection !== "local" && (
+                    <span className="text-xs text-muted rounded border border-border px-1">{project.connection}</span>
+                )}
+                <div className="flex-grow" />
+                <button
+                    className="opacity-0 group-hover:opacity-100 text-secondary hover:text-primary cursor-pointer transition-opacity"
+                    title="Open a new terminal here"
+                    onClick={() => model.openTerminalAt(project)}
+                >
+                    <i className="fa-sharp fa-solid fa-terminal" />
+                </button>
+            </div>
+            <div className="text-xs text-muted truncate" title={project.cwd}>
+                {project.cwd}
+            </div>
+            <div className="flex flex-wrap gap-1">
+                {project.locations.map((loc) => (
+                    <button
+                        key={loc.blockId}
+                        className="text-xs rounded bg-panel border border-border px-2 py-0.5 text-secondary hover:text-primary hover:bg-hoverbg cursor-pointer"
+                        title="Go to this terminal's tab"
+                        onClick={() => model.openLocation(loc)}
+                    >
+                        {loc.workspaceName} / {loc.tabName}
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+});
+ProjectRow.displayName = "ProjectRow";
+
+const WorkspaceRow = React.memo(
+    ({ ws, isCurrent, model }: { ws: WorkspaceSummary; isCurrent: boolean; model: ProjectsViewModel }) => {
+        return (
+            <div
+                className={cn(
+                    "flex items-center gap-2 rounded px-3 py-1.5 hover:bg-hover cursor-pointer",
+                    isCurrent && "bg-hover"
+                )}
+                onClick={() => model.openWorkspace(ws.oid)}
+            >
+                <i className={makeIconClass(ws.icon || "circle", false)} style={{ color: ws.color }} />
+                <span className="text-primary truncate">{ws.name}</span>
+                {isCurrent && <span className="text-xs text-accent">current</span>}
+                <div className="flex-grow" />
+                <span className="text-xs text-muted">
+                    {ws.tabCount} tabs · {ws.termCount} terms
+                </span>
+            </div>
+        );
+    }
+);
+WorkspaceRow.displayName = "WorkspaceRow";
+
+const ProjectsView: React.FC<ViewComponentProps<ProjectsViewModel>> = ({ model }) => {
+    const data = jotai.useAtomValue(model.dataAtom);
+    const error = jotai.useAtomValue(model.errorAtom);
+    const curWorkspace = jotai.useAtomValue(model.env.atoms.workspace);
+
+    if (data == null) {
+        return (
+            <div className="flex h-full w-full items-center justify-center text-muted">
+                {error ? `Error: ${error}` : "Loading..."}
+            </div>
+        );
+    }
+    return (
+        <div className="flex h-full w-full flex-col gap-4 overflow-auto p-3">
+            <div className="flex flex-wrap gap-2">
+                <StatCard label="projects" value={data.projects.length} />
+                <StatCard label="workspaces" value={data.workspaces.length} />
+                <StatCard label="tabs" value={data.tabCount} />
+                <StatCard label="terminals" value={data.termCount} />
+            </div>
+            {error && <div className="text-xs text-error">{error}</div>}
+            <div className="flex flex-col gap-1">
+                <div className="text-xs uppercase tracking-wide text-muted px-3">Active projects</div>
+                {data.projects.length === 0 && (
+                    <div className="px-3 text-sm text-muted">
+                        No terminal has reported a working directory yet. Open a terminal with shell integration.
+                    </div>
+                )}
+                {data.projects.map((project) => (
+                    <ProjectRow key={project.key} project={project} model={model} />
+                ))}
+            </div>
+            <div className="flex flex-col gap-1">
+                <div className="text-xs uppercase tracking-wide text-muted px-3">Workspaces</div>
+                {data.workspaces.map((ws) => (
+                    <WorkspaceRow key={ws.oid} ws={ws} isCurrent={curWorkspace?.oid === ws.oid} model={model} />
+                ))}
+            </div>
+        </div>
+    );
+};

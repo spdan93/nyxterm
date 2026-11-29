@@ -1,0 +1,14 @@
+NyxTerm
+Copyright 2026, Nodyx
+
+NyxTerm é baseado no Wave Terminal (https://github.com/wavetermdev/waveterm),
+Copyright 2025, Command Line Inc., licenciado sob a Apache License 2.0.
+
+Modificações feitas pela Nodyx em relação ao Wave Terminal: novo nome e
+identidade visual, Project Explorer com integração Git, aba Dashboard,
+remoção do Wave AI, do Builder/Tsunami, da telemetria, do auto-update e das
+chamadas aos serviços em nuvem do Wave. Os arquivos herdados mantêm o aviso
+de copyright original.
+
+O Wave Terminal e o nome "Wave" são da Command Line Inc. O NyxTerm não é
+afiliado nem endossado pela Command Line Inc.
