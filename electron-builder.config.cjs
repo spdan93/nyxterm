@@ -51,6 +51,9 @@ const config = {
             },
         ],
         category: "public.app-category.developer-tools",
+        // "-" is an ad-hoc signature: without any signature Apple Silicon reports the app as "damaged" instead of
+        // showing the usual unidentified-developer prompt. Set NYXTERM_MAC_IDENTITY once we have a Developer ID.
+        identity: process.env.NYXTERM_MAC_IDENTITY || "-",
         minimumSystemVersion: "10.15.0",
         mergeASARs: true,
         singleArchFiles: "**/dist/bin/wavesrv.*",
