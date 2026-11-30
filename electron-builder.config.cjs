@@ -76,6 +76,7 @@ const config = {
     linux: {
         artifactName: "${name}-${platform}-${arch}-${version}.${ext}",
         category: "TerminalEmulator",
+        maintainer: "Nodyx <50886217+spdan93@users.noreply.github.com>",
         executableName: pkg.name,
         target: ["zip", "deb", "rpm", "AppImage"],
         synopsis: pkg.description,
