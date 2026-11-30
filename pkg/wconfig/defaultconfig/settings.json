@@ -7,7 +7,7 @@
     "app:disablectrlshiftarrows": false,
     "app:disablectrlshiftdisplay": false,
     "app:focusfollowscursor": "off",
-    "autoupdate:enabled": false,
+    "autoupdate:enabled": true,
     "autoupdate:installonquit": false,
     "autoupdate:intervalms": 3600000,
     "conn:askbeforewshinstall": true,

@@ -1,8 +1,8 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Tooltip } from "@/element/tooltip";
 import { WaveEnv, WaveEnvSubset, useWaveEnv } from "@/app/waveenv/waveenv";
+import { Tooltip } from "@/element/tooltip";
 import { useAtomValue } from "jotai";
 import { memo, useCallback } from "react";
 
@@ -18,6 +18,7 @@ type UpdateBannerEnv = WaveEnvSubset<{
 function getUpdateStatusMessage(status: string): string {
     switch (status) {
         case "ready":
+        case "available":
             return "Update";
         case "downloading":
             return "Downloading";
@@ -41,8 +42,13 @@ const UpdateStatusBannerComponent = () => {
         return null;
     }
 
-    const isReady = appUpdateStatus === "ready";
-    const tooltipContent = isReady ? "Click to Install Update" : updateStatusMessage;
+    const isReady = appUpdateStatus === "ready" || appUpdateStatus === "available";
+    const tooltipContent =
+        appUpdateStatus === "available"
+            ? "A new version is available. Click for how to update."
+            : isReady
+              ? "Click to Install Update"
+              : updateStatusMessage;
 
     return (
         <Tooltip

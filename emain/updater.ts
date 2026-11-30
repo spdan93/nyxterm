@@ -13,6 +13,7 @@ import { setUserConfirmedQuit } from "./emain-activity";
 import { delay } from "./emain-util";
 import { focusedWaveWindow, getAllWaveWindows } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
+import { releaseChecker, startReleaseChecker } from "./releasecheck";
 
 export let updater: Updater;
 
@@ -214,9 +215,15 @@ export function getResolvedUpdateChannel(): string {
     return isDev() ? "dev" : (autoUpdater.channel ?? "latest");
 }
 
-ipcMain.on("install-app-update", () => fireAndForget(updater?.promptToInstallUpdate.bind(updater)));
+ipcMain.on("install-app-update", () => {
+    if (releaseChecker?.status == "available") {
+        fireAndForget(() => releaseChecker.showUpdateDialog());
+        return;
+    }
+    fireAndForget(updater?.promptToInstallUpdate.bind(updater));
+});
 ipcMain.on("get-app-update-status", (event) => {
-    event.returnValue = updater?.status;
+    event.returnValue = updater?.status ?? releaseChecker?.status;
 });
 ipcMain.on("get-updater-channel", (event) => {
     event.returnValue = getResolvedUpdateChannel();
@@ -237,7 +244,15 @@ export async function configureAutoUpdater() {
     // Without app-update.yml there is nothing to check, and we must never fall back to another vendor's feed.
     const updaterConfigPath = path.join(process.resourcesPath!, "app-update.yml");
     if (!existsSync(updaterConfigPath)) {
-        console.log("no update feed configured, auto-updater disabled");
+        console.log("no update feed configured, checking GitHub releases instead");
+        try {
+            const settings = (await RpcApi.GetFullConfigCommand(ElectronWshClient)).settings;
+            if (settings?.["autoupdate:enabled"]) {
+                startReleaseChecker();
+            }
+        } catch (e) {
+            console.warn("error starting release checker", e.toString());
+        }
         return;
     }
 
