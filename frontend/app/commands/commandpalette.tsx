@@ -369,14 +369,14 @@ const CommandPaletteModal = ({ initialQuery }: { initialQuery?: string }) => {
 
     return ReactDOM.createPortal(
         <div
-            className="fixed inset-0 z-[1000] flex justify-center bg-black/40 pt-[12vh]"
+            className="fixed inset-0 z-[1000] flex justify-center bg-black/50 backdrop-blur-sm pt-[12vh]"
             onMouseDown={(e) => {
                 if (e.target === e.currentTarget) {
                     close();
                 }
             }}
         >
-            <div className="flex h-fit max-h-[70vh] w-[640px] max-w-[92vw] flex-col overflow-hidden rounded-lg border border-border bg-panel shadow-2xl">
+            <div className="flex h-fit max-h-[70vh] w-[640px] max-w-[92vw] flex-col overflow-hidden rounded-lg border border-border bg-modalbg shadow-2xl">
                 <input
                     ref={inputRef}
                     className="w-full border-b border-border bg-transparent px-4 py-3 text-primary outline-none"

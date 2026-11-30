@@ -86,14 +86,14 @@ const ShortcutHelpModal = () => {
 
     return ReactDOM.createPortal(
         <div
-            className="fixed inset-0 z-[1000] flex justify-center items-center bg-black/40"
+            className="fixed inset-0 z-[1000] flex justify-center items-center bg-black/50 backdrop-blur-sm"
             onMouseDown={(e) => {
                 if (e.target === e.currentTarget) {
                     close();
                 }
             }}
         >
-            <div className="flex h-[80vh] w-[760px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-border bg-panel shadow-2xl">
+            <div className="flex h-[80vh] w-[760px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-border bg-modalbg shadow-2xl">
                 <div className="flex items-center gap-3 border-b border-border px-4 py-3">
                     <i className="fa-regular fa-circle-question text-accent text-lg" />
                     <span className="text-primary font-semibold">Keyboard shortcuts and commands</span>
