@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { groupGitFiles, makeGitDecorations, splitPath } from "./git-util";
+import {
+    GitTouchedWindowMs,
+    groupGitFiles,
+    isGitTouchRecent,
+    makeGitDecorations,
+    splitPath,
+    updateGitTouches,
+} from "./git-util";
 
 const Files: GitFileStatus[] = [
     { path: "src/app.ts", index: ".", worktree: "M" },
@@ -41,5 +48,33 @@ describe("git-util", () => {
         expect(splitPath("a/b/c.ts")).toEqual({ name: "c.ts", dir: "a/b" });
         expect(splitPath("c.ts")).toEqual({ name: "c.ts", dir: "" });
         expect(splitPath("notes/")).toEqual({ name: "notes", dir: "" });
+    });
+});
+
+describe("updateGitTouches", () => {
+    const file = (path: string, mtime: number) => ({ path, index: ".", worktree: "M", mtime }) as GitFileStatus;
+
+    it("records mtimes without touching on the first poll", () => {
+        const touches = updateGitTouches({}, [file("a.ts", 100)], 1000, true);
+        expect(touches["a.ts"]).toEqual({ mtime: 100, touchedAt: 0 });
+        expect(isGitTouchRecent(touches["a.ts"], 1000)).toBe(false);
+    });
+
+    it("marks files whose mtime changed or that just appeared", () => {
+        const first = updateGitTouches({}, [file("a.ts", 100), file("b.ts", 100)], 1000, true);
+        const second = updateGitTouches(first, [file("a.ts", 200), file("b.ts", 100), file("c.ts", 50)], 2000, false);
+        expect(second["a.ts"].touchedAt).toBe(2000);
+        expect(second["b.ts"].touchedAt).toBe(0);
+        expect(second["c.ts"].touchedAt).toBe(2000);
+        expect(isGitTouchRecent(second["a.ts"], 2000 + GitTouchedWindowMs - 1)).toBe(true);
+        expect(isGitTouchRecent(second["a.ts"], 2000 + GitTouchedWindowMs)).toBe(false);
+    });
+
+    it("keeps the touch time while the file stays unchanged and drops files that left the list", () => {
+        const first = updateGitTouches({}, [file("a.ts", 100)], 1000, true);
+        const second = updateGitTouches(first, [file("a.ts", 200)], 2000, false);
+        const third = updateGitTouches(second, [file("a.ts", 200)], 3000, false);
+        expect(third["a.ts"].touchedAt).toBe(2000);
+        expect(updateGitTouches(third, [], 4000, false)).toEqual({});
     });
 });

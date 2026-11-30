@@ -140,3 +140,36 @@ export function splitPath(path: string): { name: string; dir: string } {
     }
     return { name: trimmed.substring(idx + 1), dir: trimmed.substring(0, idx) };
 }
+
+export type GitFileTouch = {
+    mtime: number;
+    touchedAt: number;
+};
+
+export const GitTouchedWindowMs = 20000;
+
+// Tracks which changed files were written since the previous status poll. The first poll only records
+// mtimes (nothing is "touched" yet); afterwards a file counts as touched when it newly shows up or its
+// mtime moves. touchedAt uses the local clock, so remote clock skew doesn't matter.
+export function updateGitTouches(
+    prev: Record<string, GitFileTouch>,
+    files: GitFileStatus[],
+    now: number,
+    isFirstPoll: boolean
+): Record<string, GitFileTouch> {
+    const next: Record<string, GitFileTouch> = {};
+    for (const file of files ?? []) {
+        const mtime = file.mtime ?? 0;
+        const old = prev?.[file.path];
+        let touchedAt = old?.touchedAt ?? 0;
+        if (!isFirstPoll && (old == null || old.mtime !== mtime)) {
+            touchedAt = now;
+        }
+        next[file.path] = { mtime, touchedAt };
+    }
+    return next;
+}
+
+export function isGitTouchRecent(touch: GitFileTouch, now: number): boolean {
+    return touch != null && touch.touchedAt > 0 && now - touch.touchedAt < GitTouchedWindowMs;
+}

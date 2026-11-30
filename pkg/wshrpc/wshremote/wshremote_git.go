@@ -71,9 +71,20 @@ func (impl *ServerImpl) RemoteGitStatusCommand(ctx context.Context, data wshrpc.
 		return nil, err
 	}
 	rtn := ParseGitStatusV2(statusOut)
+	fillGitFileMTimes(root, rtn.Files)
 	rtn.IsRepo = true
 	rtn.Root = filepath.ToSlash(wavebase.ReplaceHomeDir(root))
 	return rtn, nil
+}
+
+func fillGitFileMTimes(root string, files []wshrpc.GitFileStatus) {
+	for i := range files {
+		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(files[i].Path)))
+		if err != nil {
+			continue
+		}
+		files[i].MTime = info.ModTime().UnixMilli()
+	}
 }
 
 // ParseGitStatusV2 parses the output of "git status --porcelain=v2 -z --branch".

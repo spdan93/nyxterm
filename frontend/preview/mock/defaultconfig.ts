@@ -17,6 +17,7 @@ export const DefaultFullConfig: FullConfigType = {
     termthemes: termthemesJson as unknown as { [key: string]: TermThemeType },
     connections: {},
     bookmarks: {},
+    projects: {},
     backgrounds: backgroundsJson as { [key: string]: BackgroundConfigType },
     configerrors: [],
     version: "",

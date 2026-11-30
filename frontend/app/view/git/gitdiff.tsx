@@ -17,9 +17,12 @@ export type GitDiffEnv = WaveEnvSubset<{
     rpc: {
         RemoteGitShowCommand: WaveEnv["rpc"]["RemoteGitShowCommand"];
         FileReadCommand: WaveEnv["rpc"]["FileReadCommand"];
+        FileInfoCommand: WaveEnv["rpc"]["FileInfoCommand"];
     };
     getBlockMetaKeyAtom: MetaKeyAtomFnType<GitDiffKeys>;
 }>;
+
+const LiveDiffPollMs = 2000;
 
 type GitDiffData = {
     original: string;
@@ -44,6 +47,7 @@ export class GitDiffViewModel implements ViewModel {
     viewText: jotai.Atom<HeaderElem[]>;
     endIconButtons: jotai.Atom<IconButtonDecl[]>;
     loadEpoch = 0;
+    lastWorkingModTime: number = null;
 
     constructor({ blockId, waveEnv }: ViewModelInitType) {
         this.blockId = blockId;
@@ -94,6 +98,25 @@ export class GitDiffViewModel implements ViewModel {
         const uri = formatRemoteUri(this.getMeta("file"), this.getMeta("connection"));
         const data = await this.env.rpc.FileReadCommand(TabRpcClient, { info: { path: uri } });
         return data?.data64 ? base64ToString(data.data64) : "";
+    }
+
+    // Working-tree diffs follow the file while an agent edits it; staged diffs only change on "git add".
+    async checkWorkingFileChanged() {
+        if (this.getMeta("gitdiff:staged") || this.getMeta("gitdiff:status") === "D") {
+            return;
+        }
+        const uri = formatRemoteUri(this.getMeta("file"), this.getMeta("connection"));
+        const info = await this.env.rpc.FileInfoCommand(TabRpcClient, { info: { path: uri } });
+        const modTime = info?.modtime ?? 0;
+        if (this.lastWorkingModTime == null) {
+            this.lastWorkingModTime = modTime;
+            return;
+        }
+        if (modTime === this.lastWorkingModTime) {
+            return;
+        }
+        this.lastWorkingModTime = modTime;
+        globalStore.set(this.reloadVersionAtom, (v) => v + 1);
     }
 
     async load() {
@@ -149,6 +172,12 @@ export const GitDiffView: React.FC<ViewComponentProps<GitDiffViewModel>> = React
     React.useEffect(() => {
         fireAndForget(() => model.load());
     }, [model, root, path, staged, status, reloadVersion]);
+
+    React.useEffect(() => {
+        model.lastWorkingModTime = null;
+        const timer = setInterval(() => fireAndForget(() => model.checkWorkingFileChanged()), LiveDiffPollMs);
+        return () => clearInterval(timer);
+    }, [model, root, path, staged, status]);
 
     if (error != null) {
         return (

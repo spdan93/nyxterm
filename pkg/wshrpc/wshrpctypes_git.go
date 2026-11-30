@@ -27,6 +27,8 @@ type GitFileStatus struct {
 	Index    string `json:"index"`
 	Worktree string `json:"worktree"`
 	Conflict bool   `json:"conflict,omitempty"`
+	// worktree file modification time (unix ms), 0 when the file is gone; lets the UI spot files an agent is editing right now
+	MTime int64 `json:"mtime,omitempty"`
 }
 
 type GitStatusRtnData struct {

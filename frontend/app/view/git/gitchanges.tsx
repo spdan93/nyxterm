@@ -9,7 +9,15 @@ import { getLayoutModelForStaticTab } from "@/layout/lib/layoutModelHooks";
 import { cn, fireAndForget, isBlank, makeConnRoute } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
-import { GitChangeEntry, gitBadgeColor, groupGitFiles, splitPath } from "./git-util";
+import {
+    GitChangeEntry,
+    GitFileTouch,
+    gitBadgeColor,
+    groupGitFiles,
+    isGitTouchRecent,
+    splitPath,
+    updateGitTouches,
+} from "./git-util";
 
 export type GitChangesEnv = WaveEnvSubset<{
     rpc: {
@@ -20,7 +28,7 @@ export type GitChangesEnv = WaveEnvSubset<{
     getBlockMetaKeyAtom: MetaKeyAtomFnType<"file" | "connection">;
 }>;
 
-const PollIntervalMs = 3000;
+const PollIntervalMs = 2000;
 const DefaultRootPath = "~";
 
 export function joinRepoPath(root: string, relPath: string): string {
@@ -47,6 +55,9 @@ export class GitChangesViewModel implements ViewModel {
     loadingAtom: jotai.PrimitiveAtom<boolean> = jotai.atom<boolean>(true);
     selectedKeyAtom: jotai.PrimitiveAtom<string> = jotai.atom<string>(null) as jotai.PrimitiveAtom<string>;
     collapsedAtom: jotai.PrimitiveAtom<Record<string, boolean>> = jotai.atom<Record<string, boolean>>({});
+    touchesAtom: jotai.PrimitiveAtom<Record<string, GitFileTouch>> = jotai.atom<Record<string, GitFileTouch>>({});
+    // advanced on every poll so "edited just now" highlights fade out even when the status is unchanged
+    nowAtom: jotai.PrimitiveAtom<number> = jotai.atom<number>(Date.now());
 
     rootPath: jotai.Atom<string>;
     connection: jotai.Atom<string>;
@@ -58,6 +69,7 @@ export class GitChangesViewModel implements ViewModel {
     openBlockOverride: (blockDef: BlockDef) => void = null;
     pollTimer: ReturnType<typeof setTimeout> = null;
     fetchEpoch = 0;
+    touchesInitialized = false;
     disposed = false;
 
     constructor({ blockId, waveEnv }: ViewModelInitType) {
@@ -115,6 +127,14 @@ export class GitChangesViewModel implements ViewModel {
             if (epoch !== this.fetchEpoch || this.disposed) {
                 return;
             }
+            const now = Date.now();
+            const prevTouches = globalStore.get(this.touchesAtom);
+            globalStore.set(
+                this.touchesAtom,
+                updateGitTouches(prevTouches, status?.files, now, !this.touchesInitialized)
+            );
+            this.touchesInitialized = true;
+            globalStore.set(this.nowAtom, now);
             globalStore.set(this.statusAtom, status);
             globalStore.set(this.errorAtom, null);
         } catch (e) {
@@ -150,6 +170,13 @@ export class GitChangesViewModel implements ViewModel {
             clearTimeout(this.pollTimer);
             this.pollTimer = null;
         }
+    }
+
+    resetForNewRoot() {
+        globalStore.set(this.statusAtom, null);
+        globalStore.set(this.loadingAtom, true);
+        globalStore.set(this.touchesAtom, {});
+        this.touchesInitialized = false;
     }
 
     refresh() {
@@ -251,10 +278,12 @@ const GitEntryRow = React.memo(function GitEntryRow({
     model,
     entry,
     selected,
+    hot,
 }: {
     model: GitChangesViewModel;
     entry: GitChangeEntry;
     selected: boolean;
+    hot: boolean;
 }) {
     const { name, dir } = splitPath(entry.path);
     return (
@@ -263,14 +292,17 @@ const GitEntryRow = React.memo(function GitEntryRow({
                 "flex h-6 cursor-pointer select-none items-center gap-2 pl-6 pr-2 text-sm",
                 selected ? "bg-accent/25" : "hover:bg-muted/20"
             )}
-            title={entry.origPath ? `${entry.origPath} → ${entry.path}` : entry.path}
+            title={
+                (entry.origPath ? `${entry.origPath} → ${entry.path}` : entry.path) + (hot ? " (edited just now)" : "")
+            }
             onClick={() => model.openEntry(entry)}
             onContextMenu={(e) => {
                 e.preventDefault();
                 model.showEntryMenu(entry, e);
             }}
         >
-            <span className="min-w-0 shrink truncate">{name}</span>
+            <span className={cn("min-w-0 shrink truncate", hot && "font-semibold text-accent")}>{name}</span>
+            {hot ? <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent" /> : null}
             {dir ? (
                 <span className="min-w-0 flex-1 truncate text-xs text-muted">{dir}</span>
             ) : (
@@ -290,7 +322,10 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
     const loading = jotai.useAtomValue(model.loadingAtom);
     const selectedKey = jotai.useAtomValue(model.selectedKeyAtom);
     const collapsed = jotai.useAtomValue(model.collapsedAtom);
+    const touches = jotai.useAtomValue(model.touchesAtom);
+    const now = jotai.useAtomValue(model.nowAtom);
     const groups = React.useMemo(() => groupGitFiles(status?.files), [status]);
+    const hotCount = Object.values(touches).filter((touch) => isGitTouchRecent(touch, now)).length;
 
     if (status == null && error != null) {
         return (
@@ -325,6 +360,12 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
     return (
         <div className="flex h-full w-full flex-col overflow-auto py-1">
             {error != null ? <div className="px-2 py-1 text-xs text-error">{error}</div> : null}
+            {hotCount > 0 ? (
+                <div className="flex items-center gap-2 px-2 py-1 text-xs text-accent">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+                    {hotCount === 1 ? "1 file edited just now" : `${hotCount} files edited just now`}
+                </div>
+            ) : null}
             {groups.map((group) => {
                 const isCollapsed = !!collapsed[group.key];
                 return (
@@ -352,6 +393,7 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
                                       model={model}
                                       entry={entry}
                                       selected={entry.key === selectedKey}
+                                      hot={isGitTouchRecent(touches[entry.path], now)}
                                   />
                               ))}
                     </div>
@@ -369,8 +411,7 @@ export function useGitPolling(model: GitChangesViewModel) {
     const rootPath = jotai.useAtomValue(model.rootPath);
     const connection = jotai.useAtomValue(model.connection);
     React.useEffect(() => {
-        globalStore.set(model.statusAtom, null);
-        globalStore.set(model.loadingAtom, true);
+        model.resetForNewRoot();
         model.startPolling();
         return () => model.stopPolling();
     }, [model, rootPath, connection]);

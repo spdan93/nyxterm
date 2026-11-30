@@ -823,6 +823,7 @@ declare global {
         index: string;
         worktree: string;
         conflict?: boolean;
+        mtime?: number;
     };
 
     // wshrpc.GitShowRtnData
