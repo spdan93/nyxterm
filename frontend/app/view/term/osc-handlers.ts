@@ -107,7 +107,7 @@ export function handleOsc52Command(data: string, blockId: string, loaded: boolea
     if (!loaded) {
         return true;
     }
-    const osc52Mode = globalStore.get(getOverrideConfigAtom(blockId, "term:osc52")) ?? "always";
+    const osc52Mode = globalStore.get(getOverrideConfigAtom(blockId, "term:osc52")) ?? "focus";
     if (osc52Mode === "focus") {
         const isBlockFocused = termWrap.nodeModel ? globalStore.get(termWrap.nodeModel.isFocused) : false;
         if (!document.hasFocus() || !isBlockFocused) {

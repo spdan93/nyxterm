@@ -25,6 +25,9 @@ import { Fragment, createRef, memo, useCallback, useEffect, useLayoutEffect, use
 import "./webview.scss";
 import type { WebViewEnv } from "./webviewenv";
 
+// Web widgets must never share the app's session: that session carries the local server's auth key.
+const DefaultWebPartition = "persist:web";
+
 // User agent strings for mobile emulation
 const USER_AGENT_IPHONE =
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
@@ -855,7 +858,7 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
     const zoomFactor = useAtomValue(env.getBlockMetaKeyAtom(model.blockId, "web:zoom")) || 1;
     const partitionOverride = useAtomValueSafe(model.partitionOverride);
     const metaPartition = useAtomValue(env.getBlockMetaKeyAtom(model.blockId, "web:partition"));
-    const webPartition = partitionOverride || metaPartition || undefined;
+    const webPartition = partitionOverride || metaPartition || DefaultWebPartition;
     const userAgentType = useAtomValue(model.userAgentType) || "default";
 
     // Determine user agent string based on type

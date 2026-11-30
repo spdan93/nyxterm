@@ -15,6 +15,7 @@ import { fireAndForget, parseDataUrl } from "../frontend/util/util";
 import {
 } from "./emain-activity";
 import { callWithOriginalXdgCurrentDesktopAsync, unamePlatform } from "./emain-platform";
+import { openExternalSafeAndForget } from "./emain-security";
 import { getWaveTabViewByWebContentsId } from "./emain-tabview";
 import { handleCtrlShiftState } from "./emain-util";
 import { getWaveVersion } from "./emain-nyxtermsrv";
@@ -178,13 +179,7 @@ function saveImageFileWithNativeDialog(
 export function initIpcHandlers() {
     electron.ipcMain.on("open-external", (event, url) => {
         if (url && typeof url === "string") {
-            fireAndForget(() =>
-                callWithOriginalXdgCurrentDesktopAsync(() =>
-                    electron.shell.openExternal(url).catch((err) => {
-                        console.error(`Failed to open URL ${url}:`, err);
-                    })
-                )
-            );
+            openExternalSafeAndForget(url);
         } else {
             console.error("Invalid URL received in open-external event:", url);
         }

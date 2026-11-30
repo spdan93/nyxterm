@@ -222,7 +222,7 @@ func (conn *WslConn) OpenDomainSocketListener(ctx context.Context) error {
 				conn.DomainSockListener = nil
 				conn.DomainSockName = ""
 			})
-			wshutil.RunWshRpcOverListener(listener)
+			wshutil.RunWshRpcOverListener(listener, nil, "")
 		}()
 	*/
 	return nil

@@ -255,7 +255,8 @@ func ValidateAndExtractRpcContextFromToken(tokenStr string) (*wshrpc.RpcContext,
 	return claimsToRpcCtx(claims), nil
 }
 
-func RunWshRpcOverListener(listener net.Listener, readCallback func()) {
+// remoteConn is the SSH connection name for listeners forwarded from a remote host, "" for local ones
+func RunWshRpcOverListener(listener net.Listener, readCallback func(), remoteConn string) {
 	defer log.Printf("domain socket listener shutting down\n")
 	for {
 		conn, err := listener.Accept()
@@ -267,7 +268,7 @@ func RunWshRpcOverListener(listener net.Listener, readCallback func()) {
 			break
 		}
 		log.Print("got domain socket connection\n")
-		go handleDomainSocketClient(conn, readCallback)
+		go handleDomainSocketClient(conn, readCallback, remoteConn)
 	}
 }
 
@@ -324,7 +325,7 @@ func HandleStdIOClient(logName string, input chan utilfn.LineOutput, output io.W
 	<-doneCh
 }
 
-func handleDomainSocketClient(conn net.Conn, readCallback func()) {
+func handleDomainSocketClient(conn net.Conn, readCallback func(), remoteConn string) {
 	var linkIdContainer atomic.Int32
 	proxy := MakeRpcProxy("domain")
 	go func() {
@@ -352,7 +353,7 @@ func handleDomainSocketClient(conn net.Conn, readCallback func()) {
 		}()
 		AdaptStreamToMsgCh(conn, proxy.FromRemoteCh, readCallback)
 	}()
-	linkId := DefaultRouter.RegisterUntrustedLink(proxy)
+	linkId := DefaultRouter.RegisterUntrustedRemoteLink(proxy, remoteConn)
 	linkIdContainer.Store(int32(linkId))
 }
 

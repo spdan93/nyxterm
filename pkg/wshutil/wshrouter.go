@@ -62,8 +62,14 @@ type linkMeta struct {
 	trusted       bool
 	linkKind      string
 	sourceRouteId string
+	remoteConn    string // set for links that come in over an SSH connection's domain socket
 	client        AbstractRpcClient
 }
+
+// RemoteRequestPolicy decides whether a request that arrived over an SSH connection may reach a route that
+// lives on this machine, and may rewrite its data. Anything on the remote host (or with its token) can send
+// these, so they must never be able to run commands or touch files here. Set by the server; nil denies all.
+var RemoteRequestPolicy func(remoteConn string, msg *RpcMessage) error
 
 func (lm *linkMeta) Name() string {
 	return fmt.Sprintf("%d#[%s]", lm.linkId, lm.client.GetPeerInfo())
@@ -502,14 +508,21 @@ func (router *WshRouter) processBacklog() {
 }
 
 func (router *WshRouter) RegisterUntrustedLink(client AbstractRpcClient) baseds.LinkId {
+	return router.RegisterUntrustedRemoteLink(client, "")
+}
+
+// RegisterUntrustedRemoteLink registers a link from an SSH connection (remoteConn is the connection name).
+// Requests from it to local routes go through RemoteRequestPolicy.
+func (router *WshRouter) RegisterUntrustedRemoteLink(client AbstractRpcClient, remoteConn string) baseds.LinkId {
 	router.lock.Lock()
 	defer router.lock.Unlock()
 	router.nextLinkId++
 	linkId := router.nextLinkId
 	lm := &linkMeta{
-		linkId:  linkId,
-		trusted: false,
-		client:  client,
+		linkId:     linkId,
+		trusted:    false,
+		remoteConn: remoteConn,
+		client:     client,
 	}
 	log.Printf("wshrouter register link %s", lm.Name())
 	router.linkMap[linkId] = lm
@@ -564,12 +577,20 @@ func (router *WshRouter) runLinkClientRecvLoop(linkId baseds.LinkId, client Abst
 			if rpcMsg.Route == "" {
 				rpcMsg.Route = DefaultRoute
 			}
+			// allow control routes even for untrusted links (for authentication)
+			isControlRoute := rpcMsg.Route == ControlRoute || rpcMsg.Route == ControlRootRoute
+			if lm.trusted && lm.remoteConn != "" && !isControlRoute && rpcMsg.Command != "" {
+				policyErr := router.checkRemoteRequest(lm, &rpcMsg)
+				if policyErr != nil {
+					log.Printf("wshrouter denied remote request conn=%s command=%s route=%s: %v", lm.remoteConn, rpcMsg.Command, rpcMsg.Route, policyErr)
+					sendErrorResponse(rpcMsg, *lm, router, fmt.Sprintf("not allowed from remote connection %q: %v", lm.remoteConn, policyErr))
+					continue
+				}
+			}
 			msgBytes, err = json.Marshal(rpcMsg)
 			if err != nil {
 				continue
 			}
-			// allow control routes even for untrusted links (for authentication)
-			isControlRoute := rpcMsg.Route == ControlRoute || rpcMsg.Route == ControlRootRoute
 			if !lm.trusted {
 				if !isControlRoute {
 					sendControlUnauthenticatedErrorResponse(rpcMsg, *lm, router)
@@ -780,6 +801,9 @@ func (router *WshRouter) bindRouteLocally(linkId baseds.LinkId, routeId string, 
 	if !lm.trusted {
 		return fmt.Errorf("cannot bind route %q, link %d is not trusted", routeId, linkId)
 	}
+	if lm.remoteConn != "" && !isRemoteBindableRouteId(routeId, lm.remoteConn) {
+		return fmt.Errorf("cannot bind route %q from remote connection %q", routeId, lm.remoteConn)
+	}
 	if isSourceRoute {
 		if lm.linkKind != LinkKind_Leaf {
 			return fmt.Errorf("cannot bind source route %q to link %d (link is not a leaf)", routeId, linkId)
@@ -842,6 +866,38 @@ func (router *WshRouter) unsubscribeFromBroker(routeId string) {
 	}()
 	wps.Broker.UnsubscribeAll(routeId)
 	wps.Broker.Publish(wps.WaveEvent{Event: wps.Event_RouteDown, Scopes: []string{routeId}})
+}
+
+func (router *WshRouter) checkRemoteRequest(lm *linkMeta, rpcMsg *RpcMessage) error {
+	destLink := router.getLinkForRoute(rpcMsg.Route)
+	if destLink != nil && destLink.linkId == lm.linkId {
+		return nil
+	}
+	if RemoteRequestPolicy == nil {
+		return fmt.Errorf("no remote request policy")
+	}
+	return RemoteRequestPolicy(lm.remoteConn, rpcMsg)
+}
+
+// a remote link may only claim routes that belong to its own host, never local ones (nyxtermsrv, electron, tabs, ...)
+func isRemoteBindableRouteId(routeId string, remoteConn string) bool {
+	if routeId == MakeConnectionRouteId(remoteConn) {
+		return true
+	}
+	return strings.HasPrefix(routeId, RoutePrefix_Proc) || strings.HasPrefix(routeId, RoutePrefix_Job)
+}
+
+func sendErrorResponse(cmdMsg RpcMessage, linkMeta linkMeta, router *WshRouter, errStr string) {
+	if cmdMsg.ReqId == "" {
+		return
+	}
+	rtnMsg := RpcMessage{
+		Source: ControlRoute,
+		ResId:  cmdMsg.ReqId,
+		Error:  errStr,
+	}
+	rtnBytes, _ := json.Marshal(rtnMsg)
+	router.sendRpcMessageToLink(linkMeta.linkId, linkMeta.client, rtnBytes, baseds.NoLinkId, "denied")
 }
 
 func sendControlUnauthenticatedErrorResponse(cmdMsg RpcMessage, linkMeta linkMeta, router *WshRouter) {
