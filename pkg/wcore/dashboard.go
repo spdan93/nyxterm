@@ -66,7 +66,7 @@ func createDashboardTab(ctx context.Context, wsId string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("error creating dashboard tab: %w", err)
 	}
-	err = ApplyPortableLayout(ctx, tab.OID, GetDashboardLayout(), false)
+	err = ApplyPortableLayout(ctx, tab.OID, GetDashboardLayout())
 	if err != nil {
 		return tab.OID, fmt.Errorf("error applying dashboard layout: %w", err)
 	}

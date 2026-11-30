@@ -31,9 +31,6 @@ func init() {
 }
 
 func editorRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("editor", rtnErr == nil)
-	}()
 	if len(args) == 0 {
 		OutputHelpMessage(cmd)
 		return fmt.Errorf("no arguments.  wsh editor requires a file or URL as an argument argument")

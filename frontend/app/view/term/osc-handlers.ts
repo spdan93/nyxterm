@@ -3,16 +3,8 @@
 
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import {
-    getApi,
-    getBlockMetaKeyAtom,
-    getBlockTermDurableAtom,
-    getOverrideConfigAtom,
-    globalStore,
-    recordTEvent,
-    WOS,
-} from "@/store/global";
-import { base64ToString, fireAndForget, isSshConnName, isWslConnName } from "@/util/util";
+import { getBlockMetaKeyAtom, getOverrideConfigAtom, globalStore, WOS } from "@/store/global";
+import { base64ToString, fireAndForget } from "@/util/util";
 import debug from "debug";
 import { getAgentName } from "./agentresume-util";
 import type { TermWrap } from "./termwrap";
@@ -53,42 +45,6 @@ function normalizeCmd(decodedCmd: string): string {
     return normalizedCmd;
 }
 
-function checkCommandForTelemetry(decodedCmd: string) {
-    if (!decodedCmd) {
-        return;
-    }
-
-    const normalizedCmd = normalizeCmd(decodedCmd);
-
-    if (normalizedCmd.startsWith("ssh ")) {
-        recordTEvent("conn:connect", { "conn:conntype": "ssh-manual" });
-        return;
-    }
-
-    const editorsRegex = /^(vim|vi|nano|nvim)\b/;
-    if (editorsRegex.test(normalizedCmd)) {
-        recordTEvent("action:term", { "action:type": "cli-edit" });
-        return;
-    }
-
-    const tailFollowRegex = /(^|\|\s*)tail\s+-[fF]\b/;
-    if (tailFollowRegex.test(normalizedCmd)) {
-        recordTEvent("action:term", { "action:type": "cli-tailf" });
-        return;
-    }
-
-    if (ClaudeCodeRegex.test(normalizedCmd)) {
-        recordTEvent("action:term", { "action:type": "claude" });
-        return;
-    }
-
-    const opencodeRegex = /^opencode\b/;
-    if (opencodeRegex.test(normalizedCmd)) {
-        recordTEvent("action:term", { "action:type": "opencode" });
-        return;
-    }
-}
-
 export function isClaudeCodeCommand(decodedCmd: string): boolean {
     if (!decodedCmd) {
         return false;
@@ -116,11 +72,6 @@ function handleShellIntegrationCommandStart(
 ): void {
     rtInfo["shell:state"] = "running-command";
     globalStore.set(termWrap.shellIntegrationStatusAtom, "running-command");
-    const connName = globalStore.get(getBlockMetaKeyAtom(blockId, "connection")) ?? "";
-    const isRemote = isSshConnName(connName);
-    const isWsl = isWslConnName(connName);
-    const isDurable = globalStore.get(getBlockTermDurableAtom(blockId)) ?? false;
-    getApi().incrementTermCommands({ isRemote, isWsl, isDurable });
     if (cmd.data.cmd64) {
         const decodedLen = Math.ceil(cmd.data.cmd64.length * 0.75);
         if (decodedLen > 8192) {
@@ -135,7 +86,6 @@ function handleShellIntegrationCommandStart(
                 globalStore.set(termWrap.claudeCodeActiveAtom, isCC);
                 setAgentCmdMeta(blockId, getAgentName(decodedCmd));
                 globalStore.set(termWrap.resumeAgentCmdAtom, null);
-                checkCommandForTelemetry(decodedCmd);
             } catch (e) {
                 console.error("Error decoding cmd64:", e);
                 rtInfo["shell:lastcmd"] = null;

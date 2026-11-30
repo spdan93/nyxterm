@@ -25,9 +25,6 @@ func init() {
 }
 
 func deleteBlockRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("deleteblock", rtnErr == nil)
-	}()
 	var blockRef string
 	if len(args) > 0 {
 		blockRef = args[0]

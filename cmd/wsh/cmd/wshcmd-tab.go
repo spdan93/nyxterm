@@ -90,9 +90,6 @@ func getWorkspaceForId(wsId string, workspaces []wshrpc.WorkspaceInfoData) (*wav
 }
 
 func tabListRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("tab-list", rtnErr == nil)
-	}()
 
 	wsId, err := resolveWorkspaceId()
 	if err != nil {
@@ -153,9 +150,6 @@ func tabListRun(cmd *cobra.Command, args []string) (rtnErr error) {
 }
 
 func tabMoveRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("tab-move", rtnErr == nil)
-	}()
 
 	tabId := args[0]
 	wsId, err := resolveWorkspaceId()

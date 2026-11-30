@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS db_activity;
+DROP TABLE IF EXISTS db_tevent;

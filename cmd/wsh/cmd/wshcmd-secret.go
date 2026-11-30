@@ -76,9 +76,6 @@ func init() {
 }
 
 func secretGetRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("secret", rtnErr == nil)
-	}()
 
 	name := args[0]
 	if !secretNameRegex.MatchString(name) {
@@ -100,9 +97,6 @@ func secretGetRun(cmd *cobra.Command, args []string) (rtnErr error) {
 }
 
 func secretSetRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("secret", rtnErr == nil)
-	}()
 
 	parts := strings.SplitN(args[0], "=", 2)
 	if len(parts) != 2 {
@@ -136,9 +130,6 @@ func secretSetRun(cmd *cobra.Command, args []string) (rtnErr error) {
 }
 
 func secretListRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("secret", rtnErr == nil)
-	}()
 
 	names, err := wshclient.GetSecretsNamesCommand(RpcClient, &wshrpc.RpcOpts{Timeout: 2000})
 	if err != nil {
@@ -152,9 +143,6 @@ func secretListRun(cmd *cobra.Command, args []string) (rtnErr error) {
 }
 
 func secretDeleteRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("secret", rtnErr == nil)
-	}()
 
 	name := args[0]
 	if !secretNameRegex.MatchString(name) {
@@ -172,9 +160,6 @@ func secretDeleteRun(cmd *cobra.Command, args []string) (rtnErr error) {
 }
 
 func secretUiRun(cmd *cobra.Command, args []string) (rtnErr error) {
-	defer func() {
-		sendActivity("secret", rtnErr == nil)
-	}()
 
 	tabId := getTabIdFromEnv()
 	if tabId == "" {

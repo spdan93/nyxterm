@@ -14,7 +14,6 @@ import { getBlockBadgeAtom } from "@/app/store/badge";
 import {
     createBlockSplitHorizontally,
     createBlockSplitVertically,
-    recordTEvent,
     refocusNode,
     WOS,
 } from "@/app/store/global";
@@ -238,8 +237,6 @@ const BlockFrame_Header = ({
 
     React.useEffect(() => {
         if (magnified && !preview && !prevMagifiedState.current) {
-            waveEnv.rpc.ActivityCommand(TabRpcClient, { nummagnify: 1 });
-            recordTEvent("action:magnify", { "block:view": viewName });
         }
         prevMagifiedState.current = magnified;
     }, [magnified]);

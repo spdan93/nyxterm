@@ -75,7 +75,7 @@ func createProjectTabFromConfig(ctx context.Context, workspaceId string, project
 	layout := PortableLayout{
 		{IndexArr: []int{0}, BlockDef: &waveobj.BlockDef{Meta: termMeta}, Focused: true},
 	}
-	if err := ApplyPortableLayout(ctx, tab.OID, layout, true); err != nil {
+	if err := ApplyPortableLayout(ctx, tab.OID, layout); err != nil {
 		return tab.OID, fmt.Errorf("error applying project layout: %w", err)
 	}
 	if err := SetActiveTab(ctx, workspaceId, tab.OID); err != nil {

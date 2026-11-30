@@ -661,14 +661,6 @@ function setActiveTab(tabId: string) {
     getApi().setActiveTab(tabId);
 }
 
-function recordTEvent(event: string, props?: TEventProps) {
-    if (isPreviewWindow()) return;
-    if (props == null) {
-        props = {};
-    }
-    RpcApi.RecordTEventCommand(TabRpcClient, { event, props }, { noresponse: true });
-}
-
 export {
     atoms,
     createBlock,
@@ -703,7 +695,6 @@ export {
     makeDefaultConnStatus,
     openLink,
     readAtom,
-    recordTEvent,
     refocusNode,
     registerBlockComponentModel,
     replaceBlock,
