@@ -456,6 +456,12 @@ export class RpcApiType {
         return client.wshRpcCall("getvar", data, opts);
     }
 
+    // command "importwaveconfig" [call]
+    ImportWaveConfigCommand(client: WshClient, opts?: RpcOpts): Promise<WaveImportResult> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "importwaveconfig", null, opts);
+        return client.wshRpcCall("importwaveconfig", null, opts);
+    }
+
     // command "jobcmdexited" [call]
     JobCmdExitedCommand(client: WshClient, data: CommandJobCmdExitedData, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "jobcmdexited", data, opts);

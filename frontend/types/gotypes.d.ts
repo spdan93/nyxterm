@@ -1873,6 +1873,15 @@ declare global {
         meta: {[key: string]: any};
     };
 
+    // wconfig.WaveImportResult
+    type WaveImportResult = {
+        srcdir: string;
+        imported: string[];
+        unchanged?: string[];
+        backups?: string[];
+        dropped?: string[];
+    };
+
     // wshrpc.WaveInfoData
     type WaveInfoData = {
         version: string;
