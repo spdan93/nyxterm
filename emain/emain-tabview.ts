@@ -145,8 +145,14 @@ export class WaveTabView extends WebContentsView {
         this.initPromise = new Promise((resolve, _) => {
             this.initResolve = resolve;
         });
+        // New tab views load off screen, where Chromium throttles timers and frames; with a slow load
+        // (dev server, busy machine) init could stall until something repainted the view (e.g. DevTools).
+        this.webContents.setBackgroundThrottling(false);
         this.initPromise.then(() => {
             this.isInitialized = true;
+            if (!this.webContents.isDestroyed()) {
+                this.webContents.setBackgroundThrottling(true);
+            }
             console.log("tabview init", Date.now() - this.createdTs + "ms");
         });
         this.waveReadyPromise = new Promise((resolve, _) => {
