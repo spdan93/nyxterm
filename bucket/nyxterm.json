@@ -5,7 +5,8 @@
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/spdan93/nyxterm/releases/download/v0.1.0/NyxTerm-win32-x64-0.1.0.zip"
+            "url": "https://github.com/spdan93/nyxterm/releases/download/v0.1.0/NyxTerm-win32-x64-0.1.0.zip",
+            "hash": "fa85ea9e9f79ada90a45b5bb226a3b1baace74823f8e7c4a7130cb718c4594da"
         }
     },
     "shortcuts": [
