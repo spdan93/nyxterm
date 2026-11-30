@@ -129,3 +129,9 @@ svg [aria-label="tip"] g path {
 .monaco-editor .nyx-goto-line {
     background-color: rgb(from var(--accent-color) r g b / 0.22);
 }
+
+.monaco-editor .nyx-inline-blame {
+    color: var(--secondary-text-color);
+    opacity: 0.55;
+    font-style: italic;
+}

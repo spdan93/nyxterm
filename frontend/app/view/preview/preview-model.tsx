@@ -6,12 +6,12 @@ import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
 import type { TabModel } from "@/app/store/tab-model";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { getOverrideConfigAtom, refocusNode } from "@/store/global";
+import { createBlockSplitHorizontally, getOverrideConfigAtom, refocusNode } from "@/store/global";
 import * as WOS from "@/store/wos";
 import { goHistory, goHistoryBack, goHistoryForward } from "@/util/historyutil";
 import { checkKeyPressed } from "@/util/keyutil";
 import { addOpenMenuItems } from "@/util/previewutil";
-import { base64ToString, fireAndForget, isBlank, jotaiLoadableValue, stringToBase64 } from "@/util/util";
+import { base64ToString, fireAndForget, isBlank, jotaiLoadableValue, makeConnRoute, stringToBase64 } from "@/util/util";
 import { formatRemoteUri } from "@/util/waveutil";
 import clsx from "clsx";
 import { Atom, atom, Getter, PrimitiveAtom, WritableAtom } from "jotai";
@@ -20,6 +20,7 @@ import type * as MonacoTypes from "monaco-editor";
 import { createRef } from "react";
 import { PreviewView } from "./preview";
 import { makeDirectoryDefaultMenuItems } from "./preview-directory-utils";
+import { formatHistoryMenuLabel } from "./preview-git-util";
 import type { PreviewEnv } from "./previewenv";
 
 // TODO drive this using config
@@ -159,6 +160,9 @@ export class PreviewModel implements ViewModel {
     openFileModalGiveFocusRef: React.RefObject<() => boolean>;
 
     markdownShowToc: PrimitiveAtom<boolean>;
+    blameEnabled: PrimitiveAtom<boolean> = atom(true);
+    blameData: PrimitiveAtom<GitBlameRtnData> = atom(null) as PrimitiveAtom<GitBlameRtnData>;
+    blameEpoch = 0;
 
     monacoRef: React.RefObject<MonacoTypes.editor.IStandaloneCodeEditor>;
 
@@ -375,6 +379,24 @@ export class PreviewModel implements ViewModel {
                     },
                 ] as IconButtonDecl[];
             }
+            if (isCeView) {
+                const blameEnabled = get(this.blameEnabled);
+                return [
+                    {
+                        elemtype: "iconbutton",
+                        icon: "user-clock",
+                        title: blameEnabled ? "Hide Line Blame" : "Show Line Blame",
+                        iconColor: blameEnabled ? "var(--color-accent)" : undefined,
+                        click: () => globalStore.set(this.blameEnabled, !blameEnabled),
+                    },
+                    {
+                        elemtype: "iconbutton",
+                        icon: "clock-rotate-left",
+                        title: "File History",
+                        click: (e: React.MouseEvent<any>) => fireAndForget(() => this.showFileHistory(e)),
+                    },
+                ] as IconButtonDecl[];
+            }
             return null;
         });
         this.metaFilePath = atom<string>((get) => {
@@ -489,6 +511,73 @@ export class PreviewModel implements ViewModel {
         });
 
         this.noPadding = atom(true);
+    }
+
+    gitRpcOpts(): RpcOpts {
+        return { route: makeConnRoute(globalStore.get(this.connectionImmediate)), timeout: 20000 };
+    }
+
+    async loadBlame() {
+        const epoch = ++this.blameEpoch;
+        const path = await globalStore.get(this.statFilePath);
+        if (isBlank(path)) {
+            return;
+        }
+        try {
+            const blame = await this.env.rpc.RemoteGitBlameCommand(TabRpcClient, { path }, this.gitRpcOpts());
+            if (epoch === this.blameEpoch) {
+                globalStore.set(this.blameData, blame?.isrepo ? blame : null);
+            }
+        } catch (e) {
+            console.log("git blame failed", e);
+            if (epoch === this.blameEpoch) {
+                globalStore.set(this.blameData, null);
+            }
+        }
+    }
+
+    async showFileHistory(e: React.MouseEvent<any>) {
+        const path = await globalStore.get(this.statFilePath);
+        if (isBlank(path)) {
+            return;
+        }
+        let menu: ContextMenuItem[];
+        try {
+            const log = await this.env.rpc.RemoteGitFileLogCommand(
+                TabRpcClient,
+                { path, maxcount: 40 },
+                this.gitRpcOpts()
+            );
+            if (!log?.isrepo) {
+                menu = [{ label: "Not inside a Git repository", enabled: false }];
+            } else if (log.commits.length === 0) {
+                menu = [{ label: "No commits for this file yet", enabled: false }];
+            } else {
+                const now = Date.now();
+                menu = log.commits.map((commit) => ({
+                    label: formatHistoryMenuLabel(commit, now),
+                    click: () => this.openCommitDiff(path, log.root, commit),
+                }));
+            }
+        } catch (err) {
+            menu = [
+                { label: `History unavailable: ${err instanceof Error ? err.message : String(err)}`, enabled: false },
+            ];
+        }
+        ContextMenuModel.getInstance().showContextMenu(menu, e);
+    }
+
+    openCommitDiff(filePath: string, root: string, commit: GitCommitInfo) {
+        const meta: MetaType = {
+            view: "gitdiff",
+            file: filePath,
+            connection: globalStore.get(this.connectionImmediate),
+            "gitdiff:root": root,
+            "gitdiff:path": commit.path,
+            "gitdiff:rev": commit.hash,
+            "gitdiff:status": "M",
+        };
+        fireAndForget(() => createBlockSplitHorizontally({ meta }, this.blockId, "after"));
     }
 
     markdownShowTocToggle() {

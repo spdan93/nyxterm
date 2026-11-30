@@ -648,6 +648,12 @@ export class RpcApiType {
         return client.wshRpcCall("remotegetinfo", null, opts);
     }
 
+    // command "remotegitblame" [call]
+    RemoteGitBlameCommand(client: WshClient, data: CommandRemoteGitBlameData, opts?: RpcOpts): Promise<GitBlameRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitblame", data, opts);
+        return client.wshRpcCall("remotegitblame", data, opts);
+    }
+
     // command "remotegitbranches" [call]
     RemoteGitBranchesCommand(client: WshClient, data: CommandRemoteGitBranchesData, opts?: RpcOpts): Promise<GitBranchesRtnData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitbranches", data, opts);
@@ -664,6 +670,12 @@ export class RpcApiType {
     RemoteGitCommitCommand(client: WshClient, data: CommandRemoteGitCommitData, opts?: RpcOpts): Promise<GitOpRtnData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitcommit", data, opts);
         return client.wshRpcCall("remotegitcommit", data, opts);
+    }
+
+    // command "remotegitfilelog" [call]
+    RemoteGitFileLogCommand(client: WshClient, data: CommandRemoteGitFileLogData, opts?: RpcOpts): Promise<GitFileLogRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitfilelog", data, opts);
+        return client.wshRpcCall("remotegitfilelog", data, opts);
     }
 
     // command "remotegitshow" [call]

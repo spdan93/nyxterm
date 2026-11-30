@@ -246,6 +246,7 @@ export class GitChangesViewModel implements ViewModel {
             "gitdiff:path": entry.path,
             "gitdiff:staged": entry.staged,
             "gitdiff:status": entry.badge,
+            "gitdiff:rev": null,
         };
         if (this.openBlockOverride != null) {
             this.openBlockOverride({ meta });

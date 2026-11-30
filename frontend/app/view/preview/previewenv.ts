@@ -22,6 +22,8 @@ export type PreviewEnv = WaveEnvSubset<{
         FileCopyCommand: WaveEnv["rpc"]["FileCopyCommand"];
         FileCreateCommand: WaveEnv["rpc"]["FileCreateCommand"];
         FileMkdirCommand: WaveEnv["rpc"]["FileMkdirCommand"];
+        RemoteGitBlameCommand: WaveEnv["rpc"]["RemoteGitBlameCommand"];
+        RemoteGitFileLogCommand: WaveEnv["rpc"]["RemoteGitFileLogCommand"];
     };
     atoms: {
         fullConfigAtom: WaveEnv["atoms"]["fullConfigAtom"];

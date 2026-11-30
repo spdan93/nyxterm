@@ -89,6 +89,8 @@ type MetaTSType struct {
 	GitDiffPath   string `json:"gitdiff:path,omitempty"`
 	GitDiffStaged bool   `json:"gitdiff:staged,omitempty"`
 	GitDiffStatus string `json:"gitdiff:status,omitempty"`
+	// GitDiffRev is a commit hash; when set the diff shows that commit's change to the file (parent vs commit)
+	GitDiffRev string `json:"gitdiff:rev,omitempty"`
 
 	// for tabs
 	TabFlagColor        string  `json:"tab:flagcolor,omitempty"`

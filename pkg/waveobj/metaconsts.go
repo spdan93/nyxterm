@@ -85,6 +85,7 @@ const (
 	MetaKey_GitDiffPath                      = "gitdiff:path"
 	MetaKey_GitDiffStaged                    = "gitdiff:staged"
 	MetaKey_GitDiffStatus                    = "gitdiff:status"
+	MetaKey_GitDiffRev                       = "gitdiff:rev"
 
 	MetaKey_TabFlagColor                     = "tab:flagcolor"
 	MetaKey_TabBackground                    = "tab:background"

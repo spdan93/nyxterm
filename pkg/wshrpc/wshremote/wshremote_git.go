@@ -187,7 +187,10 @@ func (impl *ServerImpl) RemoteGitShowCommand(ctx context.Context, data wshrpc.Co
 	case wshrpc.GitRevIndex:
 		spec = ":" + relPath
 	default:
-		return nil, fmt.Errorf("unsupported revision %q", data.Rev)
+		if !gitCommitRevRe.MatchString(data.Rev) {
+			return nil, fmt.Errorf("unsupported revision %q", data.Rev)
+		}
+		spec = data.Rev + ":" + relPath
 	}
 	sizeOut, err := runGit(ctx, root, "cat-file", "-s", spec)
 	if err != nil {

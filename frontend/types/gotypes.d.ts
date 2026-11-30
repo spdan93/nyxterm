@@ -398,6 +398,11 @@ declare global {
         streammeta: StreamMeta;
     };
 
+    // wshrpc.CommandRemoteGitBlameData
+    type CommandRemoteGitBlameData = {
+        path: string;
+    };
+
     // wshrpc.CommandRemoteGitBranchesData
     type CommandRemoteGitBranchesData = {
         root: string;
@@ -415,6 +420,12 @@ declare global {
         root: string;
         message: string;
         amend?: boolean;
+    };
+
+    // wshrpc.CommandRemoteGitFileLogData
+    type CommandRemoteGitFileLogData = {
+        path: string;
+        maxcount?: number;
     };
 
     // wshrpc.CommandRemoteGitShowData
@@ -858,6 +869,14 @@ declare global {
         buildtime: string;
     };
 
+    // wshrpc.GitBlameRtnData
+    type GitBlameRtnData = {
+        isrepo: boolean;
+        root?: string;
+        commits: GitCommitInfo[];
+        linecommits: number[];
+    };
+
     // wshrpc.GitBranchInfo
     type GitBranchInfo = {
         name: string;
@@ -871,6 +890,23 @@ declare global {
     // wshrpc.GitBranchesRtnData
     type GitBranchesRtnData = {
         branches: GitBranchInfo[];
+    };
+
+    // wshrpc.GitCommitInfo
+    type GitCommitInfo = {
+        hash: string;
+        author?: string;
+        ts?: number;
+        subject?: string;
+        path?: string;
+    };
+
+    // wshrpc.GitFileLogRtnData
+    type GitFileLogRtnData = {
+        isrepo: boolean;
+        root?: string;
+        relpath?: string;
+        commits: GitCommitInfo[];
     };
 
     // wshrpc.GitFileStatus
@@ -1042,6 +1078,7 @@ declare global {
         "gitdiff:path"?: string;
         "gitdiff:staged"?: boolean;
         "gitdiff:status"?: string;
+        "gitdiff:rev"?: string;
         "tab:flagcolor"?: string;
         "tab:background"?: string;
         "tab:cwd"?: string;

@@ -12,7 +12,14 @@ import * as jotai from "jotai";
 import * as React from "react";
 import { splitPath } from "./git-util";
 
-type GitDiffKeys = "file" | "connection" | "gitdiff:root" | "gitdiff:path" | "gitdiff:staged" | "gitdiff:status";
+type GitDiffKeys =
+    | "file"
+    | "connection"
+    | "gitdiff:root"
+    | "gitdiff:path"
+    | "gitdiff:staged"
+    | "gitdiff:status"
+    | "gitdiff:rev";
 
 export type GitDiffEnv = WaveEnvSubset<{
     rpc: {
@@ -56,10 +63,12 @@ export class GitDiffViewModel implements ViewModel {
         this.viewText = jotai.atom((get) => {
             const path = get(this.env.getBlockMetaKeyAtom(blockId, "gitdiff:path"));
             const staged = get(this.env.getBlockMetaKeyAtom(blockId, "gitdiff:staged"));
+            const rev = get(this.env.getBlockMetaKeyAtom(blockId, "gitdiff:rev"));
             if (isBlank(path)) {
                 return [];
             }
-            const label = `${splitPath(path).name} (${staged ? "Index" : "Working Tree"})`;
+            const where = !isBlank(rev) ? `@ ${rev.slice(0, 7)}` : staged ? "(Index)" : "(Working Tree)";
+            const label = `${splitPath(path).name} ${where}`;
             return [{ elemtype: "text", text: label }] as HeaderElem[];
         });
         this.endIconButtons = jotai.atom(() => {
@@ -103,7 +112,12 @@ export class GitDiffViewModel implements ViewModel {
 
     // Working-tree diffs follow the file while an agent edits it; staged diffs only change on "git add".
     async checkWorkingFileChanged() {
-        if (!isStaticTabActive() || this.getMeta("gitdiff:staged") || this.getMeta("gitdiff:status") === "D") {
+        if (
+            !isStaticTabActive() ||
+            this.getMeta("gitdiff:staged") ||
+            this.getMeta("gitdiff:status") === "D" ||
+            !isBlank(this.getMeta("gitdiff:rev"))
+        ) {
             return;
         }
         const uri = formatRemoteUri(this.getMeta("file"), this.getMeta("connection"));
@@ -129,11 +143,18 @@ export class GitDiffViewModel implements ViewModel {
         }
         const staged = !!this.getMeta("gitdiff:staged");
         const status = this.getMeta("gitdiff:status");
+        const rev = this.getMeta("gitdiff:rev");
         try {
             let original: { text: string; notFound: boolean; binary: boolean };
             let modified: string;
             let binary = false;
-            if (staged) {
+            if (!isBlank(rev)) {
+                // a commit from the file history: its parent's version vs the commit's version
+                original = await this.showRev(`${rev}^`);
+                const commitRev = await this.showRev(rev);
+                modified = commitRev.text;
+                binary = original.binary || commitRev.binary;
+            } else if (staged) {
                 original = await this.showRev("HEAD");
                 const indexRev = status === "D" ? null : await this.showRev("index");
                 modified = indexRev?.text ?? "";
@@ -166,13 +187,14 @@ export const GitDiffView: React.FC<ViewComponentProps<GitDiffViewModel>> = React
     const path = jotai.useAtomValue(model.env.getBlockMetaKeyAtom(blockId, "gitdiff:path"));
     const staged = jotai.useAtomValue(model.env.getBlockMetaKeyAtom(blockId, "gitdiff:staged"));
     const status = jotai.useAtomValue(model.env.getBlockMetaKeyAtom(blockId, "gitdiff:status"));
+    const rev = jotai.useAtomValue(model.env.getBlockMetaKeyAtom(blockId, "gitdiff:rev"));
     const reloadVersion = jotai.useAtomValue(model.reloadVersionAtom);
     const diff = jotai.useAtomValue(model.diffAtom);
     const error = jotai.useAtomValue(model.errorAtom);
 
     React.useEffect(() => {
         fireAndForget(() => model.load());
-    }, [model, root, path, staged, status, reloadVersion]);
+    }, [model, root, path, staged, status, rev, reloadVersion]);
 
     React.useEffect(() => {
         model.lastWorkingModTime = null;
@@ -202,7 +224,7 @@ export const GitDiffView: React.FC<ViewComponentProps<GitDiffViewModel>> = React
             blockId={blockId}
             original={diff.original}
             modified={diff.modified}
-            fileName={`${staged ? "index" : "worktree"}/${diff.fileName}`}
+            fileName={`${!isBlank(rev) ? rev.slice(0, 7) : staged ? "index" : "worktree"}/${diff.fileName}`}
         />
     );
 });

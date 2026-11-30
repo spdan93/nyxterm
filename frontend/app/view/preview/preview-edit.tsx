@@ -11,6 +11,7 @@ import type * as MonacoTypes from "monaco-editor";
 import * as monaco from "monaco-editor";
 import { useEffect, useState } from "react";
 import type { SpecializedViewProps } from "./preview";
+import { formatBlameLine, getBlameCommitForLine } from "./preview-git-util";
 
 export const shellFileMap: Record<string, string> = {
     ".bashrc": "shell",
@@ -49,6 +50,10 @@ function CodeEditPreview({ model }: SpecializedViewProps) {
     const gotoLine = block?.meta?.["preview:line"];
     const gotoCol = block?.meta?.["preview:col"];
     const gotoTs = block?.meta?.["preview:gotots"];
+    const blameEnabled = useAtomValue(model.blameEnabled);
+    const blameData = useAtomValue(model.blameData);
+    const savedContent = useAtomValue(model.fileContentSaved);
+    const newContent = useAtomValue(model.newFileContent);
     const baseName = fileName ? fileName.split("/").pop() : null;
     const language = baseName && shellFileMap[baseName] ? shellFileMap[baseName] : undefined;
 
@@ -98,6 +103,50 @@ function CodeEditPreview({ model }: SpecializedViewProps) {
             highlight.clear();
         };
     }, [gotoLine, gotoCol, gotoTs, editorVersion, fileContent]);
+
+    useEffect(() => {
+        if (!blameEnabled || fileName == null) {
+            globalStore.set(model.blameData, null);
+            return;
+        }
+        fireAndForget(() => model.loadBlame());
+    }, [blameEnabled, fileName, savedContent]);
+
+    // Blame describes the file on disk, so it is hidden while there are unsaved edits (line numbers may have moved).
+    const isDirty = newContent != null && newContent !== (savedContent ?? fileContent);
+    useEffect(() => {
+        const editor = model.monacoRef.current;
+        if (editor == null || !blameEnabled || blameData == null || isDirty) {
+            return;
+        }
+        const decorations = editor.createDecorationsCollection([]);
+        const update = () => {
+            const pos = editor.getPosition();
+            if (pos == null) {
+                decorations.clear();
+                return;
+            }
+            const line = pos.lineNumber;
+            const maxCol = editor.getModel()?.getLineMaxColumn(line) ?? 1;
+            decorations.set([
+                {
+                    range: new monaco.Range(line, maxCol, line, maxCol),
+                    options: {
+                        after: {
+                            content: "\u00a0\u00a0\u00a0" + formatBlameLine(getBlameCommitForLine(blameData, line)),
+                            inlineClassName: "nyx-inline-blame",
+                        },
+                    },
+                },
+            ]);
+        };
+        update();
+        const cursorDisposer = editor.onDidChangeCursorPosition(update);
+        return () => {
+            cursorDisposer.dispose();
+            decorations.clear();
+        };
+    }, [blameEnabled, blameData, isDirty, editorVersion]);
 
     function onMount(editor: MonacoTypes.editor.IStandaloneCodeEditor, monacoApi: typeof monaco): () => void {
         model.monacoRef.current = editor;

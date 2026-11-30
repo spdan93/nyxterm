@@ -645,6 +645,12 @@ func RemoteGetInfoCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) (wshrpc.Remot
 	return resp, err
 }
 
+// command "remotegitblame", wshserver.RemoteGitBlameCommand
+func RemoteGitBlameCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitBlameData, opts *wshrpc.RpcOpts) (*wshrpc.GitBlameRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.GitBlameRtnData](w, "remotegitblame", data, opts)
+	return resp, err
+}
+
 // command "remotegitbranches", wshserver.RemoteGitBranchesCommand
 func RemoteGitBranchesCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitBranchesData, opts *wshrpc.RpcOpts) (*wshrpc.GitBranchesRtnData, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.GitBranchesRtnData](w, "remotegitbranches", data, opts)
@@ -660,6 +666,12 @@ func RemoteGitCheckoutCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitChe
 // command "remotegitcommit", wshserver.RemoteGitCommitCommand
 func RemoteGitCommitCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitCommitData, opts *wshrpc.RpcOpts) (*wshrpc.GitOpRtnData, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.GitOpRtnData](w, "remotegitcommit", data, opts)
+	return resp, err
+}
+
+// command "remotegitfilelog", wshserver.RemoteGitFileLogCommand
+func RemoteGitFileLogCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitFileLogData, opts *wshrpc.RpcOpts) (*wshrpc.GitFileLogRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.GitFileLogRtnData](w, "remotegitfilelog", data, opts)
 	return resp, err
 }
 
