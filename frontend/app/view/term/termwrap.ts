@@ -29,6 +29,7 @@ import { Terminal } from "@xterm/xterm";
 import debug from "debug";
 import * as jotai from "jotai";
 import { debounce } from "throttle-debounce";
+import { handleTermBellNotification, handleTermNotification } from "./agentnotify";
 import {
     handleOsc16162Command,
     handleOsc52Command,
@@ -37,6 +38,7 @@ import {
     type ShellIntegrationStatus,
 } from "./osc-handlers";
 import { makeTermLinkHandlers } from "./term-links";
+import { parseOsc777, parseOsc9, parseOsc99, TermNotification } from "./termnotifyparse";
 import {
     bufferLinesToText,
     createTempFileFromBlob,
@@ -187,6 +189,26 @@ export class TermWrap {
                 return false;
             }
         });
+        const oscNotifyParsers: [number, (data: string) => TermNotification][] = [
+            [9, parseOsc9],
+            [99, parseOsc99],
+            [777, parseOsc777],
+        ];
+        for (const [oscCode, parseFn] of oscNotifyParsers) {
+            this.toDispose.push(
+                this.terminal.parser.registerOscHandler(oscCode, (data: string) => {
+                    if (!this.loaded) {
+                        return true;
+                    }
+                    const notif = parseFn(data);
+                    if (notif == null) {
+                        return false;
+                    }
+                    handleTermNotification(this.blockId, this.tabId, notif);
+                    return true;
+                })
+            );
+        }
         this.terminal.parser.registerOscHandler(16162, (data: string) => {
             try {
                 return handleOsc16162Command(data, this.blockId, this.loaded, this);
@@ -258,6 +280,7 @@ export class TermWrap {
                 if (bellIndicatorEnabled) {
                     setBadge(this.blockId, { icon: "bell", color: "#fbbf24", priority: 1 });
                 }
+                handleTermBellNotification(this.blockId, this.tabId);
                 return true;
             })
         );

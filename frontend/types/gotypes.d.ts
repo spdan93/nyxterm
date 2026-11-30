@@ -993,6 +993,8 @@ declare global {
         "term:conndebug"?: string;
         "term:bellsound"?: boolean;
         "term:bellindicator"?: boolean;
+        "term:notify"?: boolean;
+        "term:bellnotify"?: boolean;
         "term:osc52"?: string;
         "term:durable"?: boolean;
         "web:zoom"?: number;
@@ -1172,6 +1174,8 @@ declare global {
         "term:cursorblink"?: boolean;
         "term:bellsound"?: boolean;
         "term:bellindicator"?: boolean;
+        "term:notify"?: boolean;
+        "term:bellnotify"?: boolean;
         "term:osc52"?: string;
         "term:durable"?: boolean;
         "term:showsplitbuttons"?: boolean;
@@ -1740,6 +1744,7 @@ declare global {
         title?: string;
         body?: string;
         silent?: boolean;
+        tabid?: string;
     };
 
     // waveobj.WaveObj

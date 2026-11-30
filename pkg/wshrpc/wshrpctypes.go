@@ -446,6 +446,7 @@ type WaveNotificationOptions struct {
 	Title  string `json:"title,omitempty"`
 	Body   string `json:"body,omitempty"`
 	Silent bool   `json:"silent,omitempty"`
+	TabId  string `json:"tabid,omitempty"`
 }
 
 type VDomUrlRequestData struct {

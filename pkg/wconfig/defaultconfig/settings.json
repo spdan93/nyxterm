@@ -26,6 +26,8 @@
     "window:savelastwindow": true,
     "term:bellsound": false,
     "term:bellindicator": true,
+    "term:notify": true,
+    "term:bellnotify": true,
     "term:osc52": "always",
     "term:cursor": "block",
     "term:cursorblink": false,

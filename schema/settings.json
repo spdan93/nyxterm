@@ -104,6 +104,12 @@
         "term:bellindicator": {
           "type": "boolean"
         },
+        "term:notify": {
+          "type": "boolean"
+        },
+        "term:bellnotify": {
+          "type": "boolean"
+        },
         "term:osc52": {
           "type": "string",
           "enum": [

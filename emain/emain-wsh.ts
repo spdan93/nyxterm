@@ -4,11 +4,17 @@
 import { WindowService } from "@/app/store/services";
 import { RpcResponseHelper, WshClient } from "@/app/store/wshclient";
 import { RpcApi } from "@/app/store/wshclientapi";
+import { fireAndForget } from "@/util/util";
 import { Notification, net, safeStorage, shell } from "electron";
 import { getResolvedUpdateChannel } from "emain/updater";
 import { unamePlatform } from "./emain-platform";
 import { getWebContentsByBlockId, webGetSelector } from "./emain-web";
-import { createBrowserWindow, getWaveWindowById, getWaveWindowByWorkspaceId } from "./emain-window";
+import {
+    createBrowserWindow,
+    getWaveWindowById,
+    getWaveWindowByTabId,
+    getWaveWindowByWorkspaceId,
+} from "./emain-window";
 
 export class ElectronWshClientType extends WshClient {
     constructor() {
@@ -32,11 +38,24 @@ export class ElectronWshClientType extends WshClient {
     }
 
     async handle_notify(rh: RpcResponseHelper, notificationOptions: WaveNotificationOptions) {
-        new Notification({
+        const notification = new Notification({
             title: notificationOptions.title,
             body: notificationOptions.body,
             silent: notificationOptions.silent,
-        }).show();
+        });
+        const tabId = notificationOptions.tabid;
+        if (tabId) {
+            notification.on("click", () => {
+                const ww = getWaveWindowByTabId(tabId);
+                if (ww == null) {
+                    return;
+                }
+                ww.show();
+                ww.focus();
+                fireAndForget(() => ww.setActiveTab(tabId, true));
+            });
+        }
+        notification.show();
     }
 
     async handle_getupdatechannel(rh: RpcResponseHelper): Promise<string> {
