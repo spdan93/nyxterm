@@ -180,9 +180,6 @@ export class TermWrap {
         this.terminal.loadAddon(
             new WebLinksAddon(linkHandlers.activate, { hover: linkHandlers.hover, leave: linkHandlers.leave })
         );
-        if (waveOptions.ligatures) {
-            this.terminal.registerCharacterJoiner(findLigatureRanges);
-        }
         this.terminal.registerLinkProvider(
             makeTermFileLinkProvider(
                 this.terminal,
@@ -322,6 +319,10 @@ export class TermWrap {
         this.heldData = [];
         this.handleResize_debounced = debounce(50, this.handleResize.bind(this));
         this.terminal.open(this.connectElem);
+        // xterm only accepts character joiners once the terminal has been opened
+        if (waveOptions.ligatures) {
+            this.terminal.registerCharacterJoiner(findLigatureRanges);
+        }
 
         const dragoverHandler = (e: DragEvent) => {
             e.preventDefault();
