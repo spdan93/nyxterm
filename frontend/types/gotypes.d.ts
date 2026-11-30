@@ -1116,6 +1116,7 @@ declare global {
         "term:bellnotify"?: boolean;
         "term:osc52"?: string;
         "term:durable"?: boolean;
+        "term:agentcmd"?: string;
         "web:zoom"?: number;
         "web:hidenav"?: boolean;
         "web:partition"?: string;

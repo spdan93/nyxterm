@@ -14,6 +14,7 @@ import {
 } from "@/store/global";
 import { base64ToString, fireAndForget, isSshConnName, isWslConnName } from "@/util/util";
 import debug from "debug";
+import { isAgentCommand } from "./agentresume-util";
 import type { TermWrap } from "./termwrap";
 
 const dlog = debug("wave:termwrap");
@@ -95,6 +96,18 @@ export function isClaudeCodeCommand(decodedCmd: string): boolean {
     return ClaudeCodeRegex.test(normalizeCmd(decodedCmd));
 }
 
+// Persisted in block meta (unlike rtinfo) so that after the app restarts the terminal knows an agent
+// was running and can offer to resume it.
+function setAgentCmdMeta(blockId: string, agentCmd: string) {
+    const current = globalStore.get(getBlockMetaKeyAtom(blockId, "term:agentcmd")) ?? null;
+    if (current === agentCmd) {
+        return;
+    }
+    fireAndForget(() =>
+        RpcApi.SetMetaCommand(TabRpcClient, { oref: `block:${blockId}`, meta: { "term:agentcmd": agentCmd } })
+    );
+}
+
 function handleShellIntegrationCommandStart(
     termWrap: TermWrap,
     blockId: string,
@@ -120,6 +133,8 @@ function handleShellIntegrationCommandStart(
                 globalStore.set(termWrap.lastCommandAtom, decodedCmd);
                 const isCC = isClaudeCodeCommand(decodedCmd);
                 globalStore.set(termWrap.claudeCodeActiveAtom, isCC);
+                setAgentCmdMeta(blockId, isAgentCommand(decodedCmd) ? decodedCmd.trim() : null);
+                globalStore.set(termWrap.resumeAgentCmdAtom, null);
                 checkCommandForTelemetry(decodedCmd);
             } catch (e) {
                 console.error("Error decoding cmd64:", e);
@@ -347,6 +362,7 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
             break;
         case "D":
             globalStore.set(termWrap.claudeCodeActiveAtom, false);
+            setAgentCmdMeta(blockId, null);
             if (cmd.data.exitcode != null) {
                 rtInfo["shell:lastcmdexitcode"] = cmd.data.exitcode;
             } else {

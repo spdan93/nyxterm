@@ -9,6 +9,8 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import {
     fetchWaveFile,
     getApi,
+    getBlockMetaKeyAtom,
+    getBlockTermDurableAtom,
     getOverrideConfigAtom,
     getSettingsKeyAtom,
     globalStore,
@@ -18,7 +20,7 @@ import {
 } from "@/store/global";
 import * as services from "@/store/services";
 import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
-import { base64ToArray, fireAndForget } from "@/util/util";
+import { base64ToArray, fireAndForget, isBlank } from "@/util/util";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { SerializeAddon } from "@xterm/addon-serialize";
@@ -106,6 +108,8 @@ export class TermWrap {
     shellIntegrationStatusAtom: jotai.PrimitiveAtom<ShellIntegrationStatus | null>;
     lastCommandAtom: jotai.PrimitiveAtom<string | null>;
     claudeCodeActiveAtom: jotai.PrimitiveAtom<boolean>;
+    // agent command that was running when the app last closed; shown as a "resume" banner until used or dismissed
+    resumeAgentCmdAtom: jotai.PrimitiveAtom<string>;
     nodeModel: BlockNodeModel; // this can be null
     hoveredLinkUri: string | null = null;
     onLinkHover?: (uri: string | null, mouseX: number, mouseY: number, showUrl: boolean) => void;
@@ -146,6 +150,7 @@ export class TermWrap {
         this.shellIntegrationStatusAtom = jotai.atom(null) as jotai.PrimitiveAtom<ShellIntegrationStatus | null>;
         this.lastCommandAtom = jotai.atom(null) as jotai.PrimitiveAtom<string | null>;
         this.claudeCodeActiveAtom = jotai.atom(false);
+        this.resumeAgentCmdAtom = jotai.atom(null) as jotai.PrimitiveAtom<string>;
         this.webglEnabledAtom = jotai.atom(false) as jotai.PrimitiveAtom<boolean>;
         const linkHandlers = makeTermLinkHandlers(
             PLATFORM === PlatformMacOS,
@@ -458,6 +463,13 @@ export class TermWrap {
             const isCC = shellState === "running-command" && isClaudeCodeCommand(lastCmd);
             globalStore.set(this.lastCommandAtom, lastCmd || null);
             globalStore.set(this.claudeCodeActiveAtom, isCC);
+            const savedAgentCmd = globalStore.get(getBlockMetaKeyAtom(this.blockId, "term:agentcmd"));
+            // rtinfo lives in the backend's memory, so "not running" here with the meta still set means the
+            // app (and the agent with it) was closed while the agent was running
+            const isDurable = globalStore.get(getBlockTermDurableAtom(this.blockId)) ?? false;
+            if (!isBlank(savedAgentCmd) && shellState !== "running-command" && !isDurable) {
+                globalStore.set(this.resumeAgentCmdAtom, savedAgentCmd);
+            }
         } catch (e) {
             console.log("Error loading runtime info:", e);
         }

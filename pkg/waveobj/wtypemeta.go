@@ -133,6 +133,8 @@ type MetaTSType struct {
 	TermBellNotify          *bool    `json:"term:bellnotify,omitempty"`
 	TermOsc52               string   `json:"term:osc52,omitempty"`
 	TermDurable             *bool    `json:"term:durable,omitempty"`
+	// TermAgentCmd is the AI agent command line running in this terminal, kept so it can be resumed after a restart
+	TermAgentCmd string `json:"term:agentcmd,omitempty"`
 
 	WebZoom          float64 `json:"web:zoom,omitempty"`
 	WebHideNav       *bool   `json:"web:hidenav,omitempty"`

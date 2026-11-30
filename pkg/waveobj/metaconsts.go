@@ -127,6 +127,7 @@ const (
 	MetaKey_TermBellNotify                   = "term:bellnotify"
 	MetaKey_TermOsc52                        = "term:osc52"
 	MetaKey_TermDurable                      = "term:durable"
+	MetaKey_TermAgentCmd                     = "term:agentcmd"
 
 	MetaKey_WebZoom                          = "web:zoom"
 	MetaKey_WebHideNav                       = "web:hidenav"
