@@ -560,10 +560,6 @@ func (ws *WshServer) SetConnectionsConfigCommand(ctx context.Context, data wshrp
 	return wconfig.SetConnectionsConfigValue(data.Host, data.MetaMapType)
 }
 
-func (ws *WshServer) ImportWaveConfigCommand(ctx context.Context) (*wconfig.WaveImportResult, error) {
-	return wconfig.ImportWaveConfig(wconfig.GetWaveTermConfigDir(), wavebase.GetWaveConfigDir())
-}
-
 func (ws *WshServer) GetFullConfigCommand(ctx context.Context) (wconfig.FullConfigType, error) {
 	watcher := wconfig.GetWatcher()
 	return watcher.GetFullConfig(), nil

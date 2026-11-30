@@ -34,12 +34,6 @@ Baixe o instalador em [Releases](https://github.com/spdan93/nyxterm/releases/lat
 | Fedora/RHEL | `nyxterm-linux-x86_64-<versão>.rpm` |
 | Outras distros Linux | `nyxterm-linux-x86_64-<versão>.AppImage` |
 
-### Vindo do Wave Terminal
-
-O NyxTerm usa pastas próprias e pode ficar instalado junto com o Wave. Para trazer suas configurações, abra a paleta de comandos (Cmd/Ctrl+P) e rode **Import settings from Wave Terminal**. Ele copia de `~/.config/waveterm` o `settings.json`, `connections.json`, `widgets.json`, presets, favoritos, fundos e temas de terminal. Ficam de fora as opções de IA, telemetria e atualização da Wave. O que você já tinha mudado no NyxTerm é mantido, e cada arquivo alterado ganha um backup `*.bak-<data>` ao lado.
-
-Workspaces, abas e histórico não são migrados: o NyxTerm começa com o layout próprio dele.
-
 ### Para quem mantém o projeto: publicar uma versão
 
 1. Atualize `version` no `package.json` e escreva a seção da versão no [CHANGELOG.md](CHANGELOG.md). Faça commit na `main`.

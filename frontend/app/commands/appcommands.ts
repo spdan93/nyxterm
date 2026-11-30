@@ -24,32 +24,6 @@ function setAppTheme(theme: string) {
     fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { "app:theme": theme }));
 }
 
-function describeWaveImport(result: WaveImportResult): string {
-    const lines: string[] = [];
-    if (result.imported?.length) {
-        lines.push(`Imported from ${result.srcdir}: ${result.imported.join(", ")}.`);
-    } else {
-        lines.push(`Nothing new to import from ${result.srcdir}.`);
-    }
-    if (result.dropped?.length) {
-        lines.push(`Skipped ${result.dropped.length} Wave-only setting(s) (AI, telemetry, updates).`);
-    }
-    if (result.backups?.length) {
-        lines.push(`Your previous NyxTerm files were backed up next to them (*.bak-*).`);
-    }
-    lines.push("Settings you had already changed in NyxTerm were kept.");
-    return lines.join(" ");
-}
-
-async function importWaveConfig() {
-    try {
-        const result = await RpcApi.ImportWaveConfigCommand(TabRpcClient);
-        modalsModel.pushModal("MessageModal", { children: describeWaveImport(result) });
-    } catch (e) {
-        modalsModel.pushModal("MessageModal", { children: `Could not import Wave settings: ${e?.message ?? e}` });
-    }
-}
-
 // A key spec is a keyutil descriptor ("Cmd:t") that keyutil already adapts per platform,
 // or an explicit per-platform pair for Electron menu accelerators that use Ctrl on Windows/Linux.
 export type KeySpec = string | { mac?: string; pc?: string };
@@ -150,15 +124,6 @@ export const AppCommands: AppCommand[] = [
         category: "General",
         icon: "circle-half-stroke",
         run: () => setAppTheme("system"),
-    },
-    {
-        id: "app.import-wave-config",
-        label: "Import settings from Wave Terminal",
-        category: "General",
-        icon: "file-import",
-        description:
-            "Copies settings, connections, widgets and presets from ~/.config/waveterm. Existing NyxTerm settings are kept.",
-        run: () => fireAndForget(importWaveConfig),
     },
     {
         id: "app.close-modal",

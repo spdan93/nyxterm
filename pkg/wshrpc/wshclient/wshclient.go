@@ -453,12 +453,6 @@ func GetVarCommand(w *wshutil.WshRpc, data wshrpc.CommandVarData, opts *wshrpc.R
 	return resp, err
 }
 
-// command "importwaveconfig", wshserver.ImportWaveConfigCommand
-func ImportWaveConfigCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) (*wconfig.WaveImportResult, error) {
-	resp, err := sendRpcRequestCallHelper[*wconfig.WaveImportResult](w, "importwaveconfig", nil, opts)
-	return resp, err
-}
-
 // command "jobcmdexited", wshserver.JobCmdExitedCommand
 func JobCmdExitedCommand(w *wshutil.WshRpc, data wshrpc.CommandJobCmdExitedData, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "jobcmdexited", data, opts)

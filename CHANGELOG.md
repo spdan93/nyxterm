@@ -25,7 +25,6 @@ First NyxTerm release, based on Wave Terminal v0.14.5.
 ### Product
 
 - New name, icon and data folders (`~/.config/nyxterm`): NyxTerm can live side by side with Wave Terminal.
-- "Import settings from Wave Terminal" in the command palette.
 - The app tells you when a new version is published, with the command to update.
 - Wave AI, telemetry and Wave's update servers removed.
 - Installers for macOS (Homebrew), Windows (scoop) and Linux (deb, rpm, AppImage, `install.sh`). See INSTALL.md.
