@@ -376,24 +376,61 @@ function removeWaveTabView(waveTabId: string): void {
     wcvCache.delete(waveTabId);
 }
 
-let HotSpareTab: WaveTabView = null;
+// A new tab view takes seconds to load the frontend on a busy machine, so a couple are kept warm: with a
+// single spare, opening two or three tabs in a row left the later ones waiting on a cold load.
+const HotSpareTabCount = 2;
+const HotSpareFillTimeoutMs = 20000;
+const HotSpareTabs: WaveTabView[] = [];
+let hotSpareFilling = false;
 
-export function ensureHotSpareTab(fullConfig: FullConfigType) {
-    console.log("ensureHotSpareTab");
-    if (HotSpareTab == null) {
-        HotSpareTab = new WaveTabView(fullConfig);
+function pruneDeadSpareTabs() {
+    for (let i = HotSpareTabs.length - 1; i >= 0; i--) {
+        if (HotSpareTabs[i].isDestroyed || HotSpareTabs[i].webContents.isDestroyed()) {
+            HotSpareTabs.splice(i, 1);
+        }
     }
 }
 
+// Spares are loaded one at a time so refilling never puts several renderers in a load race with the tab
+// the user is waiting for.
+export function ensureHotSpareTab(fullConfig: FullConfigType) {
+    pruneDeadSpareTabs();
+    if (hotSpareFilling || HotSpareTabs.length >= HotSpareTabCount) {
+        return;
+    }
+    console.log("ensureHotSpareTab", HotSpareTabs.length);
+    hotSpareFilling = true;
+    const spare = new WaveTabView(fullConfig);
+    HotSpareTabs.push(spare);
+    let done = false;
+    const next = () => {
+        if (done) {
+            return;
+        }
+        done = true;
+        hotSpareFilling = false;
+        ensureHotSpareTab(fullConfig);
+    };
+    spare.initPromise.then(next);
+    // a spare whose renderer never reports ready must not block refilling forever
+    setTimeout(next, HotSpareFillTimeoutMs);
+}
+
 export function getSpareTab(fullConfig: FullConfigType): WaveTabView {
-    setTimeout(() => ensureHotSpareTab(fullConfig), 500);
-    if (HotSpareTab != null) {
-        const rtn = HotSpareTab;
-        HotSpareTab = null;
-        console.log("getSpareTab: returning hotspare");
-        return rtn;
+    pruneDeadSpareTabs();
+    // prefer a spare that has finished loading
+    let idx = HotSpareTabs.findIndex((t) => t.isInitialized);
+    if (idx === -1 && HotSpareTabs.length > 0) {
+        idx = 0;
+    }
+    let rtn: WaveTabView;
+    if (idx !== -1) {
+        rtn = HotSpareTabs.splice(idx, 1)[0];
+        console.log("getSpareTab: returning hotspare", rtn.isInitialized ? "(ready)" : "(loading)");
     } else {
         console.log("getSpareTab: creating new tab");
-        return new WaveTabView(fullConfig);
+        rtn = new WaveTabView(fullConfig);
     }
+    setTimeout(() => ensureHotSpareTab(fullConfig), 500);
+    return rtn;
 }
