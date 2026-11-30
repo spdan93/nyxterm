@@ -1,0 +1,42 @@
+# Runs the Go and frontend tests and the TypeScript type check on every pull request and push to main.
+
+name: CI
+on:
+    pull_request:
+    push:
+        branches:
+            - main
+    workflow_dispatch:
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+env:
+    NODE_VERSION: 22
+jobs:
+    go:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-go@v6
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: go.sum
+            - name: go vet
+              run: go vet ./pkg/... ./cmd/...
+            - name: go test
+              run: go test ./...
+    frontend:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: ${{ env.NODE_VERSION }}
+                  cache: npm
+                  cache-dependency-path: package-lock.json
+            - name: npm ci
+              run: npm ci --no-audit --no-fund
+            - name: Type check
+              run: npx tsc --noEmit -p .
+            - name: Tests
+              run: npx vitest run

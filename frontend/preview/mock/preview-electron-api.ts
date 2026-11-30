@@ -9,6 +9,7 @@ const previewElectronApi: ElectronApi = {
     getEnv: (_varName: string) => "",
     getUserName: () => "",
     getHostName: () => "",
+    getPathForFile: (_file: File) => "",
     getDataDir: () => "",
     getConfigDir: () => "",
     getHomeDir: () => "",
