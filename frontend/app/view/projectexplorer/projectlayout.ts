@@ -125,7 +125,7 @@ export async function openInEditorSlot(targetBlockId: string, blockDef: BlockDef
     return editorId;
 }
 
-const PendingLayoutWaitMs = 3000;
+const PendingLayoutWaitMs = 15000;
 const PendingLayoutPollMs = 100;
 let pendingLayoutRunning = false;
 
@@ -141,10 +141,24 @@ export async function runPendingProjectLayout(tabId: string) {
             oref: WOS.makeORef("tab", tabId),
             meta: { "tab:projectlayout": null },
         });
+        // The backend already created the agent terminal, but the layout tree only gets it once the
+        // queued layout actions run. Building the layout before that would make openProjectLayout create
+        // a second terminal, so wait for every block the tab owns to be in the tree and loaded.
         const layoutModel = getLayoutModelForStaticTab();
         const deadline = Date.now() + PendingLayoutWaitMs;
-        while (getTabBlockIds(layoutModel).length === 0 && Date.now() < deadline) {
+        const isLayoutReady = () => {
+            const tab = globalStore.get(WOS.getWaveObjectAtom<Tab>(WOS.makeORef("tab", tabId)));
+            const expected = tab?.blockids ?? [];
+            const inTree = new Set(getTabBlockIds(layoutModel));
+            // the block objects must be loaded too, or findMainTerminal can't see that the block is a terminal
+            return inTree.size > 0 && expected.every((id) => inTree.has(id) && getBlockMeta(id)?.view != null);
+        };
+        while (!isLayoutReady() && Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, PendingLayoutPollMs));
+        }
+        if (!isLayoutReady()) {
+            console.log("project layout: tab blocks never reached the layout tree, skipping", tabId);
+            return;
         }
         await openProjectLayout();
     } finally {
