@@ -668,6 +668,12 @@ func RemoteListEntriesCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteListEn
 	return sendRpcRequestResponseStreamHelper[wshrpc.CommandRemoteListEntriesRtnData](w, "remotelistentries", data, opts)
 }
 
+// command "remotelistfiles", wshserver.RemoteListFilesCommand
+func RemoteListFilesCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteListFilesData, opts *wshrpc.RpcOpts) (*wshrpc.ListFilesRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.ListFilesRtnData](w, "remotelistfiles", data, opts)
+	return resp, err
+}
+
 // command "remotemkdir", wshserver.RemoteMkdirCommand
 func RemoteMkdirCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "remotemkdir", data, opts)

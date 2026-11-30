@@ -421,6 +421,12 @@ declare global {
         fileinfo?: FileInfo[];
     };
 
+    // wshrpc.CommandRemoteListFilesData
+    type CommandRemoteListFilesData = {
+        path: string;
+        limit?: number;
+    };
+
     // wshrpc.CommandRemoteProcessListData
     type CommandRemoteProcessListData = {
         widgetid?: string;
@@ -899,6 +905,14 @@ declare global {
     type LeafOrderEntry = {
         nodeid: string;
         blockid: string;
+    };
+
+    // wshrpc.ListFilesRtnData
+    type ListFilesRtnData = {
+        root: string;
+        isrepo?: boolean;
+        files: string[];
+        truncated?: boolean;
     };
 
     // waveobj.MetaTSType

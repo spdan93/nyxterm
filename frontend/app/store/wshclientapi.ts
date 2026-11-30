@@ -672,6 +672,12 @@ export class RpcApiType {
         return client.wshRpcStream("remotelistentries", data, opts);
     }
 
+    // command "remotelistfiles" [call]
+    RemoteListFilesCommand(client: WshClient, data: CommandRemoteListFilesData, opts?: RpcOpts): Promise<ListFilesRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotelistfiles", data, opts);
+        return client.wshRpcCall("remotelistfiles", data, opts);
+    }
+
     // command "remotemkdir" [call]
     RemoteMkdirCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotemkdir", data, opts);

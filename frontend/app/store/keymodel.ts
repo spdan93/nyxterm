@@ -1,7 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { FocusManager } from "@/app/store/focusManager";
 import {
     atoms,
     createBlock,
@@ -20,10 +19,8 @@ import {
     WOS,
 } from "@/app/store/global";
 import { getActiveTabModel } from "@/app/store/tab-model";
-import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
 import { deleteLayoutModelForTab, getLayoutModelForStaticTab, NavigateDirection } from "@/layout/index";
 import * as keyutil from "@/util/keyutil";
-import { isWindows } from "@/util/platformutil";
 import { CHORD_TIMEOUT } from "@/util/sharedconst";
 import { fireAndForget } from "@/util/util";
 import * as jotai from "jotai";
@@ -415,6 +412,34 @@ function countTermBlocks(): number {
     return count;
 }
 
+function toggleMagnifyFocusedBlock() {
+    const layoutModel = getLayoutModelForStaticTab();
+    const focusedNode = globalStore.get(layoutModel.focusedNode);
+    if (focusedNode == null) {
+        return;
+    }
+    const ephemeralNode = globalStore.get(layoutModel.ephemeralNode);
+    if (ephemeralNode?.id === focusedNode.id) {
+        layoutModel.addEphemeralNodeToLayout();
+    } else {
+        layoutModel.magnifyNodeToggle(focusedNode.id);
+    }
+}
+
+function startRenameActiveTab() {
+    const tabModel = getActiveTabModel();
+    tabModel?.startRenameCallback?.();
+}
+
+const CommandPaletteModalName = "CommandPaletteModal";
+
+function openCommandPalette(initialQuery: string) {
+    if (modalsModel.isModalOpen(CommandPaletteModalName)) {
+        return;
+    }
+    modalsModel.pushModal(CommandPaletteModalName, { initialQuery });
+}
+
 function registerGlobalKeys() {
     globalKeyMap.set("Cmd:]", () => {
         switchTab(1);
@@ -461,16 +486,15 @@ function registerGlobalKeys() {
         return true;
     });
     globalKeyMap.set("Cmd:m", () => {
-        const layoutModel = getLayoutModelForStaticTab();
-        const focusedNode = globalStore.get(layoutModel.focusedNode);
-        if (focusedNode != null) {
-            const ephemeralNode = globalStore.get(layoutModel.ephemeralNode);
-            if (ephemeralNode?.id === focusedNode.id) {
-                layoutModel.addEphemeralNodeToLayout();
-            } else {
-                layoutModel.magnifyNodeToggle(focusedNode.id);
-            }
-        }
+        toggleMagnifyFocusedBlock();
+        return true;
+    });
+    globalKeyMap.set("Cmd:p", () => {
+        openCommandPalette("");
+        return true;
+    });
+    globalKeyMap.set("Cmd:Shift:p", () => {
+        openCommandPalette(">");
         return true;
     });
     globalKeyMap.set("Ctrl:Shift:ArrowUp", () => {
@@ -670,12 +694,21 @@ export {
     appHandleKeyDown,
     disableGlobalKeybindings,
     enableGlobalKeybindings,
+    genericClose,
     getSimpleControlShiftAtom,
     globalRefocus,
     globalRefocusWithTimeout,
+    handleCmdN,
+    handleSplitHorizontal,
+    handleSplitVertical,
+    openCommandPalette,
     registerControlShiftStateUpdateHandler,
     registerElectronReinjectKeyHandler,
     registerGlobalKeys,
+    simpleCloseStaticTab,
+    startRenameActiveTab,
+    switchTab,
+    toggleMagnifyFocusedBlock,
     tryReinjectKey,
     unsetControlShift,
     uxCloseBlock,
