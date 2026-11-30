@@ -549,7 +549,7 @@ func (bc *ShellController) manageRunningShellProcess(shellProc *shellexec.ShellP
 			time.Sleep(100 * time.Millisecond)
 			close(shellInputCh) // don't use bc.ShellInputCh (it's nil)
 		}()
-		buf := make([]byte, 4096)
+		buf := make([]byte, PtyReadBufferSize)
 		for {
 			nr, err := shellProc.Cmd.Read(buf)
 			if nr > 0 {

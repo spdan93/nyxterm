@@ -33,10 +33,10 @@ import { atoms, blockComponentModelMap, ConnStatusMapAtom, initGlobalAtoms, oref
 import { globalStore } from "./jotaiStore";
 import { modalsModel } from "./modalmodel";
 import { ClientService, ObjectService } from "./services";
-import { isPreviewWindow } from "./windowtype";
 import { applyTabDir, resolveTabDir } from "./tabdir";
+import { isPreviewWindow } from "./windowtype";
 import * as WOS from "./wos";
-import { getFileSubject, waveEventSubscribeSingle } from "./wps";
+import { waveEventSubscribeSingle } from "./wps";
 
 let globalPrimaryTabStartup: boolean = false;
 
@@ -75,16 +75,6 @@ function initGlobalWaveEventSubs(initOpts: WaveInitOpts) {
             modalsModel.pushModal("UserInputModal", { ...event.data });
         },
         scope: initOpts.windowId,
-    });
-    waveEventSubscribeSingle({
-        eventType: "blockfile",
-        handler: (event) => {
-            // console.log("blockfile event update", event);
-            const fileSubject = getFileSubject(event.data.zoneid, event.data.filename);
-            if (fileSubject != null) {
-                fileSubject.next(event.data);
-            }
-        },
     });
     setupBadgesSubscription();
 }
@@ -353,7 +343,9 @@ function withTabDir(blockDef: BlockDef): BlockDef {
         const layoutModel = getLayoutModelForStaticTab();
         const focusedBlockId = globalStore.get(layoutModel.focusedNode)?.data?.blockId;
         const focusedBlock =
-            focusedBlockId != null ? globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", focusedBlockId))) : null;
+            focusedBlockId != null
+                ? globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", focusedBlockId)))
+                : null;
         const tabId = globalStore.get(atoms.staticTabId);
         const tab = tabId != null ? globalStore.get(WOS.getWaveObjectAtom<Tab>(WOS.makeORef("tab", tabId))) : null;
         return applyTabDir(blockDef, resolveTabDir(focusedBlock?.meta, tab?.meta));
@@ -689,7 +681,6 @@ export {
     getBlockComponentModel,
     getBlockMetaKeyAtom,
     getBlockTermDurableAtom,
-    getTabMetaKeyAtom,
     getConfigBackgroundAtom,
     getConnConfigKeyAtom,
     getConnStatusAtom,
@@ -701,6 +692,7 @@ export {
     getOverrideConfigAtom,
     getSettingsKeyAtom,
     getSettingsPrefixAtom,
+    getTabMetaKeyAtom,
     getUserName,
     globalPrimaryTabStartup,
     globalStore,

@@ -42,6 +42,10 @@ const (
 
 const (
 	DefaultTermMaxFileSize = 2 * 1024 * 1024
+	// a read returns whatever the pty has buffered, so interactive echo stays immediate; the larger buffer
+	// only matters under heavy output (agent logs, builds), where it cuts the number of file appends and
+	// websocket events per MB by 16x
+	PtyReadBufferSize      = 64 * 1024
 	DefaultHtmlMaxFileSize = 256 * 1024
 	MaxInitScriptSize      = 50 * 1024
 )

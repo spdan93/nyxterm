@@ -112,6 +112,7 @@ export class TermWrap {
     claudeCodeActiveAtom: jotai.PrimitiveAtom<boolean>;
     // agent command that was running when the app last closed; shown as a "resume" banner until used or dismissed
     resumeAgentCmdAtom: jotai.PrimitiveAtom<string>;
+    disposed = false;
     nodeModel: BlockNodeModel; // this can be null
     hoveredLinkUri: string | null = null;
     onLinkHover?: (uri: string | null, mouseX: number, mouseY: number, showUrl: boolean) => void;
@@ -507,6 +508,7 @@ export class TermWrap {
             }
         });
         this.mainFileSubject.release();
+        this.disposed = true;
     }
 
     handleTermData(data: string) {
@@ -648,7 +650,13 @@ export class TermWrap {
 
     runProcessIdleTimeout() {
         setTimeout(() => {
+            if (this.disposed) {
+                return;
+            }
             window.requestIdleCallback(() => {
+                if (this.disposed) {
+                    return;
+                }
                 this.processAndCacheData();
                 this.runProcessIdleTimeout();
             });

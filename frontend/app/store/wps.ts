@@ -1,9 +1,9 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { isPreviewWindow } from "@/app/store/windowtype";
 import type { WshClient } from "@/app/store/wshclient";
 import { RpcApi } from "@/app/store/wshclientapi";
-import { isPreviewWindow } from "@/app/store/windowtype";
 import { isBlank } from "@/util/util";
 import { Subject } from "rxjs";
 
@@ -108,15 +108,27 @@ function waveEventUnsubscribe(...unsubscribes: WaveEventUnsubscribe[]) {
     }
 }
 
+// Each file subject subscribes to blockfile events for its own block only. An unscoped subscription would
+// make every tab's renderer receive (and decode) the output of every terminal in every tab.
 function getFileSubject(zoneId: string, fileName: string): SubjectWithRef<WSFileEventData> {
     const subjectKey = zoneId + "|" + fileName;
     let subject = fileSubjects.get(subjectKey);
     if (subject == null) {
         subject = new Subject<any>() as any;
         subject.refCount = 0;
+        const unsubWave = waveEventSubscribeSingle({
+            eventType: "blockfile",
+            scope: `block:${zoneId}`,
+            handler: (event) => {
+                if (event.data?.zoneid === zoneId && event.data?.filename === fileName) {
+                    subject.next(event.data);
+                }
+            },
+        });
         subject.release = () => {
             subject.refCount--;
             if (subject.refCount === 0) {
+                unsubWave();
                 subject.complete();
                 fileSubjects.delete(subjectKey);
             }
