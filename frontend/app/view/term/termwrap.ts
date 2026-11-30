@@ -38,6 +38,7 @@ import {
     type ShellIntegrationStatus,
 } from "./osc-handlers";
 import { makeTermLinkHandlers } from "./term-links";
+import { makeTermFileLinkProvider } from "./termfilelinks";
 import { parseOsc777, parseOsc9, parseOsc99, TermNotification } from "./termnotifyparse";
 import {
     bufferLinesToText,
@@ -170,6 +171,21 @@ export class TermWrap {
         this.terminal.loadAddon(this.serializeAddon);
         this.terminal.loadAddon(
             new WebLinksAddon(linkHandlers.activate, { hover: linkHandlers.hover, leave: linkHandlers.leave })
+        );
+        this.terminal.registerLinkProvider(
+            makeTermFileLinkProvider(
+                this.terminal,
+                this.blockId,
+                PLATFORM === PlatformMacOS,
+                (text, x, y) => {
+                    this.hoveredLinkUri = text;
+                    this.onLinkHover?.(text, x, y, false);
+                },
+                () => {
+                    this.hoveredLinkUri = null;
+                    this.onLinkHover?.(null, 0, 0, false);
+                }
+            )
         );
         this.setTermRenderer(WebGLSupported && waveOptions.useWebGl ? "webgl" : "dom");
         // Register OSC handlers

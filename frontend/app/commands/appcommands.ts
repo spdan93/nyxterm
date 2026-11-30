@@ -260,6 +260,14 @@ export const AppCommands: AppCommand[] = [
     // Terminal
     { id: "term.clear", label: "Clear terminal", category: "Terminal", keys: ["Cmd:k"] },
     {
+        id: "term.open-link",
+        label: "Open a link or file:line from the output",
+        category: "Terminal",
+        keys: [{ mac: "Cmd:Click", pc: "Ctrl:Click" }],
+        description:
+            "Works on URLs and on paths such as src/app.ts:42:7 or foo.tsx(10,3); files open at that line, in the explorer's editor slot when the tab has one.",
+    },
+    {
         id: "term.copy",
         label: "Copy selection",
         category: "Terminal",
