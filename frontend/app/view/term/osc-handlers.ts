@@ -14,7 +14,7 @@ import {
 } from "@/store/global";
 import { base64ToString, fireAndForget, isSshConnName, isWslConnName } from "@/util/util";
 import debug from "debug";
-import { isAgentCommand } from "./agentresume-util";
+import { getAgentName } from "./agentresume-util";
 import type { TermWrap } from "./termwrap";
 
 const dlog = debug("wave:termwrap");
@@ -133,7 +133,7 @@ function handleShellIntegrationCommandStart(
                 globalStore.set(termWrap.lastCommandAtom, decodedCmd);
                 const isCC = isClaudeCodeCommand(decodedCmd);
                 globalStore.set(termWrap.claudeCodeActiveAtom, isCC);
-                setAgentCmdMeta(blockId, isAgentCommand(decodedCmd) ? decodedCmd.trim() : null);
+                setAgentCmdMeta(blockId, getAgentName(decodedCmd));
                 globalStore.set(termWrap.resumeAgentCmdAtom, null);
                 checkCommandForTelemetry(decodedCmd);
             } catch (e) {

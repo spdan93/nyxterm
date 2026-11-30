@@ -24,16 +24,20 @@ export function isAgentCommand(cmd: string): boolean {
     return AgentCmdRe.test(stripEnvPrefix(cmd));
 }
 
-// The resume commands pick up the agent's own saved conversation; rerunning the original command is the
-// fallback for agents without one (and keeps any flags the user started it with).
-export function getAgentInfo(cmd: string): AgentInfo {
-    const normalized = stripEnvPrefix(cmd);
-    const m = AgentCmdRe.exec(normalized);
-    if (m == null) {
+export function getAgentName(cmd: string): string {
+    const m = AgentCmdRe.exec(stripEnvPrefix(cmd));
+    return m == null ? null : m[1];
+}
+
+// Only fixed command lines are ever sent back to the shell. The saved value comes from shell-integration
+// escape sequences, which any program's output can forge, so it is reduced to a known agent name and
+// never replayed as-is (e.g. "claude; curl ... | sh" must not run on resume).
+export function getAgentInfo(saved: string): AgentInfo {
+    const agent = getAgentName(saved);
+    if (agent == null) {
         return null;
     }
-    const agent = m[1];
-    const rerun: AgentResumeOption = { label: "Run again", cmd: normalized };
+    const rerun: AgentResumeOption = { label: "Start again", cmd: agent };
     switch (agent) {
         case "claude":
             return {
