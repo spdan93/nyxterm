@@ -52,6 +52,17 @@ curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh | s
 ```
 
 - **Ubuntu/Debian:** o script adiciona o repositório apt do NyxTerm e instala o pacote. Para atualizar: `sudo apt update && sudo apt upgrade`.
+
+  Se preferir configurar o apt à mão, sem o script:
+
+  ```sh
+  sudo install -d -m 0755 /etc/apt/keyrings
+  curl -fsSL https://spdan93.github.io/nyxterm/nyxterm.gpg | sudo tee /etc/apt/keyrings/nyxterm.gpg >/dev/null
+  echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/nyxterm.gpg] https://spdan93.github.io/nyxterm stable main" | sudo tee /etc/apt/sources.list.d/nyxterm.list
+  sudo apt update
+  sudo apt install nyxterm
+  ```
+
 - **Fedora/RHEL/openSUSE:** instala o `.rpm`. Nas demais distribuições, instala o AppImage em `~/.local/bin`. Para atualizar, rode o mesmo comando de novo.
 
 Para forçar um formato, use `NYXTERM_FORMAT=deb`, `rpm` ou `appimage`.
