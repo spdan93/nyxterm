@@ -4,7 +4,7 @@ Each `## [version]` section becomes the notes of the GitHub release for that tag
 
 ## [0.1.0] - 2026-11-30
 
-First NyxTerm release, based on Wave Terminal v0.14.5.
+First NyxTerm release.
 
 ### Projects and Git
 
@@ -24,7 +24,7 @@ First NyxTerm release, based on Wave Terminal v0.14.5.
 
 ### Product
 
-- New name, icon and data folders (`~/.config/nyxterm`): NyxTerm can live side by side with Wave Terminal.
+- Own data folders (`~/.config/nyxterm`).
 - The app tells you when a new version is published, with the command to update.
-- Wave AI, telemetry and Wave's update servers removed.
+- No telemetry, no built-in AI and no cloud services: the only automatic connection is the new-version check on GitHub.
 - Installers for macOS (Homebrew), Windows (scoop) and Linux (deb, rpm, AppImage, `install.sh`). See INSTALL.md.

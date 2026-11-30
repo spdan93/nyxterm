@@ -150,8 +150,6 @@ Depois de instalado pelo `.deb` ou `.rpm`, o comando `nyxterm` fica disponível 
 
 Os caminhos podem ser trocados com as variáveis `NYXTERM_CONFIG_HOME` e `NYXTERM_DATA_HOME`. O build de desenvolvimento (`task dev`) usa `nyxterm-dev` no lugar de `nyxterm`.
 
-O NyxTerm não compartilha dados com uma instalação do Wave Terminal: os dois podem coexistir na mesma máquina.
-
 ## Atualizações
 
 Não há auto-update: o app avisa quando há versão nova, e você atualiza pelo comando da tabela da Opção 1 ou instalando o novo instalador por cima do anterior.

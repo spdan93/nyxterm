@@ -1,8 +1,8 @@
-# Wave Terminal - High Level Architecture Overview
+# NyxTerm - High Level Architecture Overview
 
 ## Project Description
 
-Wave Terminal is an open-source AI-native terminal built for seamless workflows. It's an Electron application that serves as a command line terminal host (it hosts CLI applications rather than running inside a CLI). The application combines a React frontend with a Go backend server to provide a modern terminal experience with advanced features.
+NyxTerm is an open-source AI-native terminal built for seamless workflows. It's an Electron application that serves as a command line terminal host (it hosts CLI applications rather than running inside a CLI). The application combines a React frontend with a Go backend server to provide a modern terminal experience with advanced features.
 
 ## Top-Level Directory Structure
 
@@ -33,7 +33,7 @@ The Electron main process handles the native desktop application layer:
 - [`emain.ts`](emain/emain.ts) - Main entry point, application lifecycle management
 - [`emain-window.ts`](emain/emain-window.ts) - Window management (`WaveBrowserWindow` class)
 - [`emain-tabview.ts`](emain/emain-tabview.ts) - Tab view management (`WaveTabView` class)
-- [`emain-wavesrv.ts`](emain/emain-wavesrv.ts) - Go backend server integration
+- [`emain-nyxtermsrv.ts`](emain/emain-nyxtermsrv.ts) - Go backend server integration
 - [`emain-wsh.ts`](emain/emain-wsh.ts) - WSH (Wave Shell) client integration
 - [`emain-ipc.ts`](emain/emain-ipc.ts) - IPC handlers for frontend ↔ main process communication
 - [`emain-menu.ts`](emain/emain-menu.ts) - Application menu system
@@ -133,7 +133,7 @@ The core communication system is built around the **WSH RPC (Wave Shell RPC)** s
 
 ### WSH RPC System (`pkg/wshrpc/`)
 
-The WSH RPC system is the backbone of Wave Terminal's communication architecture:
+The WSH RPC system is the backbone of NyxTerm's communication architecture:
 
 **Key Components:**
 

@@ -6,7 +6,7 @@
 
 NyxTerm é o terminal da Nodyx para o time de desenvolvimento. Ele junta terminal, explorador de projeto, Git e um painel de sistema numa única janela, com layout em blocos que você arrasta e redimensiona.
 
-NyxTerm é baseado no [Wave Terminal](https://github.com/wavetermdev/waveterm), da Command Line Inc., licenciado sob Apache 2.0. Veja [NOTICE](NOTICE) e [UPSTREAM.md](UPSTREAM.md).
+Licenciado sob Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
 
 ## Recursos
 
@@ -18,7 +18,7 @@ NyxTerm é baseado no [Wave Terminal](https://github.com/wavetermdev/waveterm), 
 - **Workspaces** para separar projetos e contextos.
 - **Comando `wsh`** para controlar a janela a partir do terminal.
 
-O que **não** existe no NyxTerm (removido em relação ao Wave): Wave AI, Builder/Tsunami, telemetria, auto-update e qualquer chamada aos servidores do Wave. Nada sai da sua máquina.
+O NyxTerm não tem telemetria, IA embutida nem serviço em nuvem. A única conexão automática é a consulta à última versão publicada no GitHub, que pode ser desligada com `"autoupdate:enabled": false`. Todo o resto (SSH, Git, páginas web) só acontece quando você usa.
 
 ## Instalação
 

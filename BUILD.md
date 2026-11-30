@@ -134,4 +134,4 @@ You can use the regular Chrome DevTools to debug the frontend application. You c
 
 ### Backend logs
 
-Backend logs for the development version of NyxTerm can be found at `~/.local/share/nyxterm-dev/waveapp.log` on Linux and `~/Library/Application Support/nyxterm-dev/waveapp.log` on macOS. Both the NodeJS backend from Electron and the main Go backend will log here.
+Backend logs for the development version of NyxTerm can be found at `~/.local/share/nyxterm-dev/nyxterm.log` on Linux and `~/Library/Application Support/nyxterm-dev/nyxterm.log` on macOS. Both the NodeJS backend from Electron and the main Go backend will log here.

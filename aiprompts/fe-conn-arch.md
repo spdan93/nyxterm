@@ -1,4 +1,4 @@
-# Wave Terminal Frontend Connection Architecture
+# NyxTerm Frontend Connection Architecture
 
 ## Overview
 

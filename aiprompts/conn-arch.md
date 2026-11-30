@@ -1,8 +1,8 @@
-# Wave Terminal Connection Architecture
+# NyxTerm Connection Architecture
 
 ## Overview
 
-Wave Terminal's connection system is designed to provide a unified interface for running shell processes across local, SSH, and WSL environments. The architecture is built in layers, with clear separation of concerns between connection management, shell process execution, and block-level orchestration.
+NyxTerm's connection system is designed to provide a unified interface for running shell processes across local, SSH, and WSL environments. The architecture is built in layers, with clear separation of concerns between connection management, shell process execution, and block-level orchestration.
 
 ## Architecture Layers
 
@@ -393,9 +393,9 @@ proc.Wait()
 
 **What is WSH?**
 - Binary program (`wsh`) that runs on remote hosts
-- Provides RPC services for Wave Terminal
+- Provides RPC services for NyxTerm
 - Written in Go, cross-platform
-- Versioned to match Wave Terminal version
+- Versioned to match NyxTerm version
 
 **WSH Components:**
 1. **wsh version**: Reports installed version
@@ -609,4 +609,4 @@ wps.Broker.Publish(wps.WaveEvent{
 
 8. **User Interaction**: Non-blocking prompts for passwords, confirmations, installations
 
-This architecture provides a robust foundation for Wave Terminal's multi-environment shell capabilities, with clear extension points for adding new connection types or capabilities.
+This architecture provides a robust foundation for NyxTerm's multi-environment shell capabilities, with clear extension points for adding new connection types or capabilities.
