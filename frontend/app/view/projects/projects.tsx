@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { isStaticTabActive } from "@/app/store/tabactive";
 import { WorkspaceIcon } from "@/app/tab/workspaceicon";
 import { WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { cn, fireAndForget, isBlank, isLocalConnName } from "@/util/util";
@@ -280,7 +281,12 @@ export class ProjectsViewModel implements ViewModel {
             },
         ]);
         fireAndForget(() => this.refresh());
-        this.pollTimer = setInterval(() => fireAndForget(() => this.refresh()), PollIntervalMs);
+        this.pollTimer = setInterval(() => {
+            if (!isStaticTabActive()) {
+                return;
+            }
+            fireAndForget(() => this.refresh());
+        }, PollIntervalMs);
     }
 
     get viewComponent(): ViewComponent {

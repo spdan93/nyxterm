@@ -3,6 +3,7 @@
 
 import { createBlockSplitHorizontally } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
+import { isStaticTabActive } from "@/app/store/tabactive";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { getLayoutModelForStaticTab } from "@/layout/lib/layoutModelHooks";
@@ -29,6 +30,9 @@ export type GitChangesEnv = WaveEnvSubset<{
 }>;
 
 const PollIntervalMs = 2000;
+// slow repos (huge untracked folders) get polled less often so git status never runs back to back
+const PollSlowFactor = 4;
+const PollMaxIntervalMs = 15000;
 const DefaultRootPath = "~";
 
 export function joinRepoPath(root: string, relPath: string): string {
@@ -157,9 +161,14 @@ export class GitChangesViewModel implements ViewModel {
             if (this.disposed) {
                 return;
             }
-            await this.fetchStatus();
+            let delay = PollIntervalMs;
+            if (isStaticTabActive()) {
+                const start = Date.now();
+                await this.fetchStatus();
+                delay = Math.min(PollMaxIntervalMs, Math.max(PollIntervalMs, (Date.now() - start) * PollSlowFactor));
+            }
             if (!this.disposed) {
-                this.pollTimer = setTimeout(tick, PollIntervalMs);
+                this.pollTimer = setTimeout(tick, delay);
             }
         };
         fireAndForget(tick);

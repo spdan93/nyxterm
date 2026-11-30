@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { setBadge } from "@/app/store/badge";
+import { isStaticTabActive } from "@/app/store/tabactive";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { getOverrideConfigAtom, globalStore, WOS } from "@/store/global";
@@ -13,7 +14,7 @@ const AgentBadgeColor = "#2E9BFF";
 const LastNotifyTs = new Map<string, number>();
 
 function isTermVisibleToUser(): boolean {
-    return document.hasFocus() && document.visibilityState === "visible";
+    return document.hasFocus() && document.visibilityState === "visible" && isStaticTabActive();
 }
 
 function getTabName(tabId: string): string {

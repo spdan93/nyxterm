@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { isStaticTabActive } from "@/app/store/tabactive";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { DiffViewer } from "@/app/view/codeeditor/diffviewer";
 import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
@@ -102,7 +103,7 @@ export class GitDiffViewModel implements ViewModel {
 
     // Working-tree diffs follow the file while an agent edits it; staged diffs only change on "git add".
     async checkWorkingFileChanged() {
-        if (this.getMeta("gitdiff:staged") || this.getMeta("gitdiff:status") === "D") {
+        if (!isStaticTabActive() || this.getMeta("gitdiff:staged") || this.getMeta("gitdiff:status") === "D") {
             return;
         }
         const uri = formatRemoteUri(this.getMeta("file"), this.getMeta("connection"));
