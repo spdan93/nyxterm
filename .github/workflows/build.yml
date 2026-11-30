@@ -1,6 +1,7 @@
 # Builds unsigned NyxTerm installers for macOS, Windows and Linux.
 # - Manual run (Actions > Build > Run workflow): artifacts are attached to the workflow run.
-# - Tag push (v*): artifacts are also attached to a draft GitHub Release.
+# - Tag push (v*): artifacts, SHA256SUMS.txt and the CHANGELOG.md section are attached to a draft GitHub Release.
+#   After publishing it, run build/scripts/update-pkg-manifests.mjs with the release's SHA256SUMS.txt.
 # Builds are unsigned until we have an Apple Developer ID and a Windows code-signing certificate (see INSTALL.md).
 
 name: Build
@@ -81,16 +82,34 @@ jobs:
             contents: write
         if: ${{ github.event_name == 'push' }}
         steps:
+            - uses: actions/checkout@v6
             - name: Download artifacts
               uses: actions/download-artifact@v4
               with:
                   path: make
                   merge-multiple: true
+            - name: Checksums
+              working-directory: make
+              run: |
+                  sha256sum -- * > SHA256SUMS.txt
+                  cat SHA256SUMS.txt
+            - name: Release notes from CHANGELOG.md
+              run: |
+                  version="${GITHUB_REF_NAME#v}"
+                  awk -v v="$version" '
+                      /^## / { if (found) exit; if (index($0, "[" v "]") || index($0, " " v)) { found = 1; next } }
+                      found { print }
+                  ' CHANGELOG.md > release-notes.md
+                  if [ ! -s release-notes.md ]; then
+                      echo "No CHANGELOG.md section for $version." > release-notes.md
+                  fi
+                  cat release-notes.md
             - name: Create draft release
               uses: softprops/action-gh-release@v3
               with:
-                  prerelease: ${{ contains(github.ref_name, '-beta') }}
+                  prerelease: ${{ contains(github.ref_name, '-') }}
                   name: NyxTerm ${{ github.ref_name }}
+                  body_path: release-notes.md
                   generate_release_notes: true
                   draft: true
                   files: make/*

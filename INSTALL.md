@@ -2,17 +2,28 @@
 
 Há dois jeitos de instalar o NyxTerm:
 
-1. **Baixar um instalador pronto** (recomendado para o time). Não precisa de nenhuma ferramenta de desenvolvimento.
+1. **Instalar a versão publicada** (recomendado para o time): um comando por sistema, sem ferramentas de desenvolvimento.
 2. **Compilar a partir do código.** Qualquer pessoa que clonar o repositório consegue, mas precisa de Go, Node e Task instalados.
 
-Os instaladores ainda **não são assinados** (não temos conta Apple Developer nem certificado de código para Windows). Por isso, macOS e Windows mostram um aviso na primeira abertura. As seções por sistema explicam como passar por ele.
+Os instaladores ainda **não são assinados** com certificado da Apple ou da Microsoft. No macOS o app tem assinatura ad-hoc e o Homebrew já libera a abertura; no Windows o SmartScreen avisa na primeira vez. As seções por sistema explicam o que fazer.
 
-## Opção 1: baixar um instalador pronto
+## Opção 1: instalar a versão publicada
 
-- **Releases**: em [github.com/spdan93/nyxterm/releases](https://github.com/spdan93/nyxterm/releases), cada versão (tag `v*`) tem os instaladores anexados.
-- **Builds manuais**: em **Actions > Build**, abra a execução mais recente e baixe o artefato `nyxterm-darwin`, `nyxterm-windows` ou `nyxterm-linux` no fim da página (precisa estar logado no GitHub).
+| Sistema | Instalar | Atualizar |
+| ------- | -------- | --------- |
+| macOS | `brew tap spdan93/nyxterm https://github.com/spdan93/nyxterm`<br>`brew install --cask spdan93/nyxterm/nyxterm` | `brew upgrade --cask nyxterm` |
+| Windows | `scoop bucket add nyxterm https://github.com/spdan93/nyxterm`<br>`scoop install nyxterm/nyxterm` | `scoop update nyxterm` |
+| Linux | `curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh \| sh` | o mesmo comando |
 
-Qual arquivo baixar:
+- **macOS**: precisa do [Homebrew](https://brew.sh). O cask tira a quarentena sozinho, então o app abre direto.
+- **Windows**: precisa do [scoop](https://scoop.sh) (`irm get.scoop.sh | iex` no PowerShell). O atalho NyxTerm aparece no menu Iniciar.
+- **Linux**: o script usa o `.deb` no Debian/Ubuntu, o `.rpm` no Fedora/RHEL/openSUSE e o AppImage nas outras distros (em `~/.local/bin/nyxterm`). Para escolher, use `NYXTERM_FORMAT=deb|rpm|appimage`. O script confere o SHA256 do arquivo baixado.
+
+O NyxTerm avisa dentro do app quando sai uma versão nova e mostra o comando de atualizar do seu sistema. Para desligar o aviso, use `"autoupdate:enabled": false` no `settings.json`.
+
+### Sem gerenciador de pacotes
+
+Baixe o instalador em [Releases](https://github.com/spdan93/nyxterm/releases/latest) e siga a seção do seu sistema mais abaixo ([macOS](#macos), [Windows](#windows), [Linux](#linux)). Cada release traz um `SHA256SUMS.txt` para conferir os arquivos.
 
 | Sistema | Arquivo |
 | ------- | ------- |
@@ -23,19 +34,28 @@ Qual arquivo baixar:
 | Fedora/RHEL | `nyxterm-linux-x86_64-<versão>.rpm` |
 | Outras distros Linux | `nyxterm-linux-x86_64-<versão>.AppImage` |
 
-Depois de baixar, siga a seção do seu sistema mais abaixo ([macOS](#macos), [Windows](#windows), [Linux](#linux)).
+### Vindo do Wave Terminal
 
-### Para quem mantém o projeto: gerar os instaladores
+O NyxTerm usa pastas próprias e pode ficar instalado junto com o Wave. Para trazer suas configurações, abra a paleta de comandos (Cmd/Ctrl+P) e rode **Import settings from Wave Terminal**. Ele copia de `~/.config/waveterm` o `settings.json`, `connections.json`, `widgets.json`, presets, favoritos, fundos e temas de terminal. Ficam de fora as opções de IA, telemetria e atualização da Wave. O que você já tinha mudado no NyxTerm é mantido, e cada arquivo alterado ganha um backup `*.bak-<data>` ao lado.
 
-O workflow `.github/workflows/build.yml` gera os instaladores dos três sistemas em máquinas do GitHub:
+Workspaces, abas e histórico não são migrados: o NyxTerm começa com o layout próprio dele.
 
-- **Build avulso:** em **Actions > Build > Run workflow**, escolha a branch `main` e clique em **Run workflow**. Os instaladores ficam como artefatos da execução por alguns dias.
-- **Versão oficial:** atualize `version` no `package.json`, faça commit na `main` e crie a tag:
-  ```sh
-  git tag v0.1.0
-  git push origin v0.1.0
-  ```
-  O workflow cria um **rascunho de release** com os instaladores anexados. Revise e clique em **Publish release** para o time ver.
+### Para quem mantém o projeto: publicar uma versão
+
+1. Atualize `version` no `package.json` e escreva a seção da versão no [CHANGELOG.md](CHANGELOG.md). Faça commit na `main`.
+2. Crie e envie a tag:
+   ```sh
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+3. O workflow **Build** gera os instaladores dos três sistemas e cria um **rascunho de release** com os arquivos, o `SHA256SUMS.txt` e as notas do CHANGELOG. Revise e clique em **Publish release**.
+4. Atualize o cask do Homebrew e o manifesto do scoop com os hashes da release e faça commit na `main`:
+   ```sh
+   curl -fsSLO https://github.com/spdan93/nyxterm/releases/download/v0.1.0/SHA256SUMS.txt
+   node build/scripts/update-pkg-manifests.mjs 0.1.0 SHA256SUMS.txt
+   ```
+
+Para um build avulso sem release, use **Actions > Build > Run workflow**: os instaladores ficam como artefatos da execução por alguns dias.
 
 ## Opção 2: compilar a partir do código
 
@@ -80,10 +100,9 @@ Depois, gere o instalador do seu sistema:
 
 O build leva de 5 a 15 minutos. Os instaladores ficam na pasta `make/`.
 
-No macOS, depois de copiar o app para **Aplicativos**, assine localmente e tire a quarentena:
+No macOS o build já sai com assinatura ad-hoc. Depois de copiar o app para **Aplicativos**, tire a quarentena:
 
 ```sh
-codesign --force --deep --sign - /Applications/NyxTerm.app
 xattr -cr /Applications/NyxTerm.app
 ```
 
@@ -141,4 +160,4 @@ O NyxTerm não compartilha dados com uma instalação do Wave Terminal: os dois 
 
 ## Atualizações
 
-Não há auto-update. Para atualizar, baixe a nova versão e instale por cima da anterior.
+Não há auto-update: o app avisa quando há versão nova, e você atualiza pelo comando da tabela da Opção 1 ou instalando o novo instalador por cima do anterior.
