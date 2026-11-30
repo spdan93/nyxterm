@@ -2,7 +2,7 @@
 # - Manual run (Actions > Build > Run workflow): artifacts are attached to the workflow run. Fill in "release"
 #   (e.g. v0.1.0) to also create that tag and a draft release from the selected commit.
 # - Tag push (v*): artifacts, SHA256SUMS.txt and the CHANGELOG.md section are attached to a draft GitHub Release.
-#   After publishing it, run build/scripts/update-pkg-manifests.mjs with the release's SHA256SUMS.txt.
+#   Publishing it runs the Publish workflow (Homebrew, scoop and the apt repository).
 # Builds are unsigned until we have an Apple Developer ID and a Windows code-signing certificate (see INSTALL.md).
 
 name: Build

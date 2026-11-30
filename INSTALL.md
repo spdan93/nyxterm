@@ -13,11 +13,19 @@ Os instaladores ainda **não são assinados** com certificado da Apple ou da Mic
 | ------- | -------- | --------- |
 | macOS | `brew tap spdan93/nyxterm https://github.com/spdan93/nyxterm`<br>`brew trust spdan93/nyxterm`<br>`brew install --cask spdan93/nyxterm/nyxterm` | `brew upgrade --cask nyxterm` |
 | Windows | `scoop bucket add nyxterm https://github.com/spdan93/nyxterm`<br>`scoop install nyxterm/nyxterm` | `scoop update nyxterm` |
-| Linux | `curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh \| sh` | o mesmo comando |
+| Ubuntu/Debian | `curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh \| sh` | `sudo apt update && sudo apt upgrade` |
+| Outras distros Linux | `curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh \| sh` | o mesmo comando |
 
 - **macOS**: precisa do [Homebrew](https://brew.sh). O `brew trust` é pedido uma vez só, porque o Homebrew recusa casks de taps de terceiros até você confiar neles. O cask tira a quarentena sozinho, então o app abre direto.
 - **Windows**: precisa do [scoop](https://scoop.sh) (`irm get.scoop.sh | iex` no PowerShell). O atalho NyxTerm aparece no menu Iniciar.
-- **Linux**: o script usa o `.deb` no Debian/Ubuntu, o `.rpm` no Fedora/RHEL/openSUSE e o AppImage nas outras distros (em `~/.local/bin/nyxterm`). Para escolher, use `NYXTERM_FORMAT=deb|rpm|appimage`. O script confere o SHA256 do arquivo baixado.
+- **Ubuntu/Debian**: o script adiciona o repositório apt do NyxTerm (assinado com chave GPG) e instala o pacote `nyxterm`. Daí em diante ele atualiza junto com o resto do sistema no `sudo apt upgrade`. Para configurar à mão, sem o script:
+  ```sh
+  sudo install -d -m 0755 /etc/apt/keyrings
+  curl -fsSL https://spdan93.github.io/nyxterm/nyxterm.gpg | sudo tee /etc/apt/keyrings/nyxterm.gpg >/dev/null
+  echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/nyxterm.gpg] https://spdan93.github.io/nyxterm stable main" | sudo tee /etc/apt/sources.list.d/nyxterm.list
+  sudo apt update && sudo apt install nyxterm
+  ```
+- **Outras distros**: o script usa o `.rpm` no Fedora/RHEL/openSUSE e o AppImage nas demais (em `~/.local/bin/nyxterm`). Para escolher, use `NYXTERM_FORMAT=deb|rpm|appimage`. O script confere o SHA256 do arquivo baixado.
 
 O NyxTerm avisa dentro do app quando sai uma versão nova e mostra o comando de atualizar do seu sistema. Para desligar o aviso, use `"autoupdate:enabled": false` no `settings.json`.
 
@@ -42,12 +50,24 @@ Baixe o instalador em [Releases](https://github.com/spdan93/nyxterm/releases/lat
    git tag v0.1.0
    git push origin v0.1.0
    ```
+   (ou use **Actions > Build > Run workflow** com o campo `release` preenchido, que cria a tag por você).
 3. O workflow **Build** gera os instaladores dos três sistemas e cria um **rascunho de release** com os arquivos, o `SHA256SUMS.txt` e as notas do CHANGELOG. Revise e clique em **Publish release**.
-4. Atualize o cask do Homebrew e o manifesto do scoop com os hashes da release e faça commit na `main`:
+4. Pronto. Ao publicar, o workflow **Publish** atualiza sozinho o cask do Homebrew e o manifesto do scoop na `main` e publica o `.deb` no repositório apt. Se precisar refazer, use **Actions > Publish > Run workflow** a partir da `main`, informando a tag (ex.: `v0.1.0`).
+
+#### Repositório apt (configuração única)
+
+O repositório apt fica no GitHub Pages (`https://spdan93.github.io/nyxterm`) e é assinado com uma chave GPG guardada como secret do repositório. Para configurar uma vez:
+
+1. Gere a chave (no Mac, `brew install gnupg` antes) e copie a parte privada:
    ```sh
-   curl -fsSLO https://github.com/spdan93/nyxterm/releases/download/v0.1.0/SHA256SUMS.txt
-   node build/scripts/update-pkg-manifests.mjs 0.1.0 SHA256SUMS.txt
+   gpg --batch --passphrase '' --quick-gen-key "NyxTerm apt <50886217+spdan93@users.noreply.github.com>" ed25519 sign never
+   gpg --armor --export-secret-keys "NyxTerm apt" | pbcopy
    ```
+2. Em **Settings > Secrets and variables > Actions > New repository secret**, crie `APT_GPG_PRIVATE_KEY` e cole a chave.
+3. Em **Settings > Pages**, em **Build and deployment > Source**, escolha **GitHub Actions**.
+4. Rode **Actions > Publish > Run workflow** com a tag da versão atual para publicar o repositório pela primeira vez.
+
+Guarde uma cópia da chave privada fora do GitHub. Se ela se perder, gere outra e troque o secret: quem já instalou precisa rodar o `install.sh` de novo para receber a chave nova.
 
 Para um build avulso sem release, use **Actions > Build > Run workflow**: os instaladores ficam como artefatos da execução por alguns dias.
 
@@ -128,6 +148,7 @@ Alguns antivírus corporativos podem bloquear executáveis não assinados; nesse
   ```sh
   sudo apt install ./nyxterm-linux-amd64-*.deb
   ```
+  Instalado assim, ele não atualiza pelo `apt upgrade`. Prefira o repositório apt da Opção 1.
 - **Fedora/RHEL:**
   ```sh
   sudo dnf install ./nyxterm-linux-x86_64-*.rpm
@@ -152,4 +173,4 @@ Os caminhos podem ser trocados com as variáveis `NYXTERM_CONFIG_HOME` e `NYXTER
 
 ## Atualizações
 
-Não há auto-update: o app avisa quando há versão nova, e você atualiza pelo comando da tabela da Opção 1 ou instalando o novo instalador por cima do anterior.
+Não há auto-update dentro do app: ele avisa quando há versão nova, e você atualiza pelo comando da tabela da Opção 1 (no Ubuntu/Debian, o próprio `sudo apt upgrade`) ou instalando o novo instalador por cima do anterior.

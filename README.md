@@ -51,7 +51,10 @@ Para atualizar: `scoop update nyxterm`
 curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh | sh
 ```
 
-O script escolhe sozinho o pacote: `.deb` no Debian/Ubuntu, `.rpm` no Fedora/RHEL/openSUSE e AppImage nas demais distribuições. Para forçar um formato, use `NYXTERM_FORMAT=deb`, `rpm` ou `appimage`. Para atualizar, rode o mesmo comando de novo.
+- **Ubuntu/Debian:** o script adiciona o repositório apt do NyxTerm e instala o pacote. Para atualizar: `sudo apt update && sudo apt upgrade`.
+- **Fedora/RHEL/openSUSE:** instala o `.rpm`. Nas demais distribuições, instala o AppImage em `~/.local/bin`. Para atualizar, rode o mesmo comando de novo.
+
+Para forçar um formato, use `NYXTERM_FORMAT=deb`, `rpm` ou `appimage`.
 
 ### Observações
 

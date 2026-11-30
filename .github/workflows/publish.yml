@@ -1,0 +1,96 @@
+# Runs when a release is published (Releases > Publish release), so publishing is the only manual step:
+# - updates the Homebrew cask and the scoop manifest on main with the release's SHA256SUMS.txt
+# - publishes the signed apt repository (https://spdan93.github.io/nyxterm) with the release's .deb
+# Pre-releases are skipped. A manual run from main (Actions > Publish > Run workflow) redoes both for a tag, e.g. v0.1.0.
+# Needs the APT_GPG_PRIVATE_KEY secret (and APT_GPG_PASSPHRASE if the key has one) and Pages set to
+# "GitHub Actions" (Settings > Pages). See INSTALL.md.
+
+name: Publish
+run-name: Publish ${{ github.event.release.tag_name || inputs.tag }}
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: "Release tag to publish (e.g. v0.1.0)"
+                required: true
+concurrency:
+    group: publish
+    cancel-in-progress: false
+env:
+    RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    GH_TOKEN: ${{ github.token }}
+jobs:
+    # the github-pages environment only accepts deployments from main, and a release event runs on the tag,
+    # so the release event re-runs this workflow on main (workflow_dispatch is allowed with GITHUB_TOKEN)
+    dispatch:
+        if: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
+        runs-on: ubuntu-latest
+        permissions:
+            actions: write
+        steps:
+            - run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/publish.yml/dispatches" -f ref=main -f "inputs[tag]=$RELEASE_TAG"
+    pkg-manifests:
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: 22
+            - name: Update Homebrew cask and scoop manifest
+              run: |
+                  gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP"
+                  node build/scripts/update-pkg-manifests.mjs "${RELEASE_TAG#v}" "$RUNNER_TEMP/SHA256SUMS.txt"
+            - name: Commit to main
+              run: |
+                  if git diff --quiet -- Casks bucket; then
+                      echo "Manifests already up to date."
+                      exit 0
+                  fi
+                  git config user.name "spdan93"
+                  git config user.email "50886217+spdan93@users.noreply.github.com"
+                  git add Casks bucket
+                  git commit -m "Update Homebrew cask and scoop manifest to $RELEASE_TAG"
+                  git push origin HEAD:main
+    apt-repo:
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deploy.outputs.page_url }}
+        steps:
+            - uses: actions/checkout@v6
+            - name: Install apt-utils
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install --no-install-recommends -y apt-utils
+            - name: Import signing key
+              env:
+                  APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+              run: |
+                  if [ -z "$APT_GPG_PRIVATE_KEY" ]; then
+                      echo "::error::The APT_GPG_PRIVATE_KEY secret is missing. See 'Repositório apt' in INSTALL.md."
+                      exit 1
+                  fi
+                  printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+                  key="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')"
+                  echo "APT_KEY=$key" >> "$GITHUB_ENV"
+            - name: Download the .deb
+              run: gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --dir "$RUNNER_TEMP/debs"
+            - name: Build the repository
+              env:
+                  GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+              run: sh build/scripts/make-apt-repo.sh "$RUNNER_TEMP/site" "$APT_KEY" "$RUNNER_TEMP"/debs/*.deb
+            - uses: actions/upload-pages-artifact@v4
+              with:
+                  path: ${{ runner.temp }}/site
+            - id: deploy
+              uses: actions/deploy-pages@v4

@@ -4,12 +4,14 @@
 #
 # Installs or updates NyxTerm on Linux from the latest GitHub release:
 #   curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh | sh
-# Uses the .deb on Debian/Ubuntu, the .rpm on Fedora/RHEL/openSUSE and the AppImage elsewhere.
-# Set NYXTERM_FORMAT=deb|rpm|appimage to choose, or NYXTERM_VERSION=0.1.0 to pin a version.
+# On Debian/Ubuntu it adds the NyxTerm apt repository, so `sudo apt upgrade` keeps it up to date.
+# Uses the .rpm on Fedora/RHEL/openSUSE and the AppImage elsewhere.
+# Set NYXTERM_FORMAT=deb|rpm|appimage to choose, or NYXTERM_VERSION=0.1.0 to pin a version (skips the apt repository).
 
 set -eu
 
 REPO="spdan93/nyxterm"
+APT_URL="https://spdan93.github.io/nyxterm"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'nyxterm install: %s\n' "$*" >&2; exit 1; }
@@ -42,6 +44,29 @@ fi
 if [ "$format" != "appimage" ] && [ -z "$SUDO" ] && [ "$(id -u)" != "0" ]; then
     say "sudo not found, installing the AppImage in ~/.local/bin instead."
     format="appimage"
+fi
+
+install_apt_repo() {
+    key_file="$(mktemp)"
+    if ! curl -fsSL -o "$key_file" "$APT_URL/nyxterm.gpg"; then
+        rm -f "$key_file"
+        return 1
+    fi
+    $SUDO install -d -m 0755 /etc/apt/keyrings
+    $SUDO install -m 0644 "$key_file" /etc/apt/keyrings/nyxterm.gpg
+    rm -f "$key_file"
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/nyxterm.gpg] $APT_URL stable main" | $SUDO tee /etc/apt/sources.list.d/nyxterm.list >/dev/null
+    $SUDO apt-get update -o Dir::Etc::sourcelist=sources.list.d/nyxterm.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+    $SUDO apt-get install -y nyxterm
+}
+
+if [ "$format" = "deb" ] && [ -z "${NYXTERM_VERSION:-}" ]; then
+    say "Adding the NyxTerm apt repository..."
+    if install_apt_repo; then
+        say "NyxTerm installed. Run 'nyxterm' or open it from your applications menu. Update with 'sudo apt update && sudo apt upgrade'."
+        exit 0
+    fi
+    say "The apt repository is not available, installing the .deb from the release instead."
 fi
 
 if [ -n "${NYXTERM_VERSION:-}" ]; then
