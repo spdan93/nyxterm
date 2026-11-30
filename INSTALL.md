@@ -11,11 +11,11 @@ Os instaladores ainda **não são assinados** com certificado da Apple ou da Mic
 
 | Sistema | Instalar | Atualizar |
 | ------- | -------- | --------- |
-| macOS | `brew tap spdan93/nyxterm https://github.com/spdan93/nyxterm`<br>`brew install --cask spdan93/nyxterm/nyxterm` | `brew upgrade --cask nyxterm` |
+| macOS | `brew tap spdan93/nyxterm https://github.com/spdan93/nyxterm`<br>`brew trust spdan93/nyxterm`<br>`brew install --cask spdan93/nyxterm/nyxterm` | `brew upgrade --cask nyxterm` |
 | Windows | `scoop bucket add nyxterm https://github.com/spdan93/nyxterm`<br>`scoop install nyxterm/nyxterm` | `scoop update nyxterm` |
 | Linux | `curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh \| sh` | o mesmo comando |
 
-- **macOS**: precisa do [Homebrew](https://brew.sh). O cask tira a quarentena sozinho, então o app abre direto.
+- **macOS**: precisa do [Homebrew](https://brew.sh). O `brew trust` é pedido uma vez só, porque o Homebrew recusa casks de taps de terceiros até você confiar neles. O cask tira a quarentena sozinho, então o app abre direto.
 - **Windows**: precisa do [scoop](https://scoop.sh) (`irm get.scoop.sh | iex` no PowerShell). O atalho NyxTerm aparece no menu Iniciar.
 - **Linux**: o script usa o `.deb` no Debian/Ubuntu, o `.rpm` no Fedora/RHEL/openSUSE e o AppImage nas outras distros (em `~/.local/bin/nyxterm`). Para escolher, use `NYXTERM_FORMAT=deb|rpm|appimage`. O script confere o SHA256 do arquivo baixado.
 
