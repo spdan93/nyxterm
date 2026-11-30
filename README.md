@@ -22,7 +22,7 @@ O que **não** existe no NyxTerm (removido em relação ao Wave): Wave AI, Build
 
 ## Instalação
 
-Os instaladores ainda não são assinados. Veja [INSTALL.md](INSTALL.md) para baixar e instalar no macOS, Windows e Linux.
+Os instaladores ainda não são assinados. Veja [INSTALL.md](INSTALL.md) para baixar um instalador pronto ou compilar a partir do código no macOS, Windows e Linux.
 
 ## Desenvolvimento
 
