@@ -92,12 +92,12 @@ trap 'rm -rf "$tmp_dir"' EXIT
 say "Downloading $file_name..."
 curl -fL --progress-bar -o "$tmp_dir/$file_name" "$url"
 
-if curl -fsSL -o "$tmp_dir/SHA256SUMS.txt" "$sums_url" 2>/dev/null && command -v sha256sum >/dev/null 2>&1; then
-    expected="$(grep " \*\{0,1\}$file_name\$" "$tmp_dir/SHA256SUMS.txt" | cut -d' ' -f1)"
-    actual="$(sha256sum "$tmp_dir/$file_name" | cut -d' ' -f1)"
-    [ -n "$expected" ] && [ "$expected" = "$actual" ] || fail "checksum mismatch for $file_name."
-    say "Checksum OK."
-fi
+command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required to verify the download."
+curl -fsSL -o "$tmp_dir/SHA256SUMS.txt" "$sums_url" || fail "could not download SHA256SUMS.txt to verify $file_name."
+expected="$(grep " \*\{0,1\}$file_name\$" "$tmp_dir/SHA256SUMS.txt" | cut -d' ' -f1)"
+actual="$(sha256sum "$tmp_dir/$file_name" | cut -d' ' -f1)"
+[ -n "$expected" ] && [ "$expected" = "$actual" ] || fail "checksum mismatch for $file_name."
+say "Checksum OK."
 
 case "$format" in
     deb)
