@@ -5,6 +5,7 @@ import { Button } from "../element/button";
 import { Input } from "../element/input";
 import { WorkspaceService } from "../store/services";
 import "./workspaceeditor.scss";
+import { isNyxTermIcon, NyxTermMark } from "./workspaceicon";
 
 interface ColorSelectorProps {
     colors: string[];
@@ -47,6 +48,17 @@ const IconSelector = memo(({ icons, selectedIcon, onSelect, className }: IconSel
     return (
         <div className={clsx("icon-selector", className)}>
             {icons.map((icon) => {
+                if (isNyxTermIcon(icon)) {
+                    return (
+                        <span
+                            key={icon}
+                            className={clsx("icon-item nyxterm-icon-item", { selected: selectedIcon === icon })}
+                            onClick={() => handleIconClick(icon)}
+                        >
+                            <NyxTermMark />
+                        </span>
+                    );
+                }
                 const iconClass = makeIconClass(icon, true);
                 return (
                     <i

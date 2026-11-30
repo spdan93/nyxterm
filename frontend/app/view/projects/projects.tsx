@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { WorkspaceIcon } from "@/app/tab/workspaceicon";
 import { WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
-import { cn, fireAndForget, isBlank, isLocalConnName, makeIconClass } from "@/util/util";
+import { cn, fireAndForget, isBlank, isLocalConnName } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 
@@ -320,7 +321,7 @@ const WorkspaceRow = React.memo(
                 )}
                 onClick={() => model.openWorkspace(ws.oid)}
             >
-                <i className={makeIconClass(ws.icon || "circle", false)} style={{ color: ws.color }} />
+                <WorkspaceIcon icon={ws.icon} defaultIcon="circle" color={ws.color} />
                 <span className="text-primary truncate">{ws.name}</span>
                 {isCurrent && <span className="text-xs text-accent">current</span>}
                 <div className="flex-grow" />

@@ -59,6 +59,19 @@
                 color: var(--main-text-color);
             }
         }
+
+        .nyxterm-icon-item {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0.55;
+            transition: opacity 0.3s ease;
+
+            &.selected,
+            &:hover {
+                opacity: 1;
+            }
+        }
     }
 
     .delete-ws-btn-wrapper {
