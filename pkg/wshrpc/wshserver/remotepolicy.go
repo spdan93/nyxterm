@@ -12,6 +12,7 @@ import (
 	"github.com/spdan93/nyxterm/pkg/remote/connparse"
 	"github.com/spdan93/nyxterm/pkg/util/utilfn"
 	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wps"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 	"github.com/spdan93/nyxterm/pkg/wshutil"
 	"github.com/spdan93/nyxterm/pkg/wstore"
@@ -19,34 +20,24 @@ import (
 
 const remotePolicyDBTimeout = 2 * time.Second
 
-// Requests from an SSH connection that only read state or notify, with no effect outside the remote's own blocks.
+// Requests from an SSH connection that expose nothing about local blocks, tabs or terminals and have no effect
+// outside the remote's own blocks. Reads of block or tab state are checked per object below, because block
+// metadata carries local paths, URLs and commands.
 var remoteAllowedCommands = map[string]bool{
-	"blockinfo":          true,
-	"blockjobstatus":     true,
-	"blockslist":         true,
 	"badgewatchpid":      true,
 	"connstatus":         true,
 	"connupdatewsh":      true,
 	"electronsystembell": true,
-	"eventpublish":       true,
-	"eventreadhistory":   true,
-	"eventsub":           true,
 	"eventunsub":         true,
 	"eventunsuball":      true,
-	"getallvars":         true,
 	"getfullconfig":      true,
 	"getjwtpublickey":    true,
-	"getmeta":            true,
-	"getrtinfo":          true,
-	"gettab":             true,
 	"getupdatechannel":   true,
-	"getvar":             true,
 	"jobcmdexited":       true,
 	"message":            true,
 	"notify":             true,
 	"path":               true,
 	"resolveids":         true,
-	"setblockfocus":      true,
 	"streamdata":         true,
 	"streamdataack":      true,
 	"waitforroute":       true,
@@ -147,6 +138,63 @@ func CheckRemoteRequest(remoteConn string, msg *wshutil.RpcMessage) error {
 			return fmt.Errorf("can only set runtime info on blocks")
 		}
 		return checkBlockOnConn(ctx, data.ORef.OID, remoteConn)
+	case "getmeta":
+		var data wshrpc.CommandGetMetaData
+		if err := utilfn.ReUnmarshal(&data, msg.Data); err != nil {
+			return err
+		}
+		return checkORefOnConn(ctx, data.ORef, remoteConn)
+	case "getrtinfo":
+		var data wshrpc.CommandGetRTInfoData
+		if err := utilfn.ReUnmarshal(&data, msg.Data); err != nil {
+			return err
+		}
+		return checkORefOnConn(ctx, data.ORef, remoteConn)
+	case "blockinfo", "blockjobstatus", "setblockfocus":
+		blockId, ok := msg.Data.(string)
+		if !ok {
+			return fmt.Errorf("invalid block id")
+		}
+		return checkBlockOnConn(ctx, blockId, remoteConn)
+	case "gettab":
+		tabId, ok := msg.Data.(string)
+		if !ok {
+			return fmt.Errorf("invalid tab id")
+		}
+		return checkTabOnConn(ctx, tabId, remoteConn)
+	case "getvar", "getallvars":
+		var data wshrpc.CommandVarData
+		if err := utilfn.ReUnmarshal(&data, msg.Data); err != nil {
+			return err
+		}
+		return checkBlockOnConn(ctx, data.ZoneId, remoteConn)
+	case "eventsub":
+		var data wps.SubscriptionRequest
+		if err := utilfn.ReUnmarshal(&data, msg.Data); err != nil {
+			return err
+		}
+		return checkRemoteEventScopes(ctx, data.Event, data.Scopes, data.AllScopes, remoteConn)
+	case "eventpublish":
+		var data wps.WaveEvent
+		if err := utilfn.ReUnmarshal(&data, msg.Data); err != nil {
+			return err
+		}
+		if data.Event != wps.Event_Badge && data.Event != wps.Event_SysInfo {
+			return fmt.Errorf("cannot publish %q events", data.Event)
+		}
+		if err := checkRemoteEventScopes(ctx, data.Event, data.Scopes, false, remoteConn); err != nil {
+			return err
+		}
+		if data.Event == wps.Event_Badge {
+			var badge struct {
+				ORef string `json:"oref"`
+			}
+			if err := utilfn.ReUnmarshal(&badge, data.Data); err != nil {
+				return err
+			}
+			return checkORefStrOnConn(ctx, badge.ORef, remoteConn)
+		}
+		return nil
 	case "deleteblock", "deletesubblock":
 		var data wshrpc.CommandDeleteBlockData
 		if err := utilfn.ReUnmarshal(&data, msg.Data); err != nil {
@@ -232,6 +280,69 @@ func checkBlockOnConn(ctx context.Context, blockId string, remoteConn string) er
 		return fmt.Errorf("block does not belong to this connection")
 	}
 	return nil
+}
+
+func checkTabOnConn(ctx context.Context, tabId string, remoteConn string) error {
+	if tabId == "" {
+		return fmt.Errorf("missing tab id")
+	}
+	tab, err := wstore.DBGet[*waveobj.Tab](ctx, tabId)
+	if err != nil {
+		return fmt.Errorf("error reading tab: %w", err)
+	}
+	if tab == nil {
+		return fmt.Errorf("tab not found")
+	}
+	for _, blockId := range tab.BlockIds {
+		if checkBlockOnConn(ctx, blockId, remoteConn) == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("tab has no blocks on this connection")
+}
+
+func checkORefOnConn(ctx context.Context, oref waveobj.ORef, remoteConn string) error {
+	switch oref.OType {
+	case waveobj.OType_Block:
+		return checkBlockOnConn(ctx, oref.OID, remoteConn)
+	case waveobj.OType_Tab:
+		return checkTabOnConn(ctx, oref.OID, remoteConn)
+	}
+	return fmt.Errorf("cannot access %q objects", oref.OType)
+}
+
+func checkORefStrOnConn(ctx context.Context, orefStr string, remoteConn string) error {
+	oref, err := waveobj.ParseORef(orefStr)
+	if err != nil {
+		return err
+	}
+	return checkORefOnConn(ctx, oref, remoteConn)
+}
+
+// Events carry local terminal output (blockfile), object updates and prompts, so a remote may only use the few
+// events wsh needs, and only scoped to its own blocks or its own connection. Wildcard and all-scope
+// subscriptions are refused.
+func checkRemoteEventScopes(ctx context.Context, event string, scopes []string, allScopes bool, remoteConn string) error {
+	if allScopes || len(scopes) == 0 {
+		return fmt.Errorf("events must be scoped")
+	}
+	switch event {
+	case wps.Event_BlockClose, wps.Event_ControllerStatus, wps.Event_BlockJobStatus, wps.Event_Badge:
+		for _, scope := range scopes {
+			if err := checkORefStrOnConn(ctx, scope, remoteConn); err != nil {
+				return err
+			}
+		}
+		return nil
+	case wps.Event_ConnChange, wps.Event_SysInfo:
+		for _, scope := range scopes {
+			if scope != remoteConn {
+				return fmt.Errorf("can only use events of its own connection")
+			}
+		}
+		return nil
+	}
+	return fmt.Errorf("event %q is not allowed", event)
 }
 
 func checkRemoteFileRequest(remoteConn string, msg *wshutil.RpcMessage) error {

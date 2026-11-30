@@ -33,6 +33,19 @@ func TestCheckRemoteRequest(t *testing.T) {
 		{"setmeta on tab", wshutil.RpcMessage{Command: "setmeta", Data: map[string]any{"oref": "tab:123", "meta": map[string]any{}}}, false},
 		{"createblock without blockdef", wshutil.RpcMessage{Command: "createblock", Data: map[string]any{"tabid": "t"}}, false},
 		{"unknown", wshutil.RpcMessage{Command: "webselector"}, false},
+		{"blockslist", wshutil.RpcMessage{Command: "blockslist", Data: map[string]any{}}, false},
+		{"eventreadhistory", wshutil.RpcMessage{Command: "eventreadhistory", Data: map[string]any{"event": "blockfile", "scope": "*"}}, false},
+		{"getmeta on client", wshutil.RpcMessage{Command: "getmeta", Data: map[string]any{"oref": "client:1"}}, false},
+		{"gettab invalid", wshutil.RpcMessage{Command: "gettab", Data: 5}, false},
+		{"eventsub blockfile all scopes", wshutil.RpcMessage{Command: "eventsub", Data: map[string]any{"event": "blockfile", "allscopes": true}}, false},
+		{"eventsub blockclose all scopes", wshutil.RpcMessage{Command: "eventsub", Data: map[string]any{"event": "blockclose", "allscopes": true}}, false},
+		{"eventsub blockclose star", wshutil.RpcMessage{Command: "eventsub", Data: map[string]any{"event": "blockclose", "scopes": []string{"block:*"}}}, false},
+		{"eventsub connchange own", wshutil.RpcMessage{Command: "eventsub", Data: map[string]any{"event": "connchange", "scopes": []string{conn}}}, true},
+		{"eventsub connchange other", wshutil.RpcMessage{Command: "eventsub", Data: map[string]any{"event": "connchange", "scopes": []string{"local"}}}, false},
+		{"eventpublish blockfile", wshutil.RpcMessage{Command: "eventpublish", Data: map[string]any{"event": "blockfile", "scopes": []string{"block:1"}}}, false},
+		{"eventpublish userinput", wshutil.RpcMessage{Command: "eventpublish", Data: map[string]any{"event": "userinput", "scopes": []string{conn}}}, false},
+		{"eventpublish sysinfo own", wshutil.RpcMessage{Command: "eventpublish", Data: map[string]any{"event": "sysinfo", "scopes": []string{conn}}}, true},
+		{"eventpublish sysinfo other", wshutil.RpcMessage{Command: "eventpublish", Data: map[string]any{"event": "sysinfo", "scopes": []string{"local"}}}, false},
 	}
 	for _, tc := range cases {
 		msg := tc.msg
