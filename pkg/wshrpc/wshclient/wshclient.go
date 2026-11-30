@@ -645,15 +645,45 @@ func RemoteGetInfoCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) (wshrpc.Remot
 	return resp, err
 }
 
+// command "remotegitbranches", wshserver.RemoteGitBranchesCommand
+func RemoteGitBranchesCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitBranchesData, opts *wshrpc.RpcOpts) (*wshrpc.GitBranchesRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.GitBranchesRtnData](w, "remotegitbranches", data, opts)
+	return resp, err
+}
+
+// command "remotegitcheckout", wshserver.RemoteGitCheckoutCommand
+func RemoteGitCheckoutCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitCheckoutData, opts *wshrpc.RpcOpts) (*wshrpc.GitOpRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.GitOpRtnData](w, "remotegitcheckout", data, opts)
+	return resp, err
+}
+
+// command "remotegitcommit", wshserver.RemoteGitCommitCommand
+func RemoteGitCommitCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitCommitData, opts *wshrpc.RpcOpts) (*wshrpc.GitOpRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.GitOpRtnData](w, "remotegitcommit", data, opts)
+	return resp, err
+}
+
 // command "remotegitshow", wshserver.RemoteGitShowCommand
 func RemoteGitShowCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitShowData, opts *wshrpc.RpcOpts) (*wshrpc.GitShowRtnData, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.GitShowRtnData](w, "remotegitshow", data, opts)
 	return resp, err
 }
 
+// command "remotegitstage", wshserver.RemoteGitStageCommand
+func RemoteGitStageCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitStageData, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "remotegitstage", data, opts)
+	return err
+}
+
 // command "remotegitstatus", wshserver.RemoteGitStatusCommand
 func RemoteGitStatusCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitStatusData, opts *wshrpc.RpcOpts) (*wshrpc.GitStatusRtnData, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.GitStatusRtnData](w, "remotegitstatus", data, opts)
+	return resp, err
+}
+
+// command "remotegitsync", wshserver.RemoteGitSyncCommand
+func RemoteGitSyncCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitSyncData, opts *wshrpc.RpcOpts) (*wshrpc.GitOpRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.GitOpRtnData](w, "remotegitsync", data, opts)
 	return resp, err
 }
 

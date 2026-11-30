@@ -398,6 +398,25 @@ declare global {
         streammeta: StreamMeta;
     };
 
+    // wshrpc.CommandRemoteGitBranchesData
+    type CommandRemoteGitBranchesData = {
+        root: string;
+    };
+
+    // wshrpc.CommandRemoteGitCheckoutData
+    type CommandRemoteGitCheckoutData = {
+        root: string;
+        branch: string;
+        create?: boolean;
+    };
+
+    // wshrpc.CommandRemoteGitCommitData
+    type CommandRemoteGitCommitData = {
+        root: string;
+        message: string;
+        amend?: boolean;
+    };
+
     // wshrpc.CommandRemoteGitShowData
     type CommandRemoteGitShowData = {
         root: string;
@@ -405,9 +424,23 @@ declare global {
         rev: string;
     };
 
+    // wshrpc.CommandRemoteGitStageData
+    type CommandRemoteGitStageData = {
+        root: string;
+        paths?: string[];
+        all?: boolean;
+        unstage?: boolean;
+    };
+
     // wshrpc.CommandRemoteGitStatusData
     type CommandRemoteGitStatusData = {
         path: string;
+    };
+
+    // wshrpc.CommandRemoteGitSyncData
+    type CommandRemoteGitSyncData = {
+        root: string;
+        op: string;
     };
 
     // wshrpc.CommandRemoteListEntriesData
@@ -825,6 +858,21 @@ declare global {
         buildtime: string;
     };
 
+    // wshrpc.GitBranchInfo
+    type GitBranchInfo = {
+        name: string;
+        remote?: boolean;
+        current?: boolean;
+        upstream?: string;
+        committs?: number;
+        subject?: string;
+    };
+
+    // wshrpc.GitBranchesRtnData
+    type GitBranchesRtnData = {
+        branches: GitBranchInfo[];
+    };
+
     // wshrpc.GitFileStatus
     type GitFileStatus = {
         path: string;
@@ -833,6 +881,11 @@ declare global {
         worktree: string;
         conflict?: boolean;
         mtime?: number;
+    };
+
+    // wshrpc.GitOpRtnData
+    type GitOpRtnData = {
+        output?: string;
     };
 
     // wshrpc.GitShowRtnData

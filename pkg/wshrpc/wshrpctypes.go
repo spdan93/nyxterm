@@ -118,6 +118,7 @@ type WshRpcInterface interface {
 	WshRpcRemoteFileInterface
 	WshRpcRemoteGitInterface
 	WshRpcRemoteSearchInterface
+	WshRpcRemoteGitOpsInterface
 	RemoteStreamCpuDataCommand(ctx context.Context) chan RespOrErrorUnion[TimeSeriesData]
 	RemoteGetInfoCommand(ctx context.Context) (RemoteInfo, error)
 	RemoteInstallRcFilesCommand(ctx context.Context) error

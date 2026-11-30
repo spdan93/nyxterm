@@ -7,12 +7,14 @@ import { isStaticTabActive } from "@/app/store/tabactive";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { getLayoutModelForStaticTab } from "@/layout/lib/layoutModelHooks";
+import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
 import { cn, fireAndForget, isBlank, makeConnRoute } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import {
     GitChangeEntry,
     GitFileTouch,
+    GitGroup,
     gitBadgeColor,
     groupGitFiles,
     isGitTouchRecent,
@@ -23,6 +25,11 @@ import {
 export type GitChangesEnv = WaveEnvSubset<{
     rpc: {
         RemoteGitStatusCommand: WaveEnv["rpc"]["RemoteGitStatusCommand"];
+        RemoteGitStageCommand: WaveEnv["rpc"]["RemoteGitStageCommand"];
+        RemoteGitCommitCommand: WaveEnv["rpc"]["RemoteGitCommitCommand"];
+        RemoteGitSyncCommand: WaveEnv["rpc"]["RemoteGitSyncCommand"];
+        RemoteGitBranchesCommand: WaveEnv["rpc"]["RemoteGitBranchesCommand"];
+        RemoteGitCheckoutCommand: WaveEnv["rpc"]["RemoteGitCheckoutCommand"];
         SetMetaCommand: WaveEnv["rpc"]["SetMetaCommand"];
     };
     showContextMenu: WaveEnv["showContextMenu"];
@@ -34,6 +41,14 @@ const PollIntervalMs = 2000;
 const PollSlowFactor = 4;
 const PollMaxIntervalMs = 15000;
 const DefaultRootPath = "~";
+const GitOpTimeoutMs = 130000;
+const GitQuickOpTimeoutMs = 30000;
+
+export type GitOpResult = {
+    op: string;
+    ok: boolean;
+    text: string;
+};
 
 export function joinRepoPath(root: string, relPath: string): string {
     const base = root.endsWith("/") ? root.slice(0, -1) : root;
@@ -62,6 +77,13 @@ export class GitChangesViewModel implements ViewModel {
     touchesAtom: jotai.PrimitiveAtom<Record<string, GitFileTouch>> = jotai.atom<Record<string, GitFileTouch>>({});
     // advanced on every poll so "edited just now" highlights fade out even when the status is unchanged
     nowAtom: jotai.PrimitiveAtom<number> = jotai.atom<number>(Date.now());
+    commitMessageAtom: jotai.PrimitiveAtom<string> = jotai.atom<string>("");
+    busyOpAtom: jotai.PrimitiveAtom<string> = jotai.atom<string>(null) as jotai.PrimitiveAtom<string>;
+    opResultAtom: jotai.PrimitiveAtom<GitOpResult> = jotai.atom<GitOpResult>(null) as jotai.PrimitiveAtom<GitOpResult>;
+    branchesAtom: jotai.PrimitiveAtom<GitBranchInfo[]> = jotai.atom<GitBranchInfo[]>(null) as jotai.PrimitiveAtom<
+        GitBranchInfo[]
+    >;
+    branchesErrorAtom: jotai.PrimitiveAtom<string> = jotai.atom<string>(null) as jotai.PrimitiveAtom<string>;
 
     rootPath: jotai.Atom<string>;
     connection: jotai.Atom<string>;
@@ -277,6 +299,114 @@ export class GitChangesViewModel implements ViewModel {
         this.env.showContextMenu(menu, e);
     }
 
+    getRepoRoot(): string {
+        const status = globalStore.get(this.statusAtom);
+        return status?.isrepo ? status.root : null;
+    }
+
+    // Runs one git write at a time; the result line stays visible until the next op so push
+    // and commit errors (hooks, rejected pushes) are readable instead of flashing by.
+    async runGitOp(op: string, fn: (root: string, route: RpcOpts) => Promise<GitOpRtnData | void>): Promise<boolean> {
+        const root = this.getRepoRoot();
+        if (root == null || globalStore.get(this.busyOpAtom) != null) {
+            return false;
+        }
+        globalStore.set(this.busyOpAtom, op);
+        globalStore.set(this.opResultAtom, null);
+        const route: RpcOpts = { route: makeConnRoute(globalStore.get(this.connection)), timeout: GitOpTimeoutMs };
+        try {
+            const rtn = await fn(root, route);
+            const text = (rtn as GitOpRtnData)?.output?.trim() ?? "";
+            globalStore.set(this.opResultAtom, { op, ok: true, text });
+            return true;
+        } catch (e) {
+            globalStore.set(this.opResultAtom, { op, ok: false, text: e instanceof Error ? e.message : String(e) });
+            return false;
+        } finally {
+            globalStore.set(this.busyOpAtom, null);
+            await this.fetchStatus();
+        }
+    }
+
+    stagePaths(paths: string[], unstage: boolean) {
+        fireAndForget(() =>
+            this.runGitOp(unstage ? "unstage" : "stage", (root, route) =>
+                this.env.rpc.RemoteGitStageCommand(TabRpcClient, { root, paths, unstage }, route)
+            )
+        );
+    }
+
+    stageAll(unstage: boolean) {
+        fireAndForget(() =>
+            this.runGitOp(unstage ? "unstage" : "stage", (root, route) =>
+                this.env.rpc.RemoteGitStageCommand(TabRpcClient, { root, all: true, unstage }, route)
+            )
+        );
+    }
+
+    stageGroup(group: GitGroup) {
+        this.stagePaths(
+            group.entries.map((entry) => entry.path),
+            group.key === "staged"
+        );
+    }
+
+    async commit(amend: boolean) {
+        const message = globalStore.get(this.commitMessageAtom).trim();
+        if (isBlank(message) && !amend) {
+            globalStore.set(this.opResultAtom, { op: "commit", ok: false, text: "Write a commit message first." });
+            return;
+        }
+        const status = globalStore.get(this.statusAtom);
+        const hasStaged = (status?.files ?? []).some(
+            (file) => file.index !== "." && file.index !== "?" && !file.conflict
+        );
+        const ok = await this.runGitOp("commit", async (root, route) => {
+            // with nothing staged, commit everything (what you'd expect from a single Commit button)
+            if (!hasStaged && !amend) {
+                await this.env.rpc.RemoteGitStageCommand(TabRpcClient, { root, all: true }, route);
+            }
+            return this.env.rpc.RemoteGitCommitCommand(TabRpcClient, { root, message, amend }, route);
+        });
+        if (ok) {
+            globalStore.set(this.commitMessageAtom, "");
+        }
+    }
+
+    sync(op: string) {
+        fireAndForget(() =>
+            this.runGitOp(op, (root, route) => this.env.rpc.RemoteGitSyncCommand(TabRpcClient, { root, op }, route))
+        );
+    }
+
+    async loadBranches() {
+        const root = this.getRepoRoot();
+        if (root == null) {
+            return;
+        }
+        globalStore.set(this.branchesErrorAtom, null);
+        try {
+            const rtn = await this.env.rpc.RemoteGitBranchesCommand(
+                TabRpcClient,
+                { root },
+                { route: makeConnRoute(globalStore.get(this.connection)), timeout: GitQuickOpTimeoutMs }
+            );
+            globalStore.set(this.branchesAtom, rtn?.branches ?? []);
+        } catch (e) {
+            globalStore.set(this.branchesErrorAtom, e instanceof Error ? e.message : String(e));
+        }
+    }
+
+    async checkoutBranch(branch: string, create: boolean): Promise<boolean> {
+        return this.runGitOp(create ? "create branch" : "switch branch", (root, route) =>
+            this.env.rpc.RemoteGitCheckoutCommand(TabRpcClient, { root, branch, create }, route)
+        );
+    }
+
+    clearOpResult() {
+        globalStore.set(this.opResultAtom, null);
+    }
+
     dispose() {
         this.disposed = true;
         this.stopPolling();
@@ -298,7 +428,7 @@ const GitEntryRow = React.memo(function GitEntryRow({
     return (
         <div
             className={cn(
-                "flex h-6 cursor-pointer select-none items-center gap-2 pl-6 pr-2 text-sm",
+                "group flex h-6 cursor-pointer select-none items-center gap-2 pl-6 pr-2 text-sm",
                 selected ? "bg-accent/25" : "hover:bg-muted/20"
             )}
             title={
@@ -317,6 +447,16 @@ const GitEntryRow = React.memo(function GitEntryRow({
             ) : (
                 <span className="flex-1" />
             )}
+            <button
+                className="hidden h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded text-secondary hover:bg-muted/40 hover:text-foreground group-hover:flex"
+                title={entry.staged ? "Unstage" : "Stage"}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    model.stagePaths([entry.path], entry.staged);
+                }}
+            >
+                <i className={cn("fa-solid text-[10px]", entry.staged ? "fa-minus" : "fa-plus")} />
+            </button>
             <span className={cn("w-3 shrink-0 text-center font-mono text-xs font-bold", gitBadgeColor(entry.badge))}>
                 {entry.badge}
             </span>
@@ -324,6 +464,157 @@ const GitEntryRow = React.memo(function GitEntryRow({
     );
 });
 GitEntryRow.displayName = "GitEntryRow";
+
+const GitSyncButton = React.memo(function GitSyncButton({
+    model,
+    op,
+    icon,
+    label,
+    count,
+    busy,
+}: {
+    model: GitChangesViewModel;
+    op: string;
+    icon: string;
+    label: string;
+    count?: number;
+    busy: string;
+}) {
+    const running = busy === op;
+    return (
+        <button
+            className={cn(
+                "flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-xs text-secondary transition-colors hover:bg-muted/30 hover:text-foreground",
+                busy != null && !running && "opacity-50"
+            )}
+            title={label}
+            disabled={busy != null}
+            onClick={() => model.sync(op)}
+        >
+            <i className={cn("fa-solid text-[11px]", running ? "fa-spinner fa-spin" : icon)} />
+            <span>{label}</span>
+            {count ? <span className="text-accent">{count}</span> : null}
+        </button>
+    );
+});
+GitSyncButton.displayName = "GitSyncButton";
+
+const GitSyncBar = React.memo(function GitSyncBar({
+    model,
+    status,
+}: {
+    model: GitChangesViewModel;
+    status: GitStatusRtnData;
+}) {
+    const busy = jotai.useAtomValue(model.busyOpAtom);
+    return (
+        <div className="flex shrink-0 items-center gap-0.5 border-b border-border px-1 py-0.5">
+            <GitSyncButton
+                model={model}
+                op="pull"
+                icon="fa-arrow-down"
+                label="Pull"
+                count={status.behind}
+                busy={busy}
+            />
+            <GitSyncButton model={model} op="push" icon="fa-arrow-up" label="Push" count={status.ahead} busy={busy} />
+            <GitSyncButton model={model} op="fetch" icon="fa-arrows-rotate" label="Fetch" busy={busy} />
+            {!status.upstream && !status.detached ? (
+                <span className="ml-auto truncate px-1 text-[10px] text-muted" title="Push will publish this branch">
+                    not published
+                </span>
+            ) : null}
+        </div>
+    );
+});
+GitSyncBar.displayName = "GitSyncBar";
+
+const GitCommitBox = React.memo(function GitCommitBox({ model }: { model: GitChangesViewModel }) {
+    const [message, setMessage] = jotai.useAtom(model.commitMessageAtom);
+    const busy = jotai.useAtomValue(model.busyOpAtom);
+    const status = jotai.useAtomValue(model.statusAtom);
+    const hasStaged = (status?.files ?? []).some((file) => file.index !== "." && file.index !== "?" && !file.conflict);
+    const committing = busy === "commit";
+    const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            fireAndForget(() => model.commit(false));
+        }
+    };
+    const showMenu = (e: React.MouseEvent) => {
+        model.env.showContextMenu(
+            [
+                { label: "Commit", click: () => fireAndForget(() => model.commit(false)) },
+                { label: "Amend Last Commit", click: () => fireAndForget(() => model.commit(true)) },
+                { type: "separator" },
+                { label: "Stage All", click: () => model.stageAll(false) },
+                { label: "Unstage All", click: () => model.stageAll(true) },
+            ],
+            e
+        );
+    };
+    return (
+        <div className="flex shrink-0 flex-col gap-1 px-2 pt-2 pb-1">
+            <textarea
+                className="min-h-[44px] w-full resize-y rounded border border-border bg-transparent px-2 py-1 text-sm outline-none focus:border-accent"
+                placeholder={`Message (${PLATFORM === PlatformMacOS ? "Cmd" : "Ctrl"}+Enter to commit)`}
+                rows={2}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                onKeyDown={onKeyDown}
+            />
+            <div className="flex items-stretch">
+                <button
+                    className="flex h-6 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-l bg-accent/80 text-xs text-primary transition-colors hover:bg-accent"
+                    disabled={busy != null}
+                    title={hasStaged ? "Commit staged changes" : "Stage everything and commit"}
+                    onClick={() => fireAndForget(() => model.commit(false))}
+                >
+                    <i className={cn("fa-solid text-[11px]", committing ? "fa-spinner fa-spin" : "fa-check")} />
+                    {hasStaged ? "Commit" : "Commit All"}
+                </button>
+                <button
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-r border-l border-black/20 bg-accent/80 text-primary transition-colors hover:bg-accent"
+                    title="More commit actions"
+                    onClick={showMenu}
+                >
+                    <i className="fa-solid fa-chevron-down text-[10px]" />
+                </button>
+            </div>
+        </div>
+    );
+});
+GitCommitBox.displayName = "GitCommitBox";
+
+const GitOpResultLine = React.memo(function GitOpResultLine({ model }: { model: GitChangesViewModel }) {
+    const result = jotai.useAtomValue(model.opResultAtom);
+    if (result == null || (result.ok && isBlank(result.text))) {
+        return null;
+    }
+    return (
+        <div
+            className={cn(
+                "mx-2 my-1 flex items-start gap-2 rounded border px-2 py-1 text-xs",
+                result.ok ? "border-border text-secondary" : "border-error/50 text-error"
+            )}
+        >
+            <i
+                className={cn("fa-solid mt-0.5", result.ok ? "fa-circle-check text-success" : "fa-circle-exclamation")}
+            />
+            <pre className="m-0 max-h-32 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px]">
+                {result.text}
+            </pre>
+            <button
+                className="cursor-pointer text-muted hover:text-foreground"
+                title="Dismiss"
+                onClick={() => model.clearOpResult()}
+            >
+                <i className="fa-solid fa-xmark" />
+            </button>
+        </div>
+    );
+});
+GitOpResultLine.displayName = "GitOpResultLine";
 
 export const GitChangesList = React.memo(function GitChangesList({ model }: { model: GitChangesViewModel }) {
     const status = jotai.useAtomValue(model.statusAtom);
@@ -360,14 +651,21 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
     }
     if (groups.length === 0) {
         return (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-sm text-muted">
-                <i className="fa-solid fa-check text-success" />
-                No changes
+            <div className="flex h-full w-full flex-col">
+                <GitSyncBar model={model} status={status} />
+                <GitOpResultLine model={model} />
+                <div className="flex flex-1 flex-col items-center justify-center gap-1 text-sm text-muted">
+                    <i className="fa-solid fa-check text-success" />
+                    No changes
+                </div>
             </div>
         );
     }
     return (
-        <div className="flex h-full w-full flex-col overflow-auto py-1">
+        <div className="flex h-full w-full flex-col overflow-auto pb-1">
+            <GitSyncBar model={model} status={status} />
+            <GitCommitBox model={model} />
+            <GitOpResultLine model={model} />
             {error != null ? <div className="px-2 py-1 text-xs text-error">{error}</div> : null}
             {hotCount > 0 ? (
                 <div className="flex items-center gap-2 px-2 py-1 text-xs text-accent">
@@ -380,7 +678,7 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
                 return (
                     <div key={group.key}>
                         <div
-                            className="flex h-6 cursor-pointer select-none items-center gap-1 px-2 text-xs font-semibold uppercase tracking-wide text-secondary hover:bg-muted/20"
+                            className="group flex h-6 cursor-pointer select-none items-center gap-1 px-2 text-xs font-semibold uppercase tracking-wide text-secondary hover:bg-muted/20"
                             onClick={() => model.toggleGroup(group.key)}
                         >
                             <i
@@ -390,6 +688,21 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
                                 )}
                             />
                             <span className="flex-1">{group.label}</span>
+                            <button
+                                className="hidden h-4 w-4 cursor-pointer items-center justify-center rounded text-secondary hover:bg-muted/40 hover:text-foreground group-hover:flex"
+                                title={group.key === "staged" ? "Unstage all" : "Stage all"}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    model.stageGroup(group);
+                                }}
+                            >
+                                <i
+                                    className={cn(
+                                        "fa-solid text-[10px]",
+                                        group.key === "staged" ? "fa-minus" : "fa-plus"
+                                    )}
+                                />
+                            </button>
                             <span className="rounded bg-muted/30 px-1.5 text-[10px] text-foreground">
                                 {group.entries.length}
                             </span>

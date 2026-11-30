@@ -3,9 +3,11 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    filterGitBranches,
     GitTouchedWindowMs,
     groupGitFiles,
     isGitTouchRecent,
+    isValidNewBranchName,
     makeGitDecorations,
     splitPath,
     updateGitTouches,
@@ -76,5 +78,41 @@ describe("updateGitTouches", () => {
         const third = updateGitTouches(second, [file("a.ts", 200)], 3000, false);
         expect(third["a.ts"].touchedAt).toBe(2000);
         expect(updateGitTouches(third, [], 4000, false)).toEqual({});
+    });
+});
+
+describe("filterGitBranches", () => {
+    const branches: GitBranchInfo[] = [
+        { name: "main", committs: 100 },
+        { name: "feature/a", committs: 300, current: true },
+        { name: "fix-b", committs: 200 },
+        { name: "origin/main", remote: true, committs: 100 },
+        { name: "origin/HEAD", remote: true },
+        { name: "origin/release", remote: true, committs: 400 },
+    ];
+
+    it("puts current first, then locals by recency, then remote-only branches", () => {
+        expect(filterGitBranches(branches, "").map((b) => b.name)).toEqual([
+            "feature/a",
+            "fix-b",
+            "main",
+            "origin/release",
+        ]);
+    });
+
+    it("filters case-insensitively", () => {
+        expect(filterGitBranches(branches, "FI").map((b) => b.name)).toEqual(["fix-b"]);
+    });
+});
+
+describe("isValidNewBranchName", () => {
+    it("accepts normal names", () => {
+        expect(isValidNewBranchName("feature/login-v2")).toBe(true);
+    });
+
+    it("rejects names git would refuse", () => {
+        for (const name of ["", "-x", "a b", "a..b", "x.lock", "a:b", "a/", "x~1", "a@{b"]) {
+            expect(isValidNewBranchName(name)).toBe(false);
+        }
     });
 });

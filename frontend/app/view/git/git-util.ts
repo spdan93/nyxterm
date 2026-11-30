@@ -173,3 +173,40 @@ export function updateGitTouches(
 export function isGitTouchRecent(touch: GitFileTouch, now: number): boolean {
     return touch != null && touch.touchedAt > 0 && now - touch.touchedAt < GitTouchedWindowMs;
 }
+
+// Local branches first (current on top), then remote branches that have no local branch of the same name,
+// since switching to "origin/x" creates or reuses the local "x" anyway.
+export function filterGitBranches(branches: GitBranchInfo[], filter: string): GitBranchInfo[] {
+    const query = (filter ?? "").trim().toLowerCase();
+    const locals = new Set((branches ?? []).filter((b) => !b.remote).map((b) => b.name));
+    const rtn = (branches ?? []).filter((b) => {
+        if (b.remote) {
+            const short = b.name.replace(/^[^/]+\//, "");
+            if (locals.has(short) || b.name.endsWith("/HEAD")) {
+                return false;
+            }
+        }
+        return query === "" || b.name.toLowerCase().includes(query);
+    });
+    rtn.sort((a, b) => {
+        if (a.current !== b.current) {
+            return a.current ? -1 : 1;
+        }
+        if (!!a.remote !== !!b.remote) {
+            return a.remote ? 1 : -1;
+        }
+        return (b.committs ?? 0) - (a.committs ?? 0);
+    });
+    return rtn;
+}
+
+export function isValidNewBranchName(name: string): boolean {
+    const trimmed = (name ?? "").trim();
+    if (trimmed === "" || trimmed.startsWith("-") || trimmed.startsWith("/") || trimmed.endsWith("/")) {
+        return false;
+    }
+    if (trimmed.endsWith(".lock") || trimmed.endsWith(".") || trimmed.includes("..") || trimmed.includes("@{")) {
+        return false;
+    }
+    return !/[\s~^:?*[\\\x00-\x1f]/.test(trimmed);
+}

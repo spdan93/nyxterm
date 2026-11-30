@@ -648,16 +648,46 @@ export class RpcApiType {
         return client.wshRpcCall("remotegetinfo", null, opts);
     }
 
+    // command "remotegitbranches" [call]
+    RemoteGitBranchesCommand(client: WshClient, data: CommandRemoteGitBranchesData, opts?: RpcOpts): Promise<GitBranchesRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitbranches", data, opts);
+        return client.wshRpcCall("remotegitbranches", data, opts);
+    }
+
+    // command "remotegitcheckout" [call]
+    RemoteGitCheckoutCommand(client: WshClient, data: CommandRemoteGitCheckoutData, opts?: RpcOpts): Promise<GitOpRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitcheckout", data, opts);
+        return client.wshRpcCall("remotegitcheckout", data, opts);
+    }
+
+    // command "remotegitcommit" [call]
+    RemoteGitCommitCommand(client: WshClient, data: CommandRemoteGitCommitData, opts?: RpcOpts): Promise<GitOpRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitcommit", data, opts);
+        return client.wshRpcCall("remotegitcommit", data, opts);
+    }
+
     // command "remotegitshow" [call]
     RemoteGitShowCommand(client: WshClient, data: CommandRemoteGitShowData, opts?: RpcOpts): Promise<GitShowRtnData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitshow", data, opts);
         return client.wshRpcCall("remotegitshow", data, opts);
     }
 
+    // command "remotegitstage" [call]
+    RemoteGitStageCommand(client: WshClient, data: CommandRemoteGitStageData, opts?: RpcOpts): Promise<void> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitstage", data, opts);
+        return client.wshRpcCall("remotegitstage", data, opts);
+    }
+
     // command "remotegitstatus" [call]
     RemoteGitStatusCommand(client: WshClient, data: CommandRemoteGitStatusData, opts?: RpcOpts): Promise<GitStatusRtnData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitstatus", data, opts);
         return client.wshRpcCall("remotegitstatus", data, opts);
+    }
+
+    // command "remotegitsync" [call]
+    RemoteGitSyncCommand(client: WshClient, data: CommandRemoteGitSyncData, opts?: RpcOpts): Promise<GitOpRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitsync", data, opts);
+        return client.wshRpcCall("remotegitsync", data, opts);
     }
 
     // command "remoteinstallrcfiles" [call]

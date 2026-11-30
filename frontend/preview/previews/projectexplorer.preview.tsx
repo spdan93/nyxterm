@@ -34,6 +34,13 @@ export default function ProjectExplorerPreview() {
         []
     );
     useRpcOverride("RemoteGitStatusCommand", async () => MockGitStatus);
+    useRpcOverride("RemoteGitBranchesCommand", async () => ({
+        branches: [
+            { name: "feature/project-explorer", current: true, committs: Date.now() / 1000 - 600 },
+            { name: "main", committs: Date.now() / 1000 - 86400 * 3 },
+            { name: "origin/release-1.0", remote: true, committs: Date.now() / 1000 - 86400 * 20 },
+        ],
+    }));
 
     return (
         <div className="flex w-full max-w-[400px] flex-col gap-2 px-6 py-6">

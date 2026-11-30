@@ -3,6 +3,7 @@
 
 import { TreeNodeData, TreeNodeDecoration, TreeView } from "@/app/treeview/treeview";
 import { gitBadgeColor } from "@/app/view/git/git-util";
+import { GitBranchButton } from "@/app/view/git/gitbranchpicker";
 import { GitChangesList, useGitPolling } from "@/app/view/git/gitchanges";
 import { cn, fireAndForget } from "@/util/util";
 import * as jotai from "jotai";
@@ -89,16 +90,11 @@ const ModeBar = React.memo(function ModeBar({ model }: { model: ProjectExplorerV
     const status = jotai.useAtomValue(model.gitModel.statusAtom);
     const branch = status?.isrepo ? (status.detached ? "(detached)" : status.branch) : null;
     return (
-        <div className="flex h-7 shrink-0 items-stretch border-b border-border px-1">
+        <div className="relative flex h-7 shrink-0 items-stretch border-b border-border px-1">
             <ModeTab model={model} mode="files" active={mode === "files"} label="Files" />
             <ModeTab model={model} mode="changes" active={mode === "changes"} label="Changes" count={changeCount} />
             <ModeTab model={model} mode="search" active={mode === "search"} label="Search" />
-            {branch ? (
-                <div className="ml-auto flex min-w-0 items-center gap-1 px-1 text-xs text-muted" title={branch}>
-                    <i className="fa-solid fa-code-branch text-[10px]" />
-                    <span className="truncate">{branch}</span>
-                </div>
-            ) : null}
+            {branch ? <GitBranchButton model={model.gitModel} branch={branch} /> : null}
         </div>
     );
 });
