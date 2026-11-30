@@ -174,6 +174,11 @@ func (ws *WshServer) SetMetaCommand(ctx context.Context, data wshrpc.CommandSetM
 		return fmt.Errorf("error updating object meta: %w", err)
 	}
 	wcore.SendWaveObjUpdate(oref)
+	if cwd, ok := data.Meta[waveobj.MetaKey_CmdCwd].(string); ok && oref.OType == waveobj.OType_Block {
+		if err := wcore.AutoNameTabFromBlockCwd(ctx, oref.OID, cwd); err != nil {
+			log.Printf("error auto-naming tab for block %s: %v\n", oref.OID, err)
+		}
+	}
 	return nil
 }
 

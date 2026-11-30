@@ -86,6 +86,7 @@ const (
 	MetaKey_TabBackground                    = "tab:background"
 	MetaKey_TabCwd                           = "tab:cwd"
 	MetaKey_TabIsDashboard                   = "tab:isdashboard"
+	MetaKey_TabAutoName                      = "tab:autoname"
 
 	MetaKey_BgClear                          = "bg:*"
 	MetaKey_Bg                               = "bg"
