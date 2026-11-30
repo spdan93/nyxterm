@@ -4,7 +4,7 @@
 
 # NyxTerm
 
-NyxTerm é o terminal da Nodyx para o time de desenvolvimento. Ele junta terminal, explorador de projeto, Git e um painel de sistema numa única janela, com layout em blocos que você arrasta e redimensiona.
+NyxTerm é um terminal para times de desenvolvimento. Ele junta terminal, explorador de projeto, Git e um painel de sistema numa única janela, com layout em blocos que você arrasta e redimensiona.
 
 Licenciado sob Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
 
@@ -22,7 +22,42 @@ O NyxTerm não tem telemetria, IA embutida nem serviço em nuvem. A única conex
 
 ## Instalação
 
-Os instaladores ainda não são assinados. Veja [INSTALL.md](INSTALL.md) para baixar um instalador pronto ou compilar a partir do código no macOS, Windows e Linux.
+### macOS (Homebrew)
+
+Precisa do [Homebrew](https://brew.sh). Na primeira vez:
+
+```sh
+brew tap spdan93/nyxterm https://github.com/spdan93/nyxterm
+brew trust spdan93/nyxterm
+brew install --cask spdan93/nyxterm/nyxterm
+```
+
+Para atualizar: `brew upgrade --cask nyxterm`
+
+### Windows (scoop)
+
+Precisa do [scoop](https://scoop.sh). Se ainda não tiver, rode no PowerShell `irm get.scoop.sh | iex`. Depois:
+
+```powershell
+scoop bucket add nyxterm https://github.com/spdan93/nyxterm
+scoop install nyxterm/nyxterm
+```
+
+Para atualizar: `scoop update nyxterm`
+
+### Linux
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/spdan93/nyxterm/main/install.sh | sh
+```
+
+O script escolhe sozinho o pacote: `.deb` no Debian/Ubuntu, `.rpm` no Fedora/RHEL/openSUSE e AppImage nas demais distribuições. Para forçar um formato, use `NYXTERM_FORMAT=deb`, `rpm` ou `appimage`. Para atualizar, rode o mesmo comando de novo.
+
+### Observações
+
+- Os instaladores ainda não são assinados. O Homebrew já libera o app no macOS; no Windows o SmartScreen pode pedir "Mais informações > Executar assim mesmo" se você abrir o instalador manualmente.
+- Quando sai uma versão nova, o próprio NyxTerm avisa e mostra o comando de atualização.
+- Para baixar os instaladores manualmente ou compilar a partir do código, veja [INSTALL.md](INSTALL.md).
 
 ## Desenvolvimento
 
