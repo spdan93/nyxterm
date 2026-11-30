@@ -47,6 +47,14 @@
             "left"
           ]
         },
+        "app:theme": {
+          "type": "string",
+          "enum": [
+            "dark",
+            "light",
+            "system"
+          ]
+        },
         "term:*": {
           "type": "boolean"
         },
@@ -58,6 +66,9 @@
         },
         "term:theme": {
           "type": "string"
+        },
+        "term:ligatures": {
+          "type": "boolean"
         },
         "term:disablewebgl": {
           "type": "boolean"

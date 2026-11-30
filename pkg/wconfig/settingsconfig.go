@@ -49,11 +49,13 @@ type SettingsType struct {
 	AppDisableCtrlShiftDisplay    bool   `json:"app:disablectrlshiftdisplay,omitempty"`
 	AppFocusFollowsCursor         string `json:"app:focusfollowscursor,omitempty" jsonschema:"enum=off,enum=on,enum=term"`
 	AppTabBar                     string `json:"app:tabbar,omitempty" jsonschema:"enum=top,enum=left"`
+	AppTheme                      string `json:"app:theme,omitempty" jsonschema:"enum=dark,enum=light,enum=system"`
 
 	TermClear                  bool     `json:"term:*,omitempty"`
 	TermFontSize               float64  `json:"term:fontsize,omitempty"`
 	TermFontFamily             string   `json:"term:fontfamily,omitempty"`
 	TermTheme                  string   `json:"term:theme,omitempty"`
+	TermLigatures              *bool    `json:"term:ligatures,omitempty"`
 	TermDisableWebGl           bool     `json:"term:disablewebgl,omitempty"`
 	TermLocalShellPath         string   `json:"term:localshellpath,omitempty"`
 	TermLocalShellOpts         []string `json:"term:localshellopts,omitempty"`

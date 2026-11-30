@@ -13,10 +13,16 @@ import {
     toggleMagnifyFocusedBlock,
 } from "@/app/store/keymodel";
 import { modalsModel } from "@/app/store/modalmodel";
+import { RpcApi } from "@/app/store/wshclientapi";
+import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { openProjectLayout } from "@/app/view/projectexplorer/projectlayout";
 import { isMacOS, isWindows } from "@/util/platformutil";
 import { fireAndForget } from "@/util/util";
 import { formatKeyDesc, ShortcutPlatform } from "./keyformat";
+
+function setAppTheme(theme: string) {
+    fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { "app:theme": theme }));
+}
 
 // A key spec is a keyutil descriptor ("Cmd:t") that keyutil already adapts per platform,
 // or an explicit per-platform pair for Electron menu accelerators that use Ctrl on Windows/Linux.
@@ -97,6 +103,27 @@ export const AppCommands: AppCommand[] = [
         category: "General",
         icon: "gear",
         run: () => openBlock({ view: "waveconfig" }),
+    },
+    {
+        id: "app.theme-dark",
+        label: "Theme: Nodyx Dark",
+        category: "General",
+        icon: "moon",
+        run: () => setAppTheme("dark"),
+    },
+    {
+        id: "app.theme-light",
+        label: "Theme: Nodyx Light",
+        category: "General",
+        icon: "sun",
+        run: () => setAppTheme("light"),
+    },
+    {
+        id: "app.theme-system",
+        label: "Theme: follow system",
+        category: "General",
+        icon: "circle-half-stroke",
+        run: () => setAppTheme("system"),
     },
     {
         id: "app.close-modal",

@@ -21,6 +21,7 @@ import "../app/app.scss";
 
 // preview.css should come *after* app.scss (don't remove the newline above otherwise prettier will reorder these imports)
 // preview.css re-exports tailwindsetup.css and adds @source "../app" so Tailwind v4 scans frontend/app/** for class names
+import "../app/theme-light.css";
 import "./preview.css";
 
 // Vite glob import — statically analyzed at build time, lazily loaded at runtime.

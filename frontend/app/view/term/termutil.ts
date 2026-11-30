@@ -1,7 +1,9 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-export const DefaultTermTheme = "default-dark";
+export const DefaultTermTheme = "nodyx-dark";
+// JetBrains Mono for ligatures; Hack (Nerd Font) stays in the stack for prompt icons JetBrains Mono lacks
+export const DefaultTermFontFamily = '"JetBrains Mono", Hack';
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import * as TermTypes from "@xterm/xterm";

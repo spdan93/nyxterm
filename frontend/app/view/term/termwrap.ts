@@ -41,6 +41,7 @@ import {
 } from "./osc-handlers";
 import { makeTermLinkHandlers } from "./term-links";
 import { makeTermFileLinkProvider } from "./termfilelinks";
+import { findLigatureRanges } from "./termligatures";
 import { parseOsc777, parseOsc9, parseOsc99, TermNotification } from "./termnotifyparse";
 import {
     bufferLinesToText,
@@ -78,6 +79,7 @@ type TermWrapOptions = {
     useWebGl?: boolean;
     sendDataHandler?: (data: string) => void;
     nodeModel?: BlockNodeModel;
+    ligatures?: boolean;
 };
 
 export class TermWrap {
@@ -177,6 +179,9 @@ export class TermWrap {
         this.terminal.loadAddon(
             new WebLinksAddon(linkHandlers.activate, { hover: linkHandlers.hover, leave: linkHandlers.leave })
         );
+        if (waveOptions.ligatures) {
+            this.terminal.registerCharacterJoiner(findLigatureRanges);
+        }
         this.terminal.registerLinkProvider(
             makeTermFileLinkProvider(
                 this.terminal,

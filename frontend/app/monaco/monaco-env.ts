@@ -60,7 +60,9 @@ export function loadMonaco() {
         inherit: true,
         rules: [],
         colors: {
-            "editor.background": "#fefefe",
+            "editor.background": "#00000000",
+            "editorStickyScroll.background": "#ffffff88",
+            "minimap.background": "#ffffff77",
             focusBorder: "#00000000",
         },
     });
@@ -68,7 +70,7 @@ export function loadMonaco() {
         validate: true,
         schemas: [],
     });
-    monaco.editor.setTheme("wave-theme-dark");
+    monaco.editor.setTheme(document.documentElement.dataset.theme === "light" ? "wave-theme-light" : "wave-theme-dark");
     // Disable default validation errors for typescript and javascript
     monaco.typescript.typescriptDefaults.setDiagnosticsOptions({
         noSemanticValidation: true,

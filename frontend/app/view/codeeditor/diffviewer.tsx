@@ -19,7 +19,8 @@ function defaultDiffEditorOptions(): MonacoTypes.editor.IDiffEditorOptions {
     const opts: MonacoTypes.editor.IDiffEditorOptions = {
         scrollBeyondLastLine: false,
         fontSize: 12,
-        fontFamily: "Hack",
+        fontFamily: '"JetBrains Mono", Hack, monospace',
+        fontLigatures: true,
         smoothScrolling: true,
         scrollbar: {
             useShadows: false,

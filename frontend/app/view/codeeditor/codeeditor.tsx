@@ -12,7 +12,8 @@ function defaultEditorOptions(): MonacoTypes.editor.IEditorOptions {
     const opts: MonacoTypes.editor.IEditorOptions = {
         scrollBeyondLastLine: false,
         fontSize: 12,
-        fontFamily: "Hack",
+        fontFamily: '"JetBrains Mono", Hack, monospace',
+        fontLigatures: true,
         smoothScrolling: true,
         scrollbar: {
             useShadows: false,

@@ -1,6 +1,7 @@
 {
     "app:defaultnewblock": "term",
     "app:tabbar": "top",
+    "app:theme": "dark",
     "app:confirmquit": true,
     "term:showsplitbuttons": false,
     "app:disablectrlshiftarrows": false,
@@ -30,6 +31,7 @@
     "term:bellnotify": true,
     "term:osc52": "always",
     "term:cursor": "block",
+    "term:ligatures": true,
     "term:cursorblink": false,
     "term:copyonselect": true,
     "term:trimtrailingwhitespace": true,
