@@ -2,6 +2,18 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.1.1] - 2026-11-30
+
+Security release.
+
+- Sites opened in the Web widget no longer get the app's local access key, and the local server rejects connections from other origins.
+- SSH connections are confined to their own blocks and files: a remote server can no longer run commands, read or write local files, read local terminals or change local blocks.
+- Sites in the Web widget must ask before using the camera, microphone, location or notifications.
+- Terminal links that are not web or mail links ask for confirmation before opening.
+- OSC 52 clipboard writes now require the terminal to be focused by default.
+- Hardened Electron (fuses, CSP, webview settings), Git reads, and updated Electron, Go and dependencies with known vulnerabilities.
+- Releases now include build provenance; install.sh requires a valid checksum.
+
 ## [0.1.0] - 2026-11-30
 
 First NyxTerm release.
