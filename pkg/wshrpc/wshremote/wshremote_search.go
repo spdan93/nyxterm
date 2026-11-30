@@ -39,21 +39,32 @@ func (impl *ServerImpl) RemoteListFilesCommand(ctx context.Context, data wshrpc.
 		limit = ListFilesDefaultLimit
 	}
 	limit = min(limit, ListFilesMaxLimit)
-	dir := filepath.Clean(wavebase.ExpandHomeDirSafe(data.Path))
+	return listProjectFiles(ctx, filepath.Clean(wavebase.ExpandHomeDirSafe(data.Path)), limit)
+}
+
+// listProjectFiles lists files under the git root (honoring .gitignore) or, outside a repo, walks dir
+// skipping the usual dependency/build folders. Returned paths are relative to rtn.Root, which is
+// home-shortened; use the returned absRoot to open them.
+func listProjectFilesAbs(ctx context.Context, dir string, limit int) (string, *wshrpc.ListFilesRtnData, error) {
 	rootOut, err := runGit(ctx, dir, "rev-parse", "--show-toplevel")
 	if err == nil {
 		root := strings.TrimSpace(string(rootOut))
 		out, err := runGit(ctx, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 		if err == nil {
-			return makeListFilesRtn(root, true, strings.Split(string(out), "\x00"), limit), nil
+			return root, makeListFilesRtn(root, true, strings.Split(string(out), "\x00"), limit), nil
 		}
 	} else if !errors.Is(err, errNotGitRepo) && !strings.Contains(err.Error(), "not installed") {
-		return nil, err
+		return "", nil, err
 	}
 	files, truncated := walkProjectFiles(ctx, dir, limit)
 	rtn := makeListFilesRtn(dir, false, files, limit)
 	rtn.Truncated = rtn.Truncated || truncated
-	return rtn, nil
+	return dir, rtn, nil
+}
+
+func listProjectFiles(ctx context.Context, dir string, limit int) (*wshrpc.ListFilesRtnData, error) {
+	_, rtn, err := listProjectFilesAbs(ctx, dir, limit)
+	return rtn, err
 }
 
 func makeListFilesRtn(root string, isRepo bool, files []string, limit int) *wshrpc.ListFilesRtnData {

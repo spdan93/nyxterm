@@ -9,6 +9,7 @@ import * as jotai from "jotai";
 import * as React from "react";
 import type { ExplorerMode, ProjectExplorerViewModel } from "./projectexplorer-model";
 import { relativePath } from "./projectexplorer-util";
+import { ProjectSearch } from "./projectsearch";
 
 function parentDir(node: TreeNodeData, rootPath: string): string {
     if (node.isDirectory) {
@@ -91,6 +92,7 @@ const ModeBar = React.memo(function ModeBar({ model }: { model: ProjectExplorerV
         <div className="flex h-7 shrink-0 items-stretch border-b border-border px-1">
             <ModeTab model={model} mode="files" active={mode === "files"} label="Files" />
             <ModeTab model={model} mode="changes" active={mode === "changes"} label="Changes" count={changeCount} />
+            <ModeTab model={model} mode="search" active={mode === "search"} label="Search" />
             {branch ? (
                 <div className="ml-auto flex min-w-0 items-center gap-1 px-1 text-xs text-muted" title={branch}>
                     <i className="fa-solid fa-code-branch text-[10px]" />
@@ -200,7 +202,9 @@ export const ProjectExplorerView: React.FC<ViewComponentProps<ProjectExplorerVie
             <div className="flex h-full w-full flex-col">
                 <ModeBar model={model} />
                 <div className="min-h-0 flex-1">
-                    {mode === "changes" ? <GitChangesList model={model.gitModel} /> : <ExplorerTree model={model} />}
+                    {mode === "changes" ? <GitChangesList model={model.gitModel} /> : null}
+                    {mode === "search" ? <ProjectSearch model={model} /> : null}
+                    {mode === "files" ? <ExplorerTree model={model} /> : null}
                 </div>
             </div>
         );

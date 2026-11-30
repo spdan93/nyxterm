@@ -702,6 +702,12 @@ export class RpcApiType {
         return client.wshRpcCall("remotereconnecttojobmanager", data, opts);
     }
 
+    // command "remotesearchtext" [call]
+    RemoteSearchTextCommand(client: WshClient, data: CommandRemoteSearchTextData, opts?: RpcOpts): Promise<SearchTextRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotesearchtext", data, opts);
+        return client.wshRpcCall("remotesearchtext", data, opts);
+    }
+
     // command "remotestartjob" [call]
     RemoteStartJobCommand(client: WshClient, data: CommandRemoteStartJobData, opts?: RpcOpts): Promise<CommandStartJobRtnData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotestartjob", data, opts);

@@ -7,10 +7,10 @@ import * as WOS from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { TreeNodeData } from "@/app/treeview/treeview";
 import { makeGitDecorations } from "@/app/view/git/git-util";
-import { GitChangesViewModel } from "@/app/view/git/gitchanges";
+import { GitChangesViewModel, joinRepoPath } from "@/app/view/git/gitchanges";
 import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { getLayoutModelForStaticTab } from "@/layout/lib/layoutModelHooks";
-import { fireAndForget, isBlank } from "@/util/util";
+import { fireAndForget, isBlank, makeConnRoute } from "@/util/util";
 import { formatRemoteUri } from "@/util/waveutil";
 import * as jotai from "jotai";
 import { ProjectExplorerView } from "./projectexplorer";
@@ -23,6 +23,7 @@ export type ProjectExplorerEnv = WaveEnvSubset<{
         FileInfoCommand: WaveEnv["rpc"]["FileInfoCommand"];
         SetMetaCommand: WaveEnv["rpc"]["SetMetaCommand"];
         RemoteGitStatusCommand: WaveEnv["rpc"]["RemoteGitStatusCommand"];
+        RemoteSearchTextCommand: WaveEnv["rpc"]["RemoteSearchTextCommand"];
     };
     services: {
         workspace: WaveEnv["services"]["workspace"];
@@ -44,7 +45,10 @@ export const DefaultRootPath = "~";
 export const MaxDirEntries = 2000;
 const EmptyDecorations = new Map<string, string>();
 
-export type ExplorerMode = "files" | "changes";
+export type ExplorerMode = "files" | "changes" | "search";
+
+const SearchMaxResults = 1000;
+const SearchTimeoutMs = 30000;
 
 export class ProjectExplorerViewModel implements ViewModel {
     viewType: string;
@@ -67,6 +71,16 @@ export class ProjectExplorerViewModel implements ViewModel {
         "files"
     ) as jotai.PrimitiveAtom<ExplorerMode>;
 
+    searchQueryAtom: jotai.PrimitiveAtom<string> = jotai.atom<string>("");
+    searchCaseSensitiveAtom: jotai.PrimitiveAtom<boolean> = jotai.atom<boolean>(false);
+    searchRegexAtom: jotai.PrimitiveAtom<boolean> = jotai.atom<boolean>(false);
+    searchResultAtom: jotai.PrimitiveAtom<SearchTextRtnData> = jotai.atom<SearchTextRtnData>(
+        null
+    ) as jotai.PrimitiveAtom<SearchTextRtnData>;
+    searchLoadingAtom: jotai.PrimitiveAtom<boolean> = jotai.atom<boolean>(false);
+    searchErrorAtom: jotai.PrimitiveAtom<string> = jotai.atom<string>(null) as jotai.PrimitiveAtom<string>;
+    searchFocusVersionAtom: jotai.PrimitiveAtom<number> = jotai.atom<number>(0);
+
     rootPath: jotai.Atom<string>;
     connection: jotai.Atom<string>;
     viewText: jotai.Atom<HeaderElem[]>;
@@ -83,6 +97,7 @@ export class ProjectExplorerViewModel implements ViewModel {
     // above the agent terminal named by projectexplorer:target; otherwise it goes beside the explorer.
     editorBlockId: string = null;
     loadEpoch = 0;
+    searchEpoch = 0;
     lastRecordedRoot: string = null;
     disposed = false;
 
@@ -246,6 +261,66 @@ export class ProjectExplorerViewModel implements ViewModel {
 
     setMode(mode: ExplorerMode) {
         globalStore.set(this.modeAtom, mode);
+        if (mode === "search") {
+            globalStore.set(this.searchFocusVersionAtom, (v) => v + 1);
+        }
+    }
+
+    async runSearch() {
+        const epoch = ++this.searchEpoch;
+        const query = globalStore.get(this.searchQueryAtom);
+        if (isBlank(query)) {
+            globalStore.set(this.searchResultAtom, null);
+            globalStore.set(this.searchErrorAtom, null);
+            globalStore.set(this.searchLoadingAtom, false);
+            return;
+        }
+        globalStore.set(this.searchLoadingAtom, true);
+        try {
+            const result = await this.env.rpc.RemoteSearchTextCommand(
+                TabRpcClient,
+                {
+                    path: globalStore.get(this.rootPath),
+                    query,
+                    casesensitive: globalStore.get(this.searchCaseSensitiveAtom),
+                    regex: globalStore.get(this.searchRegexAtom),
+                    maxresults: SearchMaxResults,
+                },
+                { route: makeConnRoute(globalStore.get(this.connection)), timeout: SearchTimeoutMs }
+            );
+            if (epoch !== this.searchEpoch || this.disposed) {
+                return;
+            }
+            globalStore.set(this.searchResultAtom, result);
+            globalStore.set(this.searchErrorAtom, null);
+        } catch (e) {
+            if (epoch !== this.searchEpoch || this.disposed) {
+                return;
+            }
+            globalStore.set(this.searchResultAtom, null);
+            globalStore.set(this.searchErrorAtom, e instanceof Error ? e.message : String(e));
+        } finally {
+            if (epoch === this.searchEpoch) {
+                globalStore.set(this.searchLoadingAtom, false);
+            }
+        }
+    }
+
+    openSearchMatch(root: string, match: SearchTextMatch) {
+        this.openFileAt(joinRepoPath(root, match.path), match.line, match.col + 1);
+    }
+
+    openFileAt(path: string, line: number, col?: number) {
+        this.openInEditor({
+            meta: {
+                view: "preview",
+                file: path,
+                connection: globalStore.get(this.connection),
+                "preview:line": line,
+                "preview:col": col ?? 1,
+                "preview:gotots": Date.now(),
+            },
+        });
     }
 
     isBlockAlive(blockId: string): boolean {
@@ -284,7 +359,17 @@ export class ProjectExplorerViewModel implements ViewModel {
     }
 
     openFile(path: string) {
-        this.openInEditor({ meta: { view: "preview", file: path, connection: globalStore.get(this.connection) } });
+        // the editor block is reused, so clear any earlier go-to-line request
+        this.openInEditor({
+            meta: {
+                view: "preview",
+                file: path,
+                connection: globalStore.get(this.connection),
+                "preview:line": null,
+                "preview:col": null,
+                "preview:gotots": null,
+            },
+        });
     }
 
     openFileInNewBlock(path: string) {

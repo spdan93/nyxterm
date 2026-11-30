@@ -68,6 +68,10 @@ const (
 	MetaKey_EditorWordWrap                   = "editor:wordwrap"
 	MetaKey_EditorFontSize                   = "editor:fontsize"
 
+	MetaKey_PreviewLine                      = "preview:line"
+	MetaKey_PreviewCol                       = "preview:col"
+	MetaKey_PreviewGotoTs                    = "preview:gotots"
+
 	MetaKey_GraphClear                       = "graph:*"
 	MetaKey_GraphNumPoints                   = "graph:numpoints"
 	MetaKey_GraphMetrics                     = "graph:metrics"

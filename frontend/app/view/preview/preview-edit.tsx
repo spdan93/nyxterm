@@ -9,7 +9,7 @@ import { fireAndForget } from "@/util/util";
 import { useAtomValue, useSetAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
 import * as monaco from "monaco-editor";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { SpecializedViewProps } from "./preview";
 
 export const shellFileMap: Record<string, string> = {
@@ -36,12 +36,19 @@ export const shellFileMap: Record<string, string> = {
     ".gvimrc": "shell",
 };
 
+const GotoHighlightMs = 1500;
+
 function CodeEditPreview({ model }: SpecializedViewProps) {
     const fileContent = useAtomValue(model.fileContent);
     const setNewFileContent = useSetAtom(model.newFileContent);
     const fileInfo = useAtomValue(model.statFile);
     const fileName = fileInfo?.path || fileInfo?.name;
 
+    const block = useAtomValue(model.blockAtom);
+    const [editorVersion, setEditorVersion] = useState(0);
+    const gotoLine = block?.meta?.["preview:line"];
+    const gotoCol = block?.meta?.["preview:col"];
+    const gotoTs = block?.meta?.["preview:gotots"];
     const baseName = fileName ? fileName.split("/").pop() : null;
     const language = baseName && shellFileMap[baseName] ? shellFileMap[baseName] : undefined;
 
@@ -73,8 +80,28 @@ function CodeEditPreview({ model }: SpecializedViewProps) {
         };
     }, []);
 
+    useEffect(() => {
+        const editor = model.monacoRef.current;
+        if (editor == null || !gotoLine || fileContent == null) {
+            return;
+        }
+        const lineCount = editor.getModel()?.getLineCount() ?? gotoLine;
+        const line = Math.min(Math.max(1, gotoLine), lineCount);
+        editor.setPosition({ lineNumber: line, column: Math.max(1, gotoCol ?? 1) });
+        editor.revealLineInCenter(line);
+        const highlight = editor.createDecorationsCollection([
+            { range: new monaco.Range(line, 1, line, 1), options: { isWholeLine: true, className: "nyx-goto-line" } },
+        ]);
+        const timer = setTimeout(() => highlight.clear(), GotoHighlightMs);
+        return () => {
+            clearTimeout(timer);
+            highlight.clear();
+        };
+    }, [gotoLine, gotoCol, gotoTs, editorVersion, fileContent]);
+
     function onMount(editor: MonacoTypes.editor.IStandaloneCodeEditor, monacoApi: typeof monaco): () => void {
         model.monacoRef.current = editor;
+        setEditorVersion((v) => v + 1);
 
         const keyDownDisposer = editor.onKeyDown((e: MonacoTypes.IKeyboardEvent) => {
             const waveEvent = adaptFromReactOrNativeKeyEvent(e.browserEvent);

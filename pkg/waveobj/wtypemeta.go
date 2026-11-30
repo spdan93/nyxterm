@@ -71,6 +71,11 @@ type MetaTSType struct {
 	EditorWordWrap            bool    `json:"editor:wordwrap,omitempty"`
 	EditorFontSize            float64 `json:"editor:fontsize,omitempty"`
 
+	// a "go to line" request for the preview/code editor; gotots makes repeated requests for the same line count
+	PreviewLine   int   `json:"preview:line,omitempty"`
+	PreviewCol    int   `json:"preview:col,omitempty"`
+	PreviewGotoTs int64 `json:"preview:gotots,omitempty"`
+
 	GraphClear     bool     `json:"graph:*,omitempty"`
 	GraphNumPoints int      `json:"graph:numpoints,omitempty"`
 	GraphMetrics   []string `json:"graph:metrics,omitempty"`

@@ -698,6 +698,12 @@ func RemoteReconnectToJobManagerCommand(w *wshutil.WshRpc, data wshrpc.CommandRe
 	return resp, err
 }
 
+// command "remotesearchtext", wshserver.RemoteSearchTextCommand
+func RemoteSearchTextCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteSearchTextData, opts *wshrpc.RpcOpts) (*wshrpc.SearchTextRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.SearchTextRtnData](w, "remotesearchtext", data, opts)
+	return resp, err
+}
+
 // command "remotestartjob", wshserver.RemoteStartJobCommand
 func RemoteStartJobCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteStartJobData, opts *wshrpc.RpcOpts) (*wshrpc.CommandStartJobRtnData, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.CommandStartJobRtnData](w, "remotestartjob", data, opts)

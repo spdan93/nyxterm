@@ -461,6 +461,15 @@ declare global {
         error?: string;
     };
 
+    // wshrpc.CommandRemoteSearchTextData
+    type CommandRemoteSearchTextData = {
+        path: string;
+        query: string;
+        casesensitive?: boolean;
+        regex?: boolean;
+        maxresults?: number;
+    };
+
     // wshrpc.CommandRemoteStartJobData
     type CommandRemoteStartJobData = {
         cmd: string;
@@ -967,6 +976,9 @@ declare global {
         "editor:stickyscrollenabled"?: boolean;
         "editor:wordwrap"?: boolean;
         "editor:fontsize"?: number;
+        "preview:line"?: number;
+        "preview:col"?: number;
+        "preview:gotots"?: number;
         "graph:*"?: boolean;
         "graph:numpoints"?: number;
         "graph:metrics"?: string[];
@@ -1175,6 +1187,23 @@ declare global {
     type RuntimeOpts = {
         termsize?: TermSize;
         winsize?: WinSize;
+    };
+
+    // wshrpc.SearchTextMatch
+    type SearchTextMatch = {
+        path: string;
+        line: number;
+        col: number;
+        len: number;
+        text: string;
+    };
+
+    // wshrpc.SearchTextRtnData
+    type SearchTextRtnData = {
+        root: string;
+        matches: SearchTextMatch[];
+        filesscanned: number;
+        truncated?: boolean;
     };
 
     // wconfig.SettingsType
