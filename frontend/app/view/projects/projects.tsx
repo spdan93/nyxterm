@@ -11,10 +11,12 @@ import * as React from "react";
 type ProjectsEnv = WaveEnvSubset<{
     electron: {
         setActiveTab: WaveEnv["electron"]["setActiveTab"];
+        getConfigDir: WaveEnv["electron"]["getConfigDir"];
         switchWorkspace: WaveEnv["electron"]["switchWorkspace"];
     };
     atoms: {
         workspace: WaveEnv["atoms"]["workspace"];
+        fullConfigAtom: WaveEnv["atoms"]["fullConfigAtom"];
     };
     services: {
         workspace: WaveEnv["services"]["workspace"];
@@ -56,6 +58,8 @@ type ProjectsData = {
     termCount: number;
 };
 
+type SavedProject = ProjectConfigType & { key: string };
+
 const PollIntervalMs = 5000;
 const UnnamedWorkspace = "Unnamed workspace";
 
@@ -66,6 +70,36 @@ function getPathBaseName(path: string): string {
     }
     const parts = trimmed.split(/[\\/]/);
     return parts[parts.length - 1] || trimmed;
+}
+
+export function makeProjectKey(name: string, existingKeys: string[]): string {
+    const base =
+        name
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "project";
+    let key = base;
+    let suffix = 2;
+    while (existingKeys.includes(key)) {
+        key = `${base}-${suffix}`;
+        suffix++;
+    }
+    return key;
+}
+
+export function sortSavedProjects(projects: Record<string, ProjectConfigType>): SavedProject[] {
+    return Object.entries(projects ?? {})
+        .filter(([, project]) => project != null && !isBlank(project.dir))
+        .map(([key, project]) => ({ ...project, key }))
+        .sort((a, b) => {
+            const orderDiff = (a["display:order"] ?? 0) - (b["display:order"] ?? 0);
+            if (orderDiff !== 0) {
+                return orderDiff;
+            }
+            return (a.name || a.key).localeCompare(b.name || b.key);
+        });
 }
 
 function normalizeConnName(conn: string): string {
@@ -169,6 +203,7 @@ export class ProjectsViewModel implements ViewModel {
     env: ProjectsEnv;
 
     viewIcon = jotai.atom<string>("folder-tree");
+    savedProjectsAtom: jotai.Atom<SavedProject[]>;
     viewName = jotai.atom<string>("Projects");
     noPadding = jotai.atom<boolean>(true);
     dataAtom = jotai.atom<ProjectsData>(null) as jotai.PrimitiveAtom<ProjectsData>;
@@ -183,6 +218,7 @@ export class ProjectsViewModel implements ViewModel {
         this.viewType = "projects";
         this.blockId = blockId;
         this.env = waveEnv;
+        this.savedProjectsAtom = jotai.atom((get) => sortSavedProjects(get(this.env.atoms.fullConfigAtom)?.projects));
         this.endIconButtons = jotai.atom<IconButtonDecl[]>([
             {
                 elemtype: "iconbutton",
@@ -246,6 +282,52 @@ export class ProjectsViewModel implements ViewModel {
         this.env.electron.switchWorkspace(workspaceId);
     }
 
+    findSavedProject(project: ProjectEntry): SavedProject {
+        const saved = globalStore.get(this.savedProjectsAtom);
+        return saved.find(
+            (sp) => sp.dir === project.cwd && normalizeConnName(sp.connection) === normalizeConnName(project.connection)
+        );
+    }
+
+    async saveProject(project: ProjectEntry) {
+        if (this.findSavedProject(project) != null) {
+            return;
+        }
+        const fullConfig = globalStore.get(this.env.atoms.fullConfigAtom);
+        const key = makeProjectKey(project.name, Object.keys(fullConfig?.projects ?? {}));
+        const newProject: ProjectConfigType = {
+            name: project.name,
+            dir: project.cwd,
+            agentcmd: fullConfig?.settings?.["project:defaultagent"] ?? "",
+        };
+        if (project.connection !== "local") {
+            newProject.connection = project.connection;
+        }
+        await this.env.services.workspace.SaveProject(key, newProject);
+    }
+
+    async removeProject(key: string) {
+        await this.env.services.workspace.SaveProject(key, null);
+    }
+
+    async openSavedProject(project: SavedProject) {
+        const workspace = globalStore.get(this.env.atoms.workspace);
+        if (workspace == null) {
+            return;
+        }
+        try {
+            const tabId = await this.env.services.workspace.CreateProjectTab(workspace.oid, project.key);
+            this.env.electron.setActiveTab(tabId);
+        } catch (e) {
+            globalStore.set(this.errorAtom, String(e));
+        }
+    }
+
+    openProjectsConfig() {
+        const path = `${this.env.electron.getConfigDir()}/projects.json`;
+        fireAndForget(() => this.env.createBlock({ meta: { view: "preview", file: path } }));
+    }
+
     openTerminalAt(project: ProjectEntry) {
         const meta: MetaType = { view: "term", controller: "shell", "cmd:cwd": project.cwd };
         if (project.connection !== "local") {
@@ -274,6 +356,10 @@ const StatCard = React.memo(({ label, value }: { label: string; value: number })
 StatCard.displayName = "StatCard";
 
 const ProjectRow = React.memo(({ project, model }: { project: ProjectEntry; model: ProjectsViewModel }) => {
+    const savedProjects = jotai.useAtomValue(model.savedProjectsAtom);
+    const isSaved = savedProjects.some(
+        (sp) => sp.dir === project.cwd && normalizeConnName(sp.connection) === project.connection
+    );
     return (
         <div className="group flex flex-col gap-1 rounded px-3 py-2 hover:bg-hover">
             <div className="flex items-center gap-2">
@@ -283,6 +369,15 @@ const ProjectRow = React.memo(({ project, model }: { project: ProjectEntry; mode
                     <span className="text-xs text-muted rounded border border-border px-1">{project.connection}</span>
                 )}
                 <div className="flex-grow" />
+                {!isSaved && (
+                    <button
+                        className="opacity-0 group-hover:opacity-100 text-secondary hover:text-primary cursor-pointer transition-opacity"
+                        title="Save as project (opens with explorer, auxiliary terminal and agent)"
+                        onClick={() => fireAndForget(() => model.saveProject(project))}
+                    >
+                        <i className="fa-regular fa-bookmark" />
+                    </button>
+                )}
                 <button
                     className="opacity-0 group-hover:opacity-100 text-secondary hover:text-primary cursor-pointer transition-opacity"
                     title="Open a new terminal here"
@@ -311,6 +406,41 @@ const ProjectRow = React.memo(({ project, model }: { project: ProjectEntry; mode
 });
 ProjectRow.displayName = "ProjectRow";
 
+const SavedProjectRow = React.memo(({ project, model }: { project: SavedProject; model: ProjectsViewModel }) => {
+    const connLabel = normalizeConnName(project.connection);
+    return (
+        <div
+            className="group flex items-center gap-2 rounded px-3 py-1.5 hover:bg-hover cursor-pointer"
+            title={`Open ${project.dir} with explorer, auxiliary terminal${project.agentcmd ? ` and "${project.agentcmd}"` : ""}`}
+            onClick={() => fireAndForget(() => model.openSavedProject(project))}
+        >
+            <i className="fa-solid fa-bookmark text-accent" />
+            <span className="font-semibold text-primary truncate">{project.name || project.key}</span>
+            {connLabel !== "local" && (
+                <span className="text-xs text-muted rounded border border-border px-1">{connLabel}</span>
+            )}
+            <span className="text-xs text-muted truncate">{project.dir}</span>
+            <div className="flex-grow" />
+            {project.agentcmd && (
+                <span className="text-xs font-mono text-secondary rounded bg-panel border border-border px-1.5">
+                    {project.agentcmd}
+                </span>
+            )}
+            <button
+                className="opacity-0 group-hover:opacity-100 text-secondary hover:text-error cursor-pointer transition-opacity"
+                title="Remove from saved projects"
+                onClick={(e) => {
+                    e.stopPropagation();
+                    fireAndForget(() => model.removeProject(project.key));
+                }}
+            >
+                <i className="fa-solid fa-xmark" />
+            </button>
+        </div>
+    );
+});
+SavedProjectRow.displayName = "SavedProjectRow";
+
 const WorkspaceRow = React.memo(
     ({ ws, isCurrent, model }: { ws: WorkspaceSummary; isCurrent: boolean; model: ProjectsViewModel }) => {
         return (
@@ -338,6 +468,7 @@ const ProjectsView: React.FC<ViewComponentProps<ProjectsViewModel>> = ({ model }
     const data = jotai.useAtomValue(model.dataAtom);
     const error = jotai.useAtomValue(model.errorAtom);
     const curWorkspace = jotai.useAtomValue(model.env.atoms.workspace);
+    const savedProjects = jotai.useAtomValue(model.savedProjectsAtom);
 
     if (data == null) {
         return (
@@ -355,6 +486,29 @@ const ProjectsView: React.FC<ViewComponentProps<ProjectsViewModel>> = ({ model }
                 <StatCard label="terminals" value={data.termCount} />
             </div>
             {error && <div className="text-xs text-error">{error}</div>}
+            <div className="flex flex-col gap-1">
+                <div className="flex items-center px-3">
+                    <span className="text-xs uppercase tracking-wide text-muted">Saved projects</span>
+                    <div className="flex-grow" />
+                    <button
+                        className="text-xs text-secondary hover:text-primary cursor-pointer"
+                        title="Edit projects.json (name, dir, connection, agentcmd)"
+                        onClick={() => model.openProjectsConfig()}
+                    >
+                        <i className="fa-solid fa-pen-to-square mr-1" />
+                        Edit
+                    </button>
+                </div>
+                {savedProjects.length === 0 && (
+                    <div className="px-3 text-sm text-muted">
+                        Hover an active project below and click the bookmark to save it. Saved projects open in a new
+                        tab with the explorer, an auxiliary terminal and your agent running.
+                    </div>
+                )}
+                {savedProjects.map((project) => (
+                    <SavedProjectRow key={project.key} project={project} model={model} />
+                ))}
+            </div>
             <div className="flex flex-col gap-1">
                 <div className="text-xs uppercase tracking-wide text-muted px-3">Active projects</div>
                 {data.projects.length === 0 && (

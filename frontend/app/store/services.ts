@@ -169,6 +169,11 @@ export class WorkspaceServiceType {
     }
 
     // @returns tabId (and object updates)
+    CreateProjectTab(workspaceId: string, projectKey: string): Promise<string> {
+        return callBackendService(this?.waveEnv, "workspace", "CreateProjectTab", Array.from(arguments))
+    }
+
+    // @returns tabId (and object updates)
     CreateTab(workspaceId: string, tabName: string, activateTab: boolean): Promise<string> {
         return callBackendService(this?.waveEnv, "workspace", "CreateTab", Array.from(arguments))
     }
@@ -199,6 +204,9 @@ export class WorkspaceServiceType {
     }
     ListWorkspaces(): Promise<WorkspaceListEntry[]> {
         return callBackendService(this?.waveEnv, "workspace", "ListWorkspaces", Array.from(arguments))
+    }
+    SaveProject(projectKey: string, project: ProjectConfigType): Promise<void> {
+        return callBackendService(this?.waveEnv, "workspace", "SaveProject", Array.from(arguments))
     }
 
     // @returns object updates

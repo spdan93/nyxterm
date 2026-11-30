@@ -196,6 +196,12 @@
         "tab:dashboard": {
           "type": "boolean"
         },
+        "project:*": {
+          "type": "boolean"
+        },
+        "project:defaultagent": {
+          "type": "string"
+        },
         "widget:*": {
           "type": "boolean"
         },

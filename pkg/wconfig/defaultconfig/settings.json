@@ -35,5 +35,6 @@
     "term:trimtrailingwhitespace": true,
     "term:durable": false,
     "preview:defaultsort": "name",
-    "tab:dashboard": true
+    "tab:dashboard": true,
+    "project:defaultagent": "claude"
 }

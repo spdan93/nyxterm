@@ -12,6 +12,7 @@ import (
 	"github.com/wavetermdev/waveterm/pkg/panichandler"
 	"github.com/wavetermdev/waveterm/pkg/tsgen/tsgenmeta"
 	"github.com/wavetermdev/waveterm/pkg/waveobj"
+	"github.com/wavetermdev/waveterm/pkg/wconfig"
 	"github.com/wavetermdev/waveterm/pkg/wcore"
 	"github.com/wavetermdev/waveterm/pkg/wps"
 	"github.com/wavetermdev/waveterm/pkg/wstore"
@@ -162,6 +163,42 @@ func (svc *WorkspaceService) CreateTab(workspaceId string, tabName string, activ
 		wps.Broker.SendUpdateEvents(updates)
 	}()
 	return tabId, updates, nil
+}
+
+func (svc *WorkspaceService) CreateProjectTab_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames:   []string{"workspaceId", "projectKey"},
+		ReturnDesc: "tabId",
+	}
+}
+
+func (svc *WorkspaceService) CreateProjectTab(workspaceId string, projectKey string) (string, waveobj.UpdatesRtnType, error) {
+	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
+	defer cancelFn()
+	ctx = waveobj.ContextWithUpdates(ctx)
+	tabId, err := wcore.CreateProjectTab(ctx, workspaceId, projectKey)
+	if err != nil {
+		return "", nil, fmt.Errorf("error creating project tab: %w", err)
+	}
+	updates := waveobj.ContextGetUpdatesRtn(ctx)
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("WorkspaceService:CreateProjectTab:SendUpdateEvents", recover())
+		}()
+		wps.Broker.SendUpdateEvents(updates)
+	}()
+	return tabId, updates, nil
+}
+
+func (svc *WorkspaceService) SaveProject_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames: []string{"projectKey", "project"},
+	}
+}
+
+// SaveProject writes the project to projects.json; a nil project removes it.
+func (svc *WorkspaceService) SaveProject(projectKey string, project *wconfig.ProjectConfigType) error {
+	return wconfig.SetProjectConfig(projectKey, project)
 }
 
 func (svc *WorkspaceService) SetActiveTab_Meta() tsgenmeta.MethodMeta {

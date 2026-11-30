@@ -804,6 +804,7 @@ declare global {
         termthemes: {[key: string]: TermThemeType};
         connections: {[key: string]: ConnKeywords};
         bookmarks: {[key: string]: WebBookmark};
+        projects: {[key: string]: ProjectConfigType};
         configerrors: ConfigError[];
         version: string;
         buildtime: string;
@@ -966,6 +967,7 @@ declare global {
         "tab:cwd"?: string;
         "tab:isdashboard"?: boolean;
         "tab:autoname"?: string;
+        "tab:projectlayout"?: boolean;
         "bg:*"?: boolean;
         bg?: string;
         "bg:opacity"?: number;
@@ -1096,6 +1098,15 @@ declare global {
         cpusum?: number;
     };
 
+    // wconfig.ProjectConfigType
+    type ProjectConfigType = {
+        name: string;
+        dir: string;
+        connection?: string;
+        agentcmd?: string;
+        "display:order"?: number;
+    };
+
     // wshrpc.RemoteInfo
     type RemoteInfo = {
         clientarch: string;
@@ -1202,6 +1213,8 @@ declare global {
         "tab:confirmclose"?: boolean;
         "tab:background"?: string;
         "tab:dashboard"?: boolean;
+        "project:*"?: boolean;
+        "project:defaultagent"?: string;
         "widget:*"?: boolean;
         "widget:showhelp"?: boolean;
         "window:*"?: boolean;

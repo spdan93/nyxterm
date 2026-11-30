@@ -91,6 +91,7 @@ type MetaTSType struct {
 	TabCwd              string  `json:"tab:cwd,omitempty"`
 	TabIsDashboard      bool    `json:"tab:isdashboard,omitempty"`
 	TabAutoName         string  `json:"tab:autoname,omitempty"`
+	TabProjectLayout    bool    `json:"tab:projectlayout,omitempty"`
 	BgClear             bool    `json:"bg:*,omitempty"`
 	Bg                  string  `json:"bg,omitempty"`
 	BgOpacity           float64 `json:"bg:opacity,omitempty"`

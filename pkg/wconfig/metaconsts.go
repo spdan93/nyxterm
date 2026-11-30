@@ -71,6 +71,9 @@ const (
 	ConfigKey_TabBackground                  = "tab:background"
 	ConfigKey_TabDashboard                   = "tab:dashboard"
 
+	ConfigKey_ProjectClear                   = "project:*"
+	ConfigKey_ProjectDefaultAgent            = "project:defaultagent"
+
 	ConfigKey_WidgetClear                    = "widget:*"
 	ConfigKey_WidgetShowHelp                 = "widget:showhelp"
 

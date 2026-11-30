@@ -5,6 +5,8 @@ import { atoms, createBlock, createBlockSplitHorizontally, createBlockSplitVerti
 import { globalStore } from "@/app/store/jotaiStore";
 import { getBlockDir, resolveTabDir, TabDir } from "@/app/store/tabdir";
 import * as WOS from "@/app/store/wos";
+import { RpcApi } from "@/app/store/wshclientapi";
+import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { getLayoutModelForStaticTab, LayoutModel, LayoutTreeActionType } from "@/layout/index";
 import { LayoutTreeFocusNodeAction, LayoutTreeResizeNodeAction } from "@/layout/lib/types";
 
@@ -121,4 +123,31 @@ export async function openInEditorSlot(targetBlockId: string, blockDef: BlockDef
         { blockId: targetBlockId, size: EditorTermSize },
     ]);
     return editorId;
+}
+
+const PendingLayoutWaitMs = 3000;
+const PendingLayoutPollMs = 100;
+let pendingLayoutRunning = false;
+
+// Tabs opened from a saved project are created by the backend with just the agent terminal and
+// tab:projectlayout set; the tab's own frontend finishes the layout once that terminal is in the tree.
+export async function runPendingProjectLayout(tabId: string) {
+    if (pendingLayoutRunning) {
+        return;
+    }
+    pendingLayoutRunning = true;
+    try {
+        await RpcApi.SetMetaCommand(TabRpcClient, {
+            oref: WOS.makeORef("tab", tabId),
+            meta: { "tab:projectlayout": null },
+        });
+        const layoutModel = getLayoutModelForStaticTab();
+        const deadline = Date.now() + PendingLayoutWaitMs;
+        while (getTabBlockIds(layoutModel).length === 0 && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, PendingLayoutPollMs));
+        }
+        await openProjectLayout();
+    } finally {
+        pendingLayoutRunning = false;
+    }
 }

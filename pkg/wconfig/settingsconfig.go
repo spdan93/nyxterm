@@ -25,6 +25,7 @@ import (
 
 const SettingsFile = "settings.json"
 const ConnectionsFile = "connections.json"
+const ProjectsFile = "projects.json"
 const ProfilesFile = "profiles.json"
 
 var configWriteLock sync.Mutex
@@ -102,6 +103,9 @@ type SettingsType struct {
 	TabBackground   string `json:"tab:background,omitempty"`
 	TabDashboard    bool   `json:"tab:dashboard,omitempty"`
 
+	ProjectClear        bool   `json:"project:*,omitempty"`
+	ProjectDefaultAgent string `json:"project:defaultagent,omitempty"`
+
 	WidgetClear    bool  `json:"widget:*,omitempty"`
 	WidgetShowHelp *bool `json:"widget:showhelp,omitempty"`
 
@@ -143,6 +147,16 @@ type SettingsType struct {
 type ConfigError struct {
 	File string `json:"file"`
 	Err  string `json:"err"`
+}
+
+// ProjectConfigType is a saved project from projects.json. Opening it creates a tab with the
+// project layout (explorer, auxiliary terminal and the agent terminal running AgentCmd).
+type ProjectConfigType struct {
+	Name         string  `json:"name"`
+	Dir          string  `json:"dir"`
+	Connection   string  `json:"connection,omitempty"`
+	AgentCmd     string  `json:"agentcmd,omitempty"`
+	DisplayOrder float64 `json:"display:order,omitempty"`
 }
 
 type WebBookmark struct {
@@ -218,6 +232,7 @@ type FullConfigType struct {
 	TermThemes     map[string]TermThemeType        `json:"termthemes"`
 	Connections    map[string]ConnKeywords         `json:"connections"`
 	Bookmarks      map[string]WebBookmark          `json:"bookmarks"`
+	Projects       map[string]ProjectConfigType    `json:"projects"`
 	ConfigErrors   []ConfigError                   `json:"configerrors" configfile:"-"`
 	Version        string                          `json:"version" configfile:"-"`
 	BuildTime      string                          `json:"buildtime" configfile:"-"`
@@ -739,6 +754,30 @@ func SetConnectionsConfigValue(connName string, toMerge waveobj.MetaMapType) err
 	}
 	m[connName] = connData
 	return WriteWaveHomeConfigFile(ConnectionsFile, m)
+}
+
+// SetProjectConfig saves a project under key in the user's projects.json, or removes it when project is nil.
+func SetProjectConfig(key string, project *ProjectConfigType) error {
+	if key == "" {
+		return fmt.Errorf("project key is required")
+	}
+	m, cerrs := ReadWaveHomeConfigFile(ProjectsFile)
+	if len(cerrs) > 0 {
+		return fmt.Errorf("error reading config file: %v", cerrs[0])
+	}
+	if m == nil {
+		m = make(waveobj.MetaMapType)
+	}
+	if project == nil {
+		delete(m, key)
+		return WriteWaveHomeConfigFile(ProjectsFile, m)
+	}
+	var projectMap waveobj.MetaMapType
+	if err := utilfn.ReUnmarshal(&projectMap, project); err != nil {
+		return fmt.Errorf("error converting project: %w", err)
+	}
+	m[key] = projectMap
+	return WriteWaveHomeConfigFile(ProjectsFile, m)
 }
 
 func MigratePresetsBackgrounds() {
