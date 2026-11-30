@@ -1,11 +1,12 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { openShortcutHelp } from "@/app/commands/shortcuthelp";
 import { Tooltip } from "@/app/element/tooltip";
 import { openProjectLayout } from "@/app/view/projectexplorer/projectlayout";
 import { useWaveEnv, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { shouldIncludeWidgetForWorkspace } from "@/app/workspace/widgetfilter";
-import { fireAndForget, isBlank, makeIconClass } from "@/util/util";
+import { cn, fireAndForget, isBlank, makeIconClass } from "@/util/util";
 import {
     autoUpdate,
     FloatingPortal,
@@ -225,6 +226,30 @@ const SettingsFloatingWindow = memo(
 
 SettingsFloatingWindow.displayName = "SettingsFloatingWindow";
 
+const HelpButton = memo(({ mode }: { mode: "normal" | "compact" | "supercompact" }) => {
+    return (
+        <div
+            className={cn(
+                "flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer",
+                mode === "supercompact" ? "text-sm" : "text-lg"
+            )}
+            onClick={() => openShortcutHelp()}
+        >
+            <Tooltip content="Keyboard shortcuts and commands" placement="left">
+                <div className="flex flex-col items-center w-full">
+                    <i className="fa-regular fa-circle-question fa-fw"></i>
+                    {mode === "normal" && (
+                        <div className="text-xxs mt-0.5 w-full px-0.5 text-center whitespace-nowrap overflow-hidden text-ellipsis">
+                            help
+                        </div>
+                    )}
+                </div>
+            </Tooltip>
+        </div>
+    );
+});
+HelpButton.displayName = "HelpButton";
+
 const Widgets = memo(() => {
     const env = useWaveEnv<WidgetsEnv>();
     const fullConfig = useAtomValue(env.atoms.fullConfigAtom);
@@ -256,7 +281,7 @@ const Widgets = memo(() => {
             newMode = "compact";
 
             // Calculate total widget count for supercompact check
-            const totalWidgets = (widgets?.length || 0) + 1;
+            const totalWidgets = (widgets?.length || 0) + 2;
             const minHeightPerWidget = 32;
             const requiredHeight = totalWidgets * minHeightPerWidget;
 
@@ -325,6 +350,7 @@ const Widgets = memo(() => {
                         </div>
                         <div className="flex-grow" />
                         <div className="grid grid-cols-2 gap-0 w-full">
+                            <HelpButton mode={mode} />
                             <div
                                 ref={settingsButtonRef}
                                 className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-sm overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
@@ -351,6 +377,7 @@ const Widgets = memo(() => {
                             <Widget key={`widget-${idx}`} widget={data} mode={mode} env={env} />
                         ))}
                         <div className="flex-grow" />
+                        <HelpButton mode={mode} />
                         <div
                             ref={settingsButtonRef}
                             className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-lg overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
@@ -406,6 +433,7 @@ const Widgets = memo(() => {
                     <Widget key={`measurement-widget-${idx}`} widget={data} mode="normal" env={env} />
                 ))}
                 <div className="flex-grow" />
+                <HelpButton mode="normal" />
                 <div className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-lg">
                     <div>
                         <i className={makeIconClass("gear", true)}></i>
