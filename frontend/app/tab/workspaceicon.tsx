@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { cn, makeIconClass } from "@/util/util";
-import { CSSProperties } from "react";
+import { CSSProperties, useId } from "react";
 
 export const NyxTermWorkspaceIcon = "nyxterm";
 
@@ -14,26 +14,35 @@ export function isNyxTermIcon(icon: string): boolean {
 }
 
 export function NyxTermMark({ className, style }: { className?: string; style?: CSSProperties }) {
+    // gradient ids must be unique per instance, and userSpaceOnUse keeps the flat "_" stroke from losing its gradient
+    const gradientId = `nyxterm-mark-${useId().replace(/:/g, "")}`;
     return (
         <svg
             xmlns="http://www.w3.org/2000/svg"
-            viewBox="337 312 400 400"
+            viewBox="0 0 24 24"
             width="1em"
             height="1em"
             className={className}
             style={style}
             aria-hidden="true"
         >
-            <g strokeLinecap="round">
-                <line x1="392" y1="400" x2="532" y2="512" stroke="#3aa0e6" strokeWidth="30" />
-                <line x1="532" y1="512" x2="392" y2="624" stroke="#3aa0e6" strokeWidth="30" />
-                <line x1="580" y1="624" x2="690" y2="624" stroke="#4d86f5" strokeWidth="30" />
+            <defs>
+                <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="21" y2="20">
+                    <stop offset="0" stopColor="#5B63F0" />
+                    <stop offset="1" stopColor="#22D3EE" />
+                </linearGradient>
+            </defs>
+            <g
+                fill="none"
+                stroke={`url(#${gradientId})`}
+                strokeWidth="3.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            >
+                <polyline points="4,4.5 12.5,12 4,19.5" />
+                <line x1="15" y1="19.5" x2="21" y2="19.5" />
             </g>
-            <circle cx="392" cy="400" r="40" fill="#5B63F0" />
-            <circle cx="532" cy="512" r="50" fill="#22D3EE" />
-            <circle cx="392" cy="624" r="40" fill="#22D3EE" />
-            <circle cx="580" cy="624" r="26" fill="#22D3EE" />
-            <circle cx="690" cy="624" r="32" fill="#5B63F0" />
+            <circle cx="12.5" cy="12" r="2.9" fill="#22D3EE" />
         </svg>
     );
 }

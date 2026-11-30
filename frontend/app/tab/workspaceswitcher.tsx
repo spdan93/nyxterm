@@ -94,7 +94,7 @@ const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
     const isActiveWorkspaceSaved = !!(activeWorkspace.name && activeWorkspace.icon);
 
     const workspaceIcon = isActiveWorkspaceSaved ? (
-        <WorkspaceIcon icon={activeWorkspace.icon} color={activeWorkspace.color} />
+        <WorkspaceIcon icon={activeWorkspace.icon} color={activeWorkspace.color} className="nyxterm-mark-lg" />
     ) : (
         <WorkspaceSVG />
     );
@@ -232,12 +232,7 @@ const WorkspaceSwitcherItem = ({
                     }
                 >
                     <ExpandableMenuItemLeftElement>
-                        <WorkspaceIcon
-                            icon={workspace.icon}
-                            color={workspace.color}
-                            fixedWidth
-                            className="left-icon"
-                        />
+                        <WorkspaceIcon icon={workspace.icon} color={workspace.color} fixedWidth className="left-icon" />
                     </ExpandableMenuItemLeftElement>
                     <div className="label">{workspace.name}</div>
                     <ExpandableMenuItemRightElement>

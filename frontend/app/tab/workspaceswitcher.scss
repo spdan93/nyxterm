@@ -19,11 +19,16 @@
     }
 
     .workspace-icon {
-        width: 15px;
-        height: 15px;
+        width: 17px;
+        height: 17px;
         display: flex;
         align-items: center;
         justify-content: center;
+
+        .nyxterm-mark-lg {
+            width: 17px;
+            height: 17px;
+        }
     }
 }
 
