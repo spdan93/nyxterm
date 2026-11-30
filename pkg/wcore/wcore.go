@@ -17,10 +17,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/wavetermdev/waveterm/pkg/wavejwt"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wps"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
+	"github.com/spdan93/nyxterm/pkg/wavejwt"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wps"
+	"github.com/spdan93/nyxterm/pkg/wstore"
 )
 
 // the wcore package coordinates actions across the storage layer

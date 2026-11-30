@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wavetermdev/waveterm/pkg/util/iterfn"
+	"github.com/spdan93/nyxterm/pkg/util/iterfn"
 )
 
 func TestCollectSeqToSorted(t *testing.T) {

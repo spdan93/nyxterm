@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
 type DeliveryConfig struct {

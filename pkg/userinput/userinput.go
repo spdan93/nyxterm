@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wavetermdev/waveterm/pkg/blocklogger"
-	"github.com/wavetermdev/waveterm/pkg/genconn"
-	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
-	"github.com/wavetermdev/waveterm/pkg/wps"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
+	"github.com/spdan93/nyxterm/pkg/blocklogger"
+	"github.com/spdan93/nyxterm/pkg/genconn"
+	"github.com/spdan93/nyxterm/pkg/util/utilfn"
+	"github.com/spdan93/nyxterm/pkg/wps"
+	"github.com/spdan93/nyxterm/pkg/wstore"
 )
 
 var MainUserInputHandler = UserInputHandler{Channels: make(map[string](chan *UserInputResponse), 1)}

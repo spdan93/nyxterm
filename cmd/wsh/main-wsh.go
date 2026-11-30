@@ -4,8 +4,8 @@
 package main
 
 import (
-	"github.com/wavetermdev/waveterm/cmd/wsh/cmd"
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/cmd/wsh/cmd"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
 )
 
 // set by main-server.go

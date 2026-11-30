@@ -10,10 +10,10 @@ import (
 
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/mem"
-	"github.com/wavetermdev/waveterm/pkg/wps"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
-	"github.com/wavetermdev/waveterm/pkg/wshutil"
+	"github.com/spdan93/nyxterm/pkg/wps"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
+	"github.com/spdan93/nyxterm/pkg/wshutil"
 )
 
 const BYTES_PER_GB = 1073741824

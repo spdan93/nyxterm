@@ -16,7 +16,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
 )
 
 type ByteRangeType struct {

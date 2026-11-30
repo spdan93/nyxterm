@@ -11,9 +11,9 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wstore"
 )
 
 const (

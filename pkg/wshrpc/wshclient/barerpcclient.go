@@ -8,9 +8,9 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/wavetermdev/waveterm/pkg/wps"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
-	"github.com/wavetermdev/waveterm/pkg/wshutil"
+	"github.com/spdan93/nyxterm/pkg/wps"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshutil"
 )
 
 type WshServer struct{}

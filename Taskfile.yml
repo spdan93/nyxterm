@@ -93,7 +93,7 @@ tasks:
     package:
         desc: Package the application for the current platform.
         # sequential on purpose: as parallel deps, "clean" could wipe dist/ after build:backend had already
-        # decided it was up to date, shipping an app without wavesrv
+        # decided it was up to date, shipping an app without nyxtermsrv
         cmds:
             - task: clean
             - task: npm:install
@@ -107,13 +107,13 @@ tasks:
             - npm:install
 
     build:backend:
-        desc: Build the wavesrv and wsh components.
+        desc: Build the nyxtermsrv and wsh components.
         cmds:
             - task: build:server
             - task: build:wsh
 
     build:backend:quickdev:
-        desc: Build only the wavesrv component for quickdev (arm64 macOS only, no generate, no wsh).
+        desc: Build only the nyxtermsrv component for quickdev (arm64 macOS only, no generate, no wsh).
         cmds:
             - task: build:server:quickdev
         sources:
@@ -138,7 +138,7 @@ tasks:
             - task: copyfiles:'schema':'dist/schema'
 
     build:server:
-        desc: Build the wavesrv component.
+        desc: Build the nyxtermsrv component.
         cmds:
             - task: build:server:linux
             - task: build:server:macos
@@ -153,20 +153,20 @@ tasks:
             - "pkg/**/*.sh"
             - package.json
         generates:
-            - dist/bin/wavesrv.*
+            - dist/bin/nyxtermsrv.*
 
     build:server:macos:
-        desc: Build the wavesrv component for macOS (Darwin) platforms (generates artifacts for both arm64 and amd64).
+        desc: Build the nyxtermsrv component for macOS (Darwin) platforms (generates artifacts for both arm64 and amd64).
         platforms: [darwin]
         cmds:
-            - cmd: rm -f dist/bin/wavesrv*
+            - cmd: rm -f dist/bin/nyxtermsrv*
               ignore_error: true
             - task: build:server:internal
               vars:
                   ARCHS: arm64,amd64
 
     build:server:quickdev:
-        desc: Build the wavesrv component for quickdev (arm64 macOS only, no generate).
+        desc: Build the nyxtermsrv component for quickdev (arm64 macOS only, no generate).
         platforms: [darwin]
         cmds:
             - task: build:server:internal
@@ -180,10 +180,10 @@ tasks:
             - "pkg/**/*.json"
             - "pkg/**/*.sh"
         generates:
-            - dist/bin/wavesrv.*
+            - dist/bin/nyxtermsrv.*
 
     build:backend:quickdev:windows:
-        desc: Build only the wavesrv component for quickdev (Windows amd64 only, no generate, no wsh).
+        desc: Build only the nyxtermsrv component for quickdev (Windows amd64 only, no generate, no wsh).
         platforms: [windows]
         cmds:
             - task: build:server:internal
@@ -198,10 +198,10 @@ tasks:
             - "pkg/**/*.json"
             - "pkg/**/*.sh"
         generates:
-            - dist/bin/wavesrv.x64.exe
+            - dist/bin/nyxtermsrv.x64.exe
 
     build:backend:quickdev:linux:
-        desc: Build only the wavesrv component for quickdev (Linux amd64 only, no generate, no wsh).
+        desc: Build only the nyxtermsrv component for quickdev (Linux amd64 only, no generate, no wsh).
         platforms: [linux/amd64]
         cmds:
             - task: build:server:internal
@@ -215,13 +215,13 @@ tasks:
             - "pkg/**/*.json"
             - "pkg/**/*.sh"
         generates:
-            - dist/bin/wavesrv.x64
+            - dist/bin/nyxtermsrv.x64
 
     build:server:windows:
-        desc: Build the wavesrv component for Windows platforms (only generates artifacts for the current architecture).
+        desc: Build the nyxtermsrv component for Windows platforms (only generates artifacts for the current architecture).
         platforms: [windows]
         cmds:
-            - cmd: powershell -NoProfile -NonInteractive -Command "Remove-Item -Force -ErrorAction SilentlyContinue -Path dist/bin/wavesrv*"
+            - cmd: powershell -NoProfile -NonInteractive -Command "Remove-Item -Force -ErrorAction SilentlyContinue -Path dist/bin/nyxtermsrv*"
               ignore_error: true
             - task: build:server:internal
               vars:
@@ -231,10 +231,10 @@ tasks:
                       sh: echo "{{if eq "amd64" ARCH}}CC=\"zig cc -target x86_64-windows-gnu\"{{else}}CC=\"zig cc -target aarch64-windows-gnu\"{{end}}"
 
     build:server:linux:
-        desc: Build the wavesrv component for Linux platforms (only generates artifacts for the current architecture).
+        desc: Build the nyxtermsrv component for Linux platforms (only generates artifacts for the current architecture).
         platforms: [linux]
         cmds:
-            - cmd: rm -f dist/bin/wavesrv*
+            - cmd: rm -f dist/bin/nyxtermsrv*
               ignore_error: true
             - task: build:server:internal
               vars:
@@ -248,7 +248,7 @@ tasks:
             vars:
                 - ARCHS
         cmd:
-            cmd: CGO_ENABLED=1 GOARCH={{.GOARCH}} {{.GO_ENV_VARS}} go build -tags "osusergo,sqlite_omit_load_extension" -ldflags "{{.GO_LDFLAGS}} -X main.BuildTime=$({{.DATE}} +'%Y%m%d%H%M') -X main.WaveVersion={{.VERSION}}" -o dist/bin/wavesrv.{{if eq .GOARCH "amd64"}}x64{{else}}{{.GOARCH}}{{end}}{{exeExt}} cmd/server/main-server.go
+            cmd: CGO_ENABLED=1 GOARCH={{.GOARCH}} {{.GO_ENV_VARS}} go build -tags "osusergo,sqlite_omit_load_extension" -ldflags "{{.GO_LDFLAGS}} -X main.BuildTime=$({{.DATE}} +'%Y%m%d%H%M') -X main.WaveVersion={{.VERSION}}" -o dist/bin/nyxtermsrv.{{if eq .GOARCH "amd64"}}x64{{else}}{{.GOARCH}}{{end}}{{exeExt}} cmd/server/main-server.go
             for:
                 var: ARCHS
                 split: ","

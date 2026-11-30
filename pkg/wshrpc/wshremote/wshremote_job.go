@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"github.com/shirou/gopsutil/v4/process"
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
-	"github.com/wavetermdev/waveterm/pkg/wshutil"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
+	"github.com/spdan93/nyxterm/pkg/wshutil"
 )
 
 func isProcessRunning(pid int, pidStartTs int64) (*process.Process, error) {
@@ -174,7 +174,7 @@ func (impl *ServerImpl) RemoteStartJobCommand(ctx context.Context, data wshrpc.C
 	readyPipeWrite.Close()
 	log.Printf("RemoteStartJobCommand: job manager process started\n")
 
-	jobAuthTokenLine := fmt.Sprintf("Wave-JobAccessToken:%s\n", data.JobAuthToken)
+	jobAuthTokenLine := fmt.Sprintf("NyxTerm-JobAccessToken:%s\n", data.JobAuthToken)
 	if _, err := stdin.Write([]byte(jobAuthTokenLine)); err != nil {
 		cmd.Process.Kill()
 		return nil, fmt.Errorf("cannot write job auth token: %w", err)
@@ -214,7 +214,7 @@ func (impl *ServerImpl) RemoteStartJobCommand(ctx context.Context, data wshrpc.C
 		for scanner.Scan() {
 			line := scanner.Text()
 			log.Printf("RemoteStartJobCommand: ready pipe line: %s\n", line)
-			if strings.Contains(line, "Wave-JobManagerStart") {
+			if strings.Contains(line, "NyxTerm-JobManagerStart") {
 				startCh <- nil
 				return
 			}

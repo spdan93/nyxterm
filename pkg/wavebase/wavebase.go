@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
+	"github.com/spdan93/nyxterm/pkg/util/utilfn"
 )
 
 // set by main-server.go
@@ -56,9 +56,9 @@ var AppResourcesPath_VarCache string    // caches NYXTERM_RESOURCES_PATH
 var AppElectronExecPath_VarCache string // caches NYXTERM_ELECTRONEXECPATH
 var Dev_VarCache string                 // caches NYXTERM_DEV
 
-const WaveLockFile = "wave.lock"
-const DomainSocketBaseName = "wave.sock"
-const RemoteDomainSocketBaseName = "wave-remote.sock"
+const WaveLockFile = "nyxterm.lock"
+const DomainSocketBaseName = "nyxterm.sock"
+const RemoteDomainSocketBaseName = "nyxterm-remote.sock"
 const WaveDBDir = "db"
 const ConfigDir = "config"
 const RemoteWaveHomeDirName = ".nyxterm"
@@ -321,7 +321,7 @@ func determineLang() string {
 
 		return preferredLang
 	} else {
-		// this is specifically to get the wavesrv LANG so waveshell
+		// this is specifically to get the nyxtermsrv LANG so waveshell
 		// on a remote uses the same LANG
 		return os.Getenv("LANG")
 	}
@@ -478,7 +478,7 @@ func getSystemSummary(ctx context.Context) string {
 
 // job socket path on remote machine
 func GetRemoteJobSocketPath(jobId string) string {
-	socketDir := filepath.Join("/tmp", fmt.Sprintf("waveterm-%d", os.Getuid()))
+	socketDir := filepath.Join("/tmp", fmt.Sprintf("nyxterm-%d", os.Getuid()))
 	return filepath.Join(socketDir, fmt.Sprintf("%s.sock", jobId))
 }
 

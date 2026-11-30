@@ -11,10 +11,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wavetermdev/waveterm/pkg/service"
-	"github.com/wavetermdev/waveterm/pkg/tsgen"
-	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/service"
+	"github.com/spdan93/nyxterm/pkg/tsgen"
+	"github.com/spdan93/nyxterm/pkg/util/utilfn"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
 func generateTypesFile(tsTypesMap map[reflect.Type]string) error {

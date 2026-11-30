@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
 func gitT(t *testing.T, dir string, args ...string) {

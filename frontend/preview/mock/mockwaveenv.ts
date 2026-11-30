@@ -421,7 +421,7 @@ export function makeMockWaveEnv(mockEnv?: MockEnv): MockWaveEnv {
             version: 1,
             meta: {
                 view: "projectexplorer",
-                file: "/Users/mike/waveterm",
+                file: "/Users/mike/nyxterm",
             },
         } as Block,
     };

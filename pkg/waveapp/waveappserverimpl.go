@@ -10,9 +10,9 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/wavetermdev/waveterm/pkg/panichandler"
-	"github.com/wavetermdev/waveterm/pkg/vdom"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/panichandler"
+	"github.com/spdan93/nyxterm/pkg/vdom"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
 type WaveAppServerImpl struct {

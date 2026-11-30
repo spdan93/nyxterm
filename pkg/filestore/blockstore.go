@@ -17,9 +17,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/wavetermdev/waveterm/pkg/ijson"
-	"github.com/wavetermdev/waveterm/pkg/panichandler"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/ijson"
+	"github.com/spdan93/nyxterm/pkg/panichandler"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
 const (

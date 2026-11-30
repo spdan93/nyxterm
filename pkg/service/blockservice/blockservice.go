@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wavetermdev/waveterm/pkg/blockcontroller"
-	"github.com/wavetermdev/waveterm/pkg/filestore"
-	"github.com/wavetermdev/waveterm/pkg/tsgen/tsgenmeta"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wcore"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
+	"github.com/spdan93/nyxterm/pkg/blockcontroller"
+	"github.com/spdan93/nyxterm/pkg/filestore"
+	"github.com/spdan93/nyxterm/pkg/tsgen/tsgenmeta"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wcore"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wstore"
 )
 
 type BlockService struct{}

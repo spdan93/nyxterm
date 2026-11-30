@@ -33,7 +33,7 @@ import {
     unamePlatform,
 } from "./emain-platform";
 import { ensureHotSpareTab, setMaxTabCacheSize } from "./emain-tabview";
-import { getIsWaveSrvDead, getWaveSrvProc, getWaveSrvReady, runWaveSrv } from "./emain-wavesrv";
+import { getIsWaveSrvDead, getWaveSrvProc, getWaveSrvReady, runWaveSrv } from "./emain-nyxtermsrv";
 import {
     createBrowserWindow,
     createNewWaveWindow,
@@ -63,7 +63,7 @@ electron.nativeTheme.themeSource = "dark";
 console.log = log;
 console.log(
     sprintf(
-        "waveterm-app starting, data_dir=%s, config_dir=%s electronpath=%s gopath=%s arch=%s/%s electron=%s",
+        "nyxterm-app starting, data_dir=%s, config_dir=%s electronpath=%s gopath=%s arch=%s/%s electron=%s",
         waveDataDir,
         waveConfigDir,
         getElectronAppBasePath(),
@@ -74,7 +74,7 @@ console.log(
     )
 );
 if (isDev) {
-    console.log("waveterm-app NYXTERM_DEV set");
+    console.log("nyxterm-app NYXTERM_DEV set");
 }
 
 function handleWSEvent(evtMsg: WSEventType) {
@@ -168,7 +168,7 @@ electronApp.on("before-quit", (e) => {
     releaseChecker?.stop();
     if (unamePlatform == "win32") {
         // win32 doesn't have a SIGINT, so we just let electron die, which
-        // ends up killing wavesrv via closing it's stdin.
+        // ends up killing nyxtermsrv via closing it's stdin.
         return;
     }
     getWaveSrvProc()?.kill("SIGINT");
@@ -181,13 +181,13 @@ electronApp.on("before-quit", (e) => {
         hideWindowWithCatch(window);
     }
     if (getIsWaveSrvDead()) {
-        console.log("wavesrv is dead, quitting immediately");
+        console.log("nyxtermsrv is dead, quitting immediately");
         setForceQuit(true);
         electronApp.quit();
         return;
     }
     setTimeout(() => {
-        console.log("waiting for wavesrv to exit...");
+        console.log("waiting for nyxtermsrv to exit...");
         setForceQuit(true);
         electronApp.quit();
     }, 3000);
@@ -251,7 +251,7 @@ async function appMain() {
     const startTs = Date.now();
     const instanceLock = electronApp.requestSingleInstanceLock();
     if (!instanceLock) {
-        console.log("waveterm-app could not get single-instance-lock, shutting down");
+        console.log("nyxterm-app could not get single-instance-lock, shutting down");
         setUserConfirmedQuit(true);
         electronApp.quit();
         return;
@@ -266,7 +266,7 @@ async function appMain() {
         console.log(e.toString());
     }
     const ready = await getWaveSrvReady();
-    console.log("wavesrv ready signal received", ready, Date.now() - startTs, "ms");
+    console.log("nyxtermsrv ready signal received", ready, Date.now() - startTs, "ms");
     await electronApp.whenReady();
     if (unamePlatform === "darwin" && isDev) {
         // dev runs inside the stock Electron.app bundle, so without this the Dock shows Electron's icon
@@ -277,7 +277,7 @@ async function appMain() {
     configureAuthKeyRequestInjection(electron.session.defaultSession);
     initIpcHandlers();
 
-    await sleep(10); // wait a bit for wavesrv to be ready
+    await sleep(10); // wait a bit for nyxtermsrv to be ready
     try {
         initElectronWshClient();
         initElectronWshrpc(ElectronWshClient, { authKey: AuthKey });

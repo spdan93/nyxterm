@@ -15,12 +15,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 	"github.com/gorilla/websocket"
-	"github.com/wavetermdev/waveterm/pkg/authkey"
-	"github.com/wavetermdev/waveterm/pkg/baseds"
-	"github.com/wavetermdev/waveterm/pkg/eventbus"
-	"github.com/wavetermdev/waveterm/pkg/panichandler"
-	"github.com/wavetermdev/waveterm/pkg/web/webcmd"
-	"github.com/wavetermdev/waveterm/pkg/wshutil"
+	"github.com/spdan93/nyxterm/pkg/authkey"
+	"github.com/spdan93/nyxterm/pkg/baseds"
+	"github.com/spdan93/nyxterm/pkg/eventbus"
+	"github.com/spdan93/nyxterm/pkg/panichandler"
+	"github.com/spdan93/nyxterm/pkg/web/webcmd"
+	"github.com/spdan93/nyxterm/pkg/wshutil"
 )
 
 const wsReadWaitTimeout = 15 * time.Second

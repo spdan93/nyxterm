@@ -20,18 +20,18 @@ import (
 	"maps"
 
 	"github.com/creack/pty"
-	"github.com/wavetermdev/waveterm/pkg/blocklogger"
-	"github.com/wavetermdev/waveterm/pkg/jobcontroller"
-	"github.com/wavetermdev/waveterm/pkg/panichandler"
-	"github.com/wavetermdev/waveterm/pkg/remote/conncontroller"
-	"github.com/wavetermdev/waveterm/pkg/util/pamparse"
-	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
-	"github.com/wavetermdev/waveterm/pkg/wshutil"
-	"github.com/wavetermdev/waveterm/pkg/wslconn"
+	"github.com/spdan93/nyxterm/pkg/blocklogger"
+	"github.com/spdan93/nyxterm/pkg/jobcontroller"
+	"github.com/spdan93/nyxterm/pkg/panichandler"
+	"github.com/spdan93/nyxterm/pkg/remote/conncontroller"
+	"github.com/spdan93/nyxterm/pkg/util/pamparse"
+	"github.com/spdan93/nyxterm/pkg/util/shellutil"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
+	"github.com/spdan93/nyxterm/pkg/wshutil"
+	"github.com/spdan93/nyxterm/pkg/wslconn"
 )
 
 const DefaultGracefulKillWait = 400 * time.Millisecond
@@ -229,12 +229,12 @@ func StartWslShellProc(ctx context.Context, termSize waveobj.TermSize, cmdStr st
 			if cmdOpts.Login {
 				shellOpts = append(shellOpts, "-l")
 			}
-			// source the wave.fish file
-			waveFishPath := fmt.Sprintf("~/.nyxterm/%s/wave.fish", shellutil.FishIntegrationDir)
+			// source the nyxterm.fish file
+			waveFishPath := fmt.Sprintf("~/.nyxterm/%s/nyxterm.fish", shellutil.FishIntegrationDir)
 			carg := fmt.Sprintf(`"source %s"`, waveFishPath)
 			shellOpts = append(shellOpts, "-C", carg)
 		} else if shellType == shellutil.ShellType_pwsh {
-			pwshPath := fmt.Sprintf("~/.nyxterm/%s/wavepwsh.ps1", shellutil.PwshIntegrationDir)
+			pwshPath := fmt.Sprintf("~/.nyxterm/%s/nyxtermpwsh.ps1", shellutil.PwshIntegrationDir)
 			// powershell is weird about quoted path executables and requires an ampersand first
 			shellPath = "& " + shellPath
 			shellOpts = append(shellOpts, "-ExecutionPolicy", "Bypass", "-NoExit", "-File", pwshPath)
@@ -387,12 +387,12 @@ func StartRemoteShellProc(ctx context.Context, logCtx context.Context, termSize 
 			if cmdOpts.Login {
 				shellOpts = append(shellOpts, "-l")
 			}
-			// source the wave.fish file
-			waveFishPath := fmt.Sprintf("%s/.nyxterm/%s/wave.fish", remoteInfo.HomeDir, shellutil.FishIntegrationDir)
+			// source the nyxterm.fish file
+			waveFishPath := fmt.Sprintf("%s/.nyxterm/%s/nyxterm.fish", remoteInfo.HomeDir, shellutil.FishIntegrationDir)
 			carg := fmt.Sprintf(`"source %s"`, waveFishPath)
 			shellOpts = append(shellOpts, "-C", carg)
 		} else if shellType == shellutil.ShellType_pwsh {
-			pwshPath := fmt.Sprintf("%s/.nyxterm/%s/wavepwsh.ps1", remoteInfo.HomeDir, shellutil.PwshIntegrationDir)
+			pwshPath := fmt.Sprintf("%s/.nyxterm/%s/nyxtermpwsh.ps1", remoteInfo.HomeDir, shellutil.PwshIntegrationDir)
 			// powershell is weird about quoted path executables and requires an ampersand first
 			shellPath = "& " + shellPath
 			shellOpts = append(shellOpts, "-ExecutionPolicy", "Bypass", "-NoExit", "-File", pwshPath)
@@ -513,11 +513,11 @@ func StartRemoteShellJob(ctx context.Context, logCtx context.Context, termSize w
 			if cmdOpts.Login {
 				shellOpts = append(shellOpts, "-l")
 			}
-			waveFishPath := fmt.Sprintf("%s/.nyxterm/%s/wave.fish", remoteInfo.HomeDir, shellutil.FishIntegrationDir)
+			waveFishPath := fmt.Sprintf("%s/.nyxterm/%s/nyxterm.fish", remoteInfo.HomeDir, shellutil.FishIntegrationDir)
 			carg := fmt.Sprintf(`source %s`, waveFishPath)
 			shellOpts = append(shellOpts, "-C", carg)
 		} else if shellType == shellutil.ShellType_pwsh {
-			pwshPath := fmt.Sprintf("%s/.nyxterm/%s/wavepwsh.ps1", remoteInfo.HomeDir, shellutil.PwshIntegrationDir)
+			pwshPath := fmt.Sprintf("%s/.nyxterm/%s/nyxtermpwsh.ps1", remoteInfo.HomeDir, shellutil.PwshIntegrationDir)
 			shellOpts = append(shellOpts, "-ExecutionPolicy", "Bypass", "-NoExit", "-File", pwshPath)
 		} else {
 			if cmdOpts.Login {

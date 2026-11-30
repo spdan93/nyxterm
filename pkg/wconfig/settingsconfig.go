@@ -16,11 +16,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wavetermdev/waveterm/pkg/util/fileutil"
-	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wconfig/defaultconfig"
+	"github.com/spdan93/nyxterm/pkg/util/fileutil"
+	"github.com/spdan93/nyxterm/pkg/util/utilfn"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wconfig/defaultconfig"
 )
 
 const SettingsFile = "settings.json"

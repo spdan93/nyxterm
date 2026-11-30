@@ -10,11 +10,11 @@ import (
 	"encoding/json"
 
 	"github.com/google/uuid"
-	"github.com/wavetermdev/waveterm/pkg/baseds"
-	"github.com/wavetermdev/waveterm/pkg/vdom"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wconfig"
-	"github.com/wavetermdev/waveterm/pkg/wps"
+	"github.com/spdan93/nyxterm/pkg/baseds"
+	"github.com/spdan93/nyxterm/pkg/vdom"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wconfig"
+	"github.com/spdan93/nyxterm/pkg/wps"
 )
 
 type RespOrErrorUnion[T any] struct {

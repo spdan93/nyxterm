@@ -14,30 +14,30 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
-	"github.com/wavetermdev/waveterm/pkg/authkey"
-	"github.com/wavetermdev/waveterm/pkg/blockcontroller"
-	"github.com/wavetermdev/waveterm/pkg/blocklogger"
-	"github.com/wavetermdev/waveterm/pkg/filebackup"
-	"github.com/wavetermdev/waveterm/pkg/filestore"
-	"github.com/wavetermdev/waveterm/pkg/jobcontroller"
-	"github.com/wavetermdev/waveterm/pkg/panichandler"
-	"github.com/wavetermdev/waveterm/pkg/remote/fileshare/wshfs"
-	"github.com/wavetermdev/waveterm/pkg/service"
-	"github.com/wavetermdev/waveterm/pkg/util/envutil"
-	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
-	"github.com/wavetermdev/waveterm/pkg/util/sigutil"
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wconfig"
-	"github.com/wavetermdev/waveterm/pkg/wcore"
-	"github.com/wavetermdev/waveterm/pkg/web"
-	"github.com/wavetermdev/waveterm/pkg/wps"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshremote"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshserver"
-	"github.com/wavetermdev/waveterm/pkg/wshutil"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
+	"github.com/spdan93/nyxterm/pkg/authkey"
+	"github.com/spdan93/nyxterm/pkg/blockcontroller"
+	"github.com/spdan93/nyxterm/pkg/blocklogger"
+	"github.com/spdan93/nyxterm/pkg/filebackup"
+	"github.com/spdan93/nyxterm/pkg/filestore"
+	"github.com/spdan93/nyxterm/pkg/jobcontroller"
+	"github.com/spdan93/nyxterm/pkg/panichandler"
+	"github.com/spdan93/nyxterm/pkg/remote/fileshare/wshfs"
+	"github.com/spdan93/nyxterm/pkg/service"
+	"github.com/spdan93/nyxterm/pkg/util/envutil"
+	"github.com/spdan93/nyxterm/pkg/util/shellutil"
+	"github.com/spdan93/nyxterm/pkg/util/sigutil"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wconfig"
+	"github.com/spdan93/nyxterm/pkg/wcore"
+	"github.com/spdan93/nyxterm/pkg/web"
+	"github.com/spdan93/nyxterm/pkg/wps"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshremote"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshserver"
+	"github.com/spdan93/nyxterm/pkg/wshutil"
+	"github.com/spdan93/nyxterm/pkg/wstore"
 
 	"net/http"
 	_ "net/http/pprof"
@@ -142,7 +142,7 @@ func grabAndRemoveEnvVars() error {
 		return err
 	}
 
-	// Remove WAVETERM env vars that leak from prod => dev
+	// Remove NYXTERM env vars that leak from prod => dev
 	os.Unsetenv("NYXTERM_CLIENTID")
 	os.Unsetenv("NYXTERM_WORKSPACEID")
 	os.Unsetenv("NYXTERM_TABID")
@@ -190,7 +190,7 @@ func maybeStartPprofServer() {
 
 func main() {
 	log.SetFlags(0) // disable timestamp since electron's winston logger already wraps with timestamp
-	log.SetPrefix("[wavesrv] ")
+	log.SetPrefix("[nyxtermsrv] ")
 	wavebase.WaveVersion = WaveVersion
 	wavebase.BuildTime = BuildTime
 	wshutil.DefaultRouter = wshutil.NewWshRouter()

@@ -14,19 +14,19 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wavetermdev/waveterm/pkg/blocklogger"
-	"github.com/wavetermdev/waveterm/pkg/filestore"
-	"github.com/wavetermdev/waveterm/pkg/jobcontroller"
-	"github.com/wavetermdev/waveterm/pkg/remote"
-	"github.com/wavetermdev/waveterm/pkg/remote/conncontroller"
-	"github.com/wavetermdev/waveterm/pkg/util/ds"
-	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wps"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
-	"github.com/wavetermdev/waveterm/pkg/wslconn"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
+	"github.com/spdan93/nyxterm/pkg/blocklogger"
+	"github.com/spdan93/nyxterm/pkg/filestore"
+	"github.com/spdan93/nyxterm/pkg/jobcontroller"
+	"github.com/spdan93/nyxterm/pkg/remote"
+	"github.com/spdan93/nyxterm/pkg/remote/conncontroller"
+	"github.com/spdan93/nyxterm/pkg/util/ds"
+	"github.com/spdan93/nyxterm/pkg/util/shellutil"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wps"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
+	"github.com/spdan93/nyxterm/pkg/wslconn"
+	"github.com/spdan93/nyxterm/pkg/wstore"
 )
 
 const (
@@ -459,7 +459,7 @@ func makeSwapToken(ctx context.Context, logCtx context.Context, blockId string, 
 	token.Env["TERM_PROGRAM"] = "nyxterm"
 	token.Env["NYXTERM_BLOCKID"] = blockId
 	token.Env["NYXTERM_VERSION"] = wavebase.WaveVersion
-	token.Env["WAVETERM"] = "1"
+	token.Env["NYXTERM"] = "1"
 	tabId, err := wstore.DBFindTabForBlockId(ctx, blockId)
 	if err != nil {
 		log.Printf("error finding tab for block: %v\n", err)

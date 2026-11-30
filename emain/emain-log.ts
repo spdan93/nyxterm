@@ -67,7 +67,7 @@ function pruneOldLogs(logsDir: string): { pruned: string[]; error: any } {
 
 function rotateLogIfNeeded(): string | null {
     const waveDataDir = getWaveDataDir();
-    const logFile = path.join(waveDataDir, "waveapp.log");
+    const logFile = path.join(waveDataDir, "nyxterm.log");
     const logsDir = path.join(waveDataDir, "logs");
 
     if (!fs.existsSync(logsDir)) {
@@ -103,7 +103,7 @@ try {
 }
 
 const loggerTransports: winston.transport[] = [
-    new winston.transports.File({ filename: path.join(getWaveDataDir(), "waveapp.log"), level: "info" }),
+    new winston.transports.File({ filename: path.join(getWaveDataDir(), "nyxterm.log"), level: "info" }),
 ];
 if (isDev) {
     loggerTransports.push(new winston.transports.Console());

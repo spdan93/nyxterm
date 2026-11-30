@@ -9,9 +9,9 @@ import (
 	"log"
 	"time"
 
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wconfig"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wconfig"
+	"github.com/spdan93/nyxterm/pkg/wstore"
 )
 
 const DashboardTabName = "Dashboard"

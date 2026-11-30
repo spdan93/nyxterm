@@ -4,8 +4,8 @@
 package cmd
 
 import (
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
 	"github.com/spf13/cobra"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
 )
 
 var testCmd = &cobra.Command{

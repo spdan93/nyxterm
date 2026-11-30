@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wconfig"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wconfig"
 )
 
 func isLocalConnName(conn string) bool {

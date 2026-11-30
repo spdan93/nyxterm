@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wavetermdev/waveterm/pkg/util/iochan"
+	"github.com/spdan93/nyxterm/pkg/util/iochan"
 )
 
 const (

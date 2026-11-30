@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wavetermdev/waveterm/pkg/utilds"
+	"github.com/spdan93/nyxterm/pkg/utilds"
 )
 
 // see /aiprompts/usechat-streamingproto.md for protocol

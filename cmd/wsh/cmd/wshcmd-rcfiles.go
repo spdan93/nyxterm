@@ -4,8 +4,8 @@
 package cmd
 
 import (
+	"github.com/spdan93/nyxterm/pkg/wshutil"
 	"github.com/spf13/cobra"
-	"github.com/wavetermdev/waveterm/pkg/wshutil"
 )
 
 func init() {

@@ -12,35 +12,35 @@ wsh completion fish | source
 set -g _NYXTERM_SI_FIRSTPROMPT 1
 
 # shell integration
-function _waveterm_si_blocked
+function _nyxterm_si_blocked
     # Check if we're in tmux or screen (using fish-native checks)
     set -q TMUX; or set -q STY; or string match -q 'tmux*' -- $TERM; or string match -q 'screen*' -- $TERM
 end
 
-function _waveterm_si_osc7
-    _waveterm_si_blocked; and return
+function _nyxterm_si_osc7
+    _nyxterm_si_blocked; and return
     # Use fish-native URL encoding
     set -l encoded_pwd (string escape --style=url -- "$PWD")
     printf '\033]7;file://localhost%s\007' $encoded_pwd
 end
 
-function _waveterm_si_prompt --on-event fish_prompt
-    set -l _waveterm_si_status $status
-    _waveterm_si_blocked; and return
+function _nyxterm_si_prompt --on-event fish_prompt
+    set -l _nyxterm_si_status $status
+    _nyxterm_si_blocked; and return
     if test $_NYXTERM_SI_FIRSTPROMPT -eq 1
         set -l uname_info (uname -smr 2>/dev/null)
         printf '\033]16162;M;{"shell":"fish","shellversion":"%s","uname":"%s","integration":true}\007' $FISH_VERSION "$uname_info"
         # OSC 7 only sent on first prompt - chpwd hook handles directory changes
-        _waveterm_si_osc7
+        _nyxterm_si_osc7
     else
-        printf '\033]16162;D;{"exitcode":%d}\007' $_waveterm_si_status
+        printf '\033]16162;D;{"exitcode":%d}\007' $_nyxterm_si_status
     end
     printf '\033]16162;A\007'
     set -g _NYXTERM_SI_FIRSTPROMPT 0
 end
 
-function _waveterm_si_preexec --on-event fish_preexec
-    _waveterm_si_blocked; and return
+function _nyxterm_si_preexec --on-event fish_preexec
+    _nyxterm_si_blocked; and return
     set -l cmd (string join -- ' ' $argv)
     set -l cmd_length (string length -- "$cmd")
     if test $cmd_length -gt 8192
@@ -57,6 +57,6 @@ function _waveterm_si_preexec --on-event fish_preexec
 end
 
 # Also update on directory change
-function _waveterm_si_chpwd --on-variable PWD
-    _waveterm_si_osc7
+function _nyxterm_si_chpwd --on-variable PWD
+    _nyxterm_si_osc7
 end

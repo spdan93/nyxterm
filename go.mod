@@ -1,4 +1,4 @@
-module github.com/wavetermdev/waveterm
+module github.com/spdan93/nyxterm
 
 go 1.26.8
 

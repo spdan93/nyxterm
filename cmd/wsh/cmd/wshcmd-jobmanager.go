@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/spdan93/nyxterm/pkg/jobmanager"
 	"github.com/spf13/cobra"
-	"github.com/wavetermdev/waveterm/pkg/jobmanager"
 )
 
 var jobManagerCmd = &cobra.Command{

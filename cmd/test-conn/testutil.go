@@ -13,18 +13,18 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wavetermdev/waveterm/pkg/remote"
-	"github.com/wavetermdev/waveterm/pkg/remote/conncontroller"
-	"github.com/wavetermdev/waveterm/pkg/shellexec"
-	"github.com/wavetermdev/waveterm/pkg/userinput"
-	"github.com/wavetermdev/waveterm/pkg/util/shellutil"
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
-	"github.com/wavetermdev/waveterm/pkg/wavejwt"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wconfig"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshserver"
-	"github.com/wavetermdev/waveterm/pkg/wshutil"
-	"github.com/wavetermdev/waveterm/pkg/wstore"
+	"github.com/spdan93/nyxterm/pkg/remote"
+	"github.com/spdan93/nyxterm/pkg/remote/conncontroller"
+	"github.com/spdan93/nyxterm/pkg/shellexec"
+	"github.com/spdan93/nyxterm/pkg/userinput"
+	"github.com/spdan93/nyxterm/pkg/util/shellutil"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/wavejwt"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wconfig"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshserver"
+	"github.com/spdan93/nyxterm/pkg/wshutil"
+	"github.com/spdan93/nyxterm/pkg/wstore"
 )
 
 func setupWaveEnvVars() error {
@@ -226,7 +226,7 @@ func testWshExec(connName string, cmd string, timeout time.Duration) error {
 		Exp:   time.Now().Add(5 * time.Minute),
 	}
 	swapToken.Env["TERM_PROGRAM"] = "nyxterm"
-	swapToken.Env["WAVETERM"] = "1"
+	swapToken.Env["NYXTERM"] = "1"
 	swapToken.Env["NYXTERM_VERSION"] = wavebase.WaveVersion
 	swapToken.Env["NYXTERM_CONN"] = connName
 

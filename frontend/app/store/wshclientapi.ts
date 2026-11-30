@@ -18,12 +18,6 @@ export class RpcApiType {
         this.mockClient = client;
     }
 
-    // command "activity" [call]
-    ActivityCommand(client: WshClient, data: ActivityUpdate, opts?: RpcOpts): Promise<void> {
-        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "activity", data, opts);
-        return client.wshRpcCall("activity", data, opts);
-    }
-
     // command "authenticate" [call]
     AuthenticateCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<CommandAuthenticateRtnData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "authenticate", data, opts);
@@ -582,12 +576,6 @@ export class RpcApiType {
         return client.wshRpcCall("path", data, opts);
     }
 
-    // command "recordtevent" [call]
-    RecordTEventCommand(client: WshClient, data: TEvent, opts?: RpcOpts): Promise<void> {
-        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "recordtevent", data, opts);
-        return client.wshRpcCall("recordtevent", data, opts);
-    }
-
     // command "remotedisconnectfromjobmanager" [call]
     RemoteDisconnectFromJobManagerCommand(client: WshClient, data: CommandRemoteDisconnectFromJobManagerData, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotedisconnectfromjobmanager", data, opts);
@@ -964,12 +952,6 @@ export class RpcApiType {
     WriteTempFileCommand(client: WshClient, data: CommandWriteTempFileData, opts?: RpcOpts): Promise<string> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "writetempfile", data, opts);
         return client.wshRpcCall("writetempfile", data, opts);
-    }
-
-    // command "wshactivity" [call]
-    WshActivityCommand(client: WshClient, data: {[key: string]: number}, opts?: RpcOpts): Promise<void> {
-        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "wshactivity", data, opts);
-        return client.wshRpcCall("wshactivity", data, opts);
     }
 
     // command "wsldefaultdistro" [call]

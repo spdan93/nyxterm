@@ -10,10 +10,10 @@ import (
 	"os"
 	"time"
 
+	"github.com/spdan93/nyxterm/pkg/jobmanager"
+	"github.com/spdan93/nyxterm/pkg/streamclient"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
 	"github.com/spf13/cobra"
-	"github.com/wavetermdev/waveterm/pkg/jobmanager"
-	"github.com/wavetermdev/waveterm/pkg/streamclient"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
 )
 
 type TestConfig struct {

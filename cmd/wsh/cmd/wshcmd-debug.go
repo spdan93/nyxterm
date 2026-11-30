@@ -6,8 +6,8 @@ package cmd
 import (
 	"encoding/json"
 
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
 	"github.com/spf13/cobra"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc/wshclient"
 )
 
 var debugCmd = &cobra.Command{

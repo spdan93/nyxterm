@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wavetermdev/waveterm/pkg/ijson"
-	"github.com/wavetermdev/waveterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/ijson"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
 func initDb(t *testing.T) {

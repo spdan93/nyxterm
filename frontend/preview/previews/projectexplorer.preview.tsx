@@ -9,7 +9,7 @@ import { useRpcOverride } from "../mock/use-rpc-override";
 
 const MockGitStatus: GitStatusRtnData = {
     isrepo: true,
-    root: "/Users/mike/waveterm",
+    root: "/Users/mike/nyxterm",
     branch: "feature/project-explorer",
     upstream: "origin/feature/project-explorer",
     ahead: 2,

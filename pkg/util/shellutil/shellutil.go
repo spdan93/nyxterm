@@ -18,12 +18,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wavetermdev/waveterm/pkg/util/envutil"
-	"github.com/wavetermdev/waveterm/pkg/util/utilfn"
-	"github.com/wavetermdev/waveterm/pkg/utilds"
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
-	"github.com/wavetermdev/waveterm/pkg/waveobj"
-	"github.com/wavetermdev/waveterm/pkg/wconfig"
+	"github.com/spdan93/nyxterm/pkg/util/envutil"
+	"github.com/spdan93/nyxterm/pkg/util/utilfn"
+	"github.com/spdan93/nyxterm/pkg/utilds"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/waveobj"
+	"github.com/spdan93/nyxterm/pkg/wconfig"
 )
 
 var (
@@ -225,7 +225,7 @@ func WaveshellLocalEnvVars(termType string) map[string]string {
 	if os.Getenv("COLORTERM") == "" {
 		rtn["COLORTERM"] = "truecolor"
 	}
-	rtn["WAVETERM"], _ = os.Executable()
+	rtn["NYXTERM"], _ = os.Executable()
 	rtn["NYXTERM_VERSION"] = wavebase.WaveVersion
 	rtn["NYXTERM_WSHBINDIR"] = filepath.Join(wavebase.GetWaveDataDir(), WaveHomeBinDir)
 	return rtn
@@ -283,11 +283,11 @@ func GetLocalBashRcFileOverride() string {
 }
 
 func GetLocalWaveFishFilePath() string {
-	return filepath.Join(wavebase.GetWaveDataDir(), FishIntegrationDir, "wave.fish")
+	return filepath.Join(wavebase.GetWaveDataDir(), FishIntegrationDir, "nyxterm.fish")
 }
 
 func GetLocalWavePowershellEnv() string {
-	return filepath.Join(wavebase.GetWaveDataDir(), PwshIntegrationDir, "wavepwsh.ps1")
+	return filepath.Join(wavebase.GetWaveDataDir(), PwshIntegrationDir, "nyxtermpwsh.ps1")
 }
 
 func GetLocalZshZDotDir() string {
@@ -414,13 +414,13 @@ func InitRcFiles(waveHome string, absWshBinDir string) error {
 	if err != nil {
 		return fmt.Errorf("error writing bash-integration bash_preexec.sh: %v", err)
 	}
-	err = utilfn.WriteTemplateToFile(filepath.Join(fishDir, "wave.fish"), FishStartup_Wavefish, params)
+	err = utilfn.WriteTemplateToFile(filepath.Join(fishDir, "nyxterm.fish"), FishStartup_Wavefish, params)
 	if err != nil {
-		return fmt.Errorf("error writing fish-integration wave.fish: %v", err)
+		return fmt.Errorf("error writing fish-integration nyxterm.fish: %v", err)
 	}
-	err = utilfn.WriteTemplateToFile(filepath.Join(pwshDir, "wavepwsh.ps1"), PwshStartup_wavepwsh, params)
+	err = utilfn.WriteTemplateToFile(filepath.Join(pwshDir, "nyxtermpwsh.ps1"), PwshStartup_wavepwsh, params)
 	if err != nil {
-		return fmt.Errorf("error writing pwsh-integration wavepwsh.ps1: %v", err)
+		return fmt.Errorf("error writing pwsh-integration nyxtermpwsh.ps1: %v", err)
 	}
 
 	return nil
@@ -564,12 +564,12 @@ func FixupWaveZshHistory() error {
 	if size == 0 {
 		err := os.Remove(waveHistFile)
 		if err != nil {
-			log.Printf("error removing wave zsh history file %s: %v\n", waveHistFile, err)
+			log.Printf("error removing nyxterm zsh history file %s: %v\n", waveHistFile, err)
 		}
 		return nil
 	}
 
-	log.Printf("merging wave zsh history %s into ~/.zsh_history\n", waveHistFile)
+	log.Printf("merging nyxterm zsh history %s into ~/.zsh_history\n", waveHistFile)
 
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -615,9 +615,9 @@ func FixupWaveZshHistory() error {
 
 	err = os.Remove(waveHistFile)
 	if err != nil {
-		log.Printf("error removing wave zsh history file %s: %v\n", waveHistFile, err)
+		log.Printf("error removing nyxterm zsh history file %s: %v\n", waveHistFile, err)
 	}
-	log.Printf("successfully merged wave zsh history %s into ~/.zsh_history\n", waveHistFile)
+	log.Printf("successfully merged nyxterm zsh history %s into ~/.zsh_history\n", waveHistFile)
 
 	return nil
 }

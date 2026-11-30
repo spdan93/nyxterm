@@ -6,7 +6,7 @@ package wcore
 import (
 	"testing"
 
-	"github.com/wavetermdev/waveterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
 )
 
 func TestTabNameFromDir(t *testing.T) {

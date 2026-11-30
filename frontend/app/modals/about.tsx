@@ -27,9 +27,7 @@ const AboutModalV = ({ versionString, onClose }: AboutModalVProps) => {
                 </div>
                 <div className="items-center gap-4 self-stretch w-full text-center">Version {versionString}</div>
                 <div className="self-stretch w-full text-center text-secondary text-[12px] leading-5">
-                    Based on Wave Terminal by Command Line Inc.,
-                    <br />
-                    licensed under the Apache License 2.0.
+                    Licensed under the Apache License 2.0. See LICENSE and NOTICE.
                 </div>
                 <div className="items-center gap-4 self-stretch w-full text-center">
                     &copy; {currentDate.getFullYear()} Nodyx
