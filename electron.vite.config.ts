@@ -72,6 +72,22 @@ function whoImportsTarget(target: string) {
     };
 }
 
+// Only in production builds: the Vite dev server injects inline scripts. The renderer has full access to the local
+// server, so any injected script would control the app; this keeps scripts to the bundled files.
+const RendererCsp = [
+    "default-src 'self' file:",
+    "script-src 'self' file: 'wasm-unsafe-eval'",
+    "style-src 'self' file: 'unsafe-inline'",
+    "img-src 'self' file: data: blob: https: http://127.0.0.1:*",
+    "font-src 'self' file: data:",
+    "connect-src 'self' file: data: blob: https: http://127.0.0.1:* ws://127.0.0.1:*",
+    "worker-src 'self' file: blob:",
+    "frame-src 'self' file: blob: data: http://127.0.0.1:*",
+    "media-src 'self' file: blob: data: http://127.0.0.1:*",
+    "object-src 'none'",
+    "base-uri 'self'",
+].join("; ");
+
 export default defineConfig({
     main: {
         root: ".",
@@ -183,6 +199,16 @@ export default defineConfig({
             }),
             react({}),
             tailwindcss(),
+            {
+                name: "nyxterm-csp",
+                apply: "build",
+                transformIndexHtml(html: string) {
+                    return html.replace(
+                        "<head>",
+                        `<head>\n    <meta http-equiv="Content-Security-Policy" content="${RendererCsp}" />`
+                    );
+                },
+            },
         ],
     },
 });

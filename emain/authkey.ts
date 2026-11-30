@@ -17,6 +17,12 @@ export function configureAuthKeyRequestInjection(session: Electron.Session) {
         urls: [`${getWebServerEndpoint()}/*`, `${getWSServerEndpoint()}/*`],
     };
     session.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
+        // never hand the key to guest pages (Web widget): a site could otherwise drive the local server
+        if (details.webContents?.getType() === "webview") {
+            delete details.requestHeaders[AuthKeyHeader];
+            callback({ requestHeaders: details.requestHeaders });
+            return;
+        }
         details.requestHeaders[AuthKeyHeader] = AuthKey;
         callback({ requestHeaders: details.requestHeaders });
     });

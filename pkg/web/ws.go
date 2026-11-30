@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/spdan93/nyxterm/pkg/baseds"
 	"github.com/spdan93/nyxterm/pkg/eventbus"
 	"github.com/spdan93/nyxterm/pkg/panichandler"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
 	"github.com/spdan93/nyxterm/pkg/web/webcmd"
 	"github.com/spdan93/nyxterm/pkg/wshutil"
 )
@@ -61,7 +63,25 @@ var WebSocketUpgrader = websocket.Upgrader{
 	ReadBufferSize:   4 * 1024,
 	WriteBufferSize:  32 * 1024,
 	HandshakeTimeout: 1 * time.Second,
-	CheckOrigin:      func(r *http.Request) bool { return true },
+	CheckOrigin:      checkWsOrigin,
+}
+
+// The auth key is the real gate, but a browser origin check keeps any web page (a site in the Web widget,
+// or one in another browser) from opening the socket even if it gets hold of the key.
+func checkWsOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" || origin == "file://" {
+		return true
+	}
+	if !wavebase.IsDevMode() {
+		return false
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	host := u.Hostname()
+	return host == "localhost" || host == "127.0.0.1"
 }
 
 func HandleWs(w http.ResponseWriter, r *http.Request) {

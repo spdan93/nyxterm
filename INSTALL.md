@@ -31,7 +31,7 @@ O NyxTerm avisa dentro do app quando sai uma versão nova e mostra o comando de 
 
 ### Sem gerenciador de pacotes
 
-Baixe o instalador em [Releases](https://github.com/spdan93/nyxterm/releases/latest) e siga a seção do seu sistema mais abaixo ([macOS](#macos), [Windows](#windows), [Linux](#linux)). Cada release traz um `SHA256SUMS.txt` para conferir os arquivos.
+Baixe o instalador em [Releases](https://github.com/spdan93/nyxterm/releases/latest) e siga a seção do seu sistema mais abaixo ([macOS](#macos), [Windows](#windows), [Linux](#linux)). Cada release traz um `SHA256SUMS.txt` para conferir os arquivos e um atestado de origem: `gh attestation verify <arquivo> -R spdan93/nyxterm` confirma que o instalador foi gerado pelo workflow deste repositório.
 
 | Sistema | Arquivo |
 | ------- | ------- |
@@ -63,7 +63,7 @@ O repositório apt fica no GitHub Pages (`https://spdan93.github.io/nyxterm`) e 
    gpg --batch --passphrase '' --quick-gen-key "NyxTerm apt <50886217+spdan93@users.noreply.github.com>" ed25519 sign never
    gpg --armor --export-secret-keys "NyxTerm apt" | pbcopy
    ```
-2. Em **Settings > Secrets and variables > Actions > New repository secret**, crie `APT_GPG_PRIVATE_KEY` e cole a chave.
+2. Em **Settings > Environments > github-pages > Environment secrets > Add environment secret**, crie `APT_GPG_PRIVATE_KEY` e cole a chave. Como secret do environment, ela só fica visível para o workflow que publica a partir da `main`. Se já existir um secret de repositório com esse nome, apague-o em **Settings > Secrets and variables > Actions**.
 3. Em **Settings > Pages**, em **Build and deployment > Source**, escolha **GitHub Actions**.
 4. Rode **Actions > Publish > Run workflow** com a tag da versão atual para publicar o repositório pela primeira vez.
 

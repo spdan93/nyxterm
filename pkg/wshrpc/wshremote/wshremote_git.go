@@ -32,7 +32,9 @@ var errNotGitRepo = errors.New("not a git repository")
 func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, GitCommandTimeout)
 	defer cancel()
-	fullArgs := append([]string{"-C", dir}, args...)
+	// the explorer runs these on its own for any folder it shows, so a repository config (from a downloaded zip,
+	// say) must not be able to run programs: core.fsmonitor is executed by "git status"
+	fullArgs := append([]string{"-C", dir, "-c", "core.fsmonitor=false"}, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
 	// GIT_OPTIONAL_LOCKS=0 keeps "git status" from taking the index lock, so polling from the
 	// explorer never collides with git commands that agents run in the terminals.

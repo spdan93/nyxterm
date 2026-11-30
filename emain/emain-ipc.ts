@@ -9,15 +9,16 @@ import * as path from "path";
 import { PNG } from "pngjs";
 import { Readable } from "stream";
 import { RpcApi } from "../frontend/app/store/wshclientapi";
-import { getWebServerEndpoint } from "../frontend/util/endpoints";
+import { getWebServerEndpoint, WebServerEndpointVarName, WSServerEndpointVarName } from "../frontend/util/endpoints";
+import { WaveDevVarName, WaveDevViteVarName } from "../frontend/util/isdev";
 import * as keyutil from "../frontend/util/keyutil";
 import { fireAndForget, parseDataUrl } from "../frontend/util/util";
-import {
-} from "./emain-activity";
+import {} from "./emain-activity";
+import { getWaveVersion } from "./emain-nyxtermsrv";
 import { callWithOriginalXdgCurrentDesktopAsync, unamePlatform } from "./emain-platform";
+import { openExternalSafeAndForget } from "./emain-security";
 import { getWaveTabViewByWebContentsId } from "./emain-tabview";
 import { handleCtrlShiftState } from "./emain-util";
-import { getWaveVersion } from "./emain-nyxtermsrv";
 import { createNewWaveWindow, getWaveWindowByWebContentsId } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
 
@@ -175,16 +176,18 @@ function saveImageFileWithNativeDialog(
         });
 }
 
+// the renderer only needs these; the rest of the environment can hold tokens and keys
+const RendererEnvVars = new Set([
+    WebServerEndpointVarName,
+    WSServerEndpointVarName,
+    WaveDevVarName,
+    WaveDevViteVarName,
+]);
+
 export function initIpcHandlers() {
     electron.ipcMain.on("open-external", (event, url) => {
         if (url && typeof url === "string") {
-            fireAndForget(() =>
-                callWithOriginalXdgCurrentDesktopAsync(() =>
-                    electron.shell.openExternal(url).catch((err) => {
-                        console.error(`Failed to open URL ${url}:`, err);
-                    })
-                )
-            );
+            openExternalSafeAndForget(url);
         } else {
             console.error("Invalid URL received in open-external event:", url);
         }
@@ -260,6 +263,10 @@ export function initIpcHandlers() {
     });
 
     electron.ipcMain.on("get-env", (event, varName) => {
+        if (!RendererEnvVars.has(varName)) {
+            event.returnValue = null;
+            return;
+        }
         event.returnValue = process.env[varName] ?? null;
     });
 

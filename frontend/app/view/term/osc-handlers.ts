@@ -107,7 +107,7 @@ export function handleOsc52Command(data: string, blockId: string, loaded: boolea
     if (!loaded) {
         return true;
     }
-    const osc52Mode = globalStore.get(getOverrideConfigAtom(blockId, "term:osc52")) ?? "always";
+    const osc52Mode = globalStore.get(getOverrideConfigAtom(blockId, "term:osc52")) ?? "focus";
     if (osc52Mode === "focus") {
         const isBlockFocused = termWrap.nodeModel ? globalStore.get(termWrap.nodeModel.isFocused) : false;
         if (!document.hasFocus() || !isBlockFocused) {
@@ -183,7 +183,7 @@ export function handleOsc52Command(data: string, blockId: string, loaded: boolea
 
 // for xterm handlers, we return true always because we "own" OSC 7.
 // even if it is invalid we dont want to propagate to other handlers
-export function handleOsc7Command(data: string, blockId: string, loaded: boolean): boolean {
+export function handleOsc7Command(data: string, blockId: string, loaded: boolean, termWrap?: TermWrap): boolean {
     if (!loaded) {
         return true;
     }
@@ -226,6 +226,26 @@ export function handleOsc7Command(data: string, blockId: string, loaded: boolean
         return true;
     }
 
+    // With shell integration, output of a running program (cat of a file, a remote log) could otherwise move the
+    // block's cwd. The shell emits its own OSC 7 before reporting the command ended, so keep only the last one.
+    if (termWrap != null && globalStore.get(termWrap.shellIntegrationStatusAtom) === "running-command") {
+        termWrap.pendingOsc7Cwd = pathPart;
+        return true;
+    }
+    applyOsc7Cwd(blockId, pathPart);
+    return true;
+}
+
+function applyPendingOsc7Cwd(termWrap: TermWrap, blockId: string) {
+    const pendingCwd = termWrap.pendingOsc7Cwd;
+    if (pendingCwd == null) {
+        return;
+    }
+    termWrap.pendingOsc7Cwd = null;
+    applyOsc7Cwd(blockId, pendingCwd);
+}
+
+function applyOsc7Cwd(blockId: string, pathPart: string) {
     setTimeout(() => {
         fireAndForget(async () => {
             await RpcApi.SetMetaCommand(TabRpcClient, {
@@ -243,7 +263,6 @@ export function handleOsc7Command(data: string, blockId: string, loaded: boolean
             );
         });
     }, 0);
-    return true;
 }
 
 export function handleOsc16162Command(data: string, blockId: string, loaded: boolean, termWrap: TermWrap): boolean {
@@ -271,6 +290,7 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
     const rtInfo: ObjRTInfo = {};
     switch (cmd.command) {
         case "A": {
+            applyPendingOsc7Cwd(termWrap, blockId);
             rtInfo["shell:state"] = "ready";
             globalStore.set(termWrap.shellIntegrationStatusAtom, "ready");
             globalStore.set(termWrap.claudeCodeActiveAtom, false);
@@ -311,6 +331,7 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
             }
             break;
         case "D":
+            applyPendingOsc7Cwd(termWrap, blockId);
             globalStore.set(termWrap.claudeCodeActiveAtom, false);
             setAgentCmdMeta(blockId, null);
             if (cmd.data.exitcode != null) {
@@ -325,6 +346,7 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
             }
             break;
         case "R":
+            applyPendingOsc7Cwd(termWrap, blockId);
             globalStore.set(termWrap.shellIntegrationStatusAtom, null);
             globalStore.set(termWrap.claudeCodeActiveAtom, false);
             if (terminal.buffer.active.type === "alternate") {

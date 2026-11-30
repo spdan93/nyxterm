@@ -302,7 +302,7 @@ func (conn *SSHConn) OpenDomainSocketListener(ctx context.Context) error {
 		if monitor != nil {
 			updateCallback = monitor.UpdateLastActivityTime
 		}
-		wshutil.RunWshRpcOverListener(listener, updateCallback)
+		wshutil.RunWshRpcOverListener(listener, updateCallback, conn.GetName())
 	}()
 	return nil
 }

@@ -20,6 +20,7 @@ import {
     setUserConfirmedQuit,
 } from "./emain-activity";
 import { initIpcHandlers } from "./emain-ipc";
+import { configureAllSessionPermissions } from "./emain-security";
 import { log } from "./emain-log";
 import { initMenuEventSubscriptions, makeAndSetAppMenu, makeDockTaskbar } from "./emain-menu";
 import {
@@ -275,6 +276,7 @@ async function appMain() {
         );
     }
     configureAuthKeyRequestInjection(electron.session.defaultSession);
+    configureAllSessionPermissions();
     initIpcHandlers();
 
     await sleep(10); // wait a bit for nyxtermsrv to be ready
