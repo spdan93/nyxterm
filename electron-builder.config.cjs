@@ -35,6 +35,9 @@ const config = {
     directories: {
         output: "make",
     },
+    // without this electron-builder infers a GitHub feed from the git remote and writes app-update.yml, which turns on
+    // electron-updater; unsigned builds can't auto-install, so emain/releasecheck.ts only announces new versions instead
+    publish: null,
     // the Apache 2.0 license requires shipping the license and the upstream NOTICE with every binary
     extraResources: [
         { from: "LICENSE", to: "LICENSE" },
