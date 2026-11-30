@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
+import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { deleteLayoutModelForTab } from "@/layout/index";
 import { isMacOSTahoeOrLater } from "@/util/platformutil";
 import { fireAndForget } from "@/util/util";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import { OverlayScrollbars } from "overlayscrollbars";
-import { createRef, memo, useCallback, useEffect, useRef, useState } from "react";
+import { createRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { debounce } from "throttle-debounce";
 import { Tab } from "./tab";
 import "./tabbar.scss";
@@ -19,6 +20,9 @@ import { WorkspaceSwitcher } from "./workspaceswitcher";
 
 const TabDefaultWidth = 130;
 const TabMinWidth = 100;
+// the dashboard tab only shows an icon, so it is as narrow as the workspace switcher button
+const DashboardTabWidth = 44;
+const NullTabAtom = atom<Tab>(null as Tab);
 const MacOSTrafficLightsWidth = 74;
 const MacOSTahoeTrafficLightsWidth = 80;
 
@@ -101,6 +105,24 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
     const showMenuBar = useAtomValue(env.getSettingsKeyAtom("window:showmenubar"));
     const confirmClose = useAtomValue(env.getSettingsKeyAtom("tab:confirmclose")) ?? false;
     const appUpdateStatus = useAtomValue(env.atoms.updaterStatusAtom);
+    const dashboardEnabled = useAtomValue(env.getSettingsKeyAtom("tab:dashboard"));
+    const firstTabId = tabIds[0];
+    const firstTabAtom = useMemo(
+        () => (firstTabId ? env.wos.getWaveObjectAtom<Tab>(makeORef("tab", firstTabId)) : NullTabAtom),
+        [firstTabId]
+    );
+    const firstTab = useAtomValue(firstTabAtom);
+    const leadWidth = dashboardEnabled && firstTab?.meta?.["tab:isdashboard"] ? DashboardTabWidth : 0;
+    const leadWidthRef = useRef<number>(0);
+    leadWidthRef.current = leadWidth;
+
+    const getTabLeft = (index: number, tabWidth: number): number => {
+        const lead = leadWidthRef.current;
+        if (lead <= 0) {
+            return index * tabWidth;
+        }
+        return index === 0 ? 0 : lead + (index - 1) * tabWidth;
+    };
 
     let prevDelta: number;
     let prevDragDirection: string;
@@ -158,23 +180,20 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
         const workspaceSwitcherWidth = workspaceSwitcherRef.current?.getBoundingClientRect().width ?? 0;
 
         const nonTabElementsWidth =
-            windowDragLeftWidth +
-            rightContainerWidth +
-            addBtnWidth +
-            appMenuButtonWidth +
-            workspaceSwitcherWidth;
+            windowDragLeftWidth + rightContainerWidth + addBtnWidth + appMenuButtonWidth + workspaceSwitcherWidth;
         const spaceForTabs = tabbarWrapperWidth - nonTabElementsWidth;
 
-        const numberOfTabs = tabIds.length;
+        const lead = leadWidthRef.current;
+        const numberOfTabs = Math.max(1, lead > 0 ? tabIds.length - 1 : tabIds.length);
 
         // Compute the ideal width per tab by dividing the available space by the number of tabs
-        let idealTabWidth = spaceForTabs / numberOfTabs;
+        let idealTabWidth = (spaceForTabs - lead) / numberOfTabs;
 
         // Apply min/max constraints
         idealTabWidth = Math.max(TabMinWidth, Math.min(idealTabWidth, TabDefaultWidth));
 
         // Determine if the tab bar needs to be scrollable
-        const newScrollable = idealTabWidth * numberOfTabs > spaceForTabs;
+        const newScrollable = lead + idealTabWidth * numberOfTabs > spaceForTabs;
 
         // Apply the calculated width and position to all tabs
         tabRefs.current.forEach((ref, index) => {
@@ -184,8 +203,9 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                 } else {
                     ref.current.classList.remove("animate");
                 }
-                ref.current.style.width = `${idealTabWidth}px`;
-                ref.current.style.transform = `translate3d(${index * idealTabWidth}px,0,0)`;
+                const isLead = lead > 0 && index === 0;
+                ref.current.style.width = `${isLead ? lead : idealTabWidth}px`;
+                ref.current.style.transform = `translate3d(${getTabLeft(index, idealTabWidth)}px,0,0)`;
                 ref.current.style.opacity = "1";
             }
         });
@@ -247,15 +267,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                 prevAllLoadedRef.current = true;
             }
         }
-    }, [
-        tabIds,
-        tabsLoaded,
-        newTabId,
-        saveTabsPosition,
-        appUpdateStatus,
-        zoomFactor,
-        showMenuBar,
-    ]);
+    }, [tabIds, tabsLoaded, newTabId, saveTabsPosition, appUpdateStatus, zoomFactor, leadWidth, showMenuBar]);
 
     const getDragDirection = (currentX: number) => {
         let dragDirection: string;
@@ -284,7 +296,8 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
             }
         } else {
             // Dragging to the left
-            for (let i = tabIndex - 1; i >= 0; i--) {
+            const minIndex = leadWidthRef.current > 0 ? 1 : 0;
+            for (let i = tabIndex - 1; i >= minIndex; i--) {
                 const otherTabEnd = dragStartPositions[i] + tabWidth;
                 if (currentX < otherTabEnd - tabWidth / 2) {
                     newTabIndex = i;
@@ -346,8 +359,9 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
 
         // Constrain movement within the container bounds
         if (tabBarRef.current) {
-            const numberOfTabs = tabIds.length;
-            const totalDefaultTabWidth = numberOfTabs * TabDefaultWidth;
+            const lead = leadWidthRef.current;
+            const numberOfTabs = lead > 0 ? tabIds.length - 1 : tabIds.length;
+            const totalDefaultTabWidth = lead + numberOfTabs * TabDefaultWidth;
             if (totalDefaultTabWidth < tabBarRectWidth) {
                 // Set to the total default tab width if there's vacant space
                 tabBarRectWidth = totalDefaultTabWidth;
@@ -356,7 +370,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                 tabBarRectWidth = tabsWrapperRef.current.scrollWidth;
             }
 
-            const minLeft = 0;
+            const minLeft = lead;
             const maxRight = tabBarRectWidth - tabWidth;
 
             // Adjust currentX to stay within bounds
@@ -389,7 +403,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
             tabIds.forEach((localTabId, index) => {
                 const ref = tabRefs.current.find((ref) => ref.current.dataset.tabId === localTabId);
                 if (ref.current && localTabId !== tabId) {
-                    ref.current.style.transform = `translate3d(${index * tabWidth}px,0,0)`;
+                    ref.current.style.transform = `translate3d(${getTabLeft(index, tabWidth)}px,0,0)`;
                     ref.current.classList.add("animate");
                 }
             });
@@ -419,7 +433,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
         // Update the final position of the dragged tab
         const draggingTab = tabIds[tabIndex];
         const tabWidth = tabWidthRef.current;
-        const finalLeftPosition = tabIndex * tabWidth;
+        const finalLeftPosition = getTabLeft(tabIndex, tabWidth);
         const ref = tabRefs.current.find((ref) => ref.current.dataset.tabId === draggingTab);
         if (ref.current) {
             ref.current.classList.add("animate");
@@ -448,6 +462,10 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
             if (event.button !== 0) return;
 
             const tabIndex = tabIds.indexOf(tabId);
+            if (leadWidthRef.current > 0 && tabIndex === 0) {
+                // the dashboard tab stays pinned first
+                return;
+            }
             const tabStartX = dragStartPositions[tabIndex]; // Starting X position of the tab
 
             console.log("handleDragStart", tabId, tabIndex, tabStartX);
@@ -533,15 +551,14 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
         env.electron.showWorkspaceAppMenu(workspace.oid);
     }
 
-    const tabsWrapperWidth = tabIds.length * tabWidthRef.current;
+    const tabsWrapperWidth =
+        leadWidth > 0 ? leadWidth + (tabIds.length - 1) * tabWidthRef.current : tabIds.length * tabWidthRef.current;
     const showAppMenuButton = env.isWindows() || (!env.isMacOS() && !showMenuBar);
 
     // Calculate window drag left width based on platform and state
     let windowDragLeftWidth = 10;
     if (env.isMacOS() && !isFullScreen) {
-        const trafficLightsWidth = isMacOSTahoeOrLater()
-            ? MacOSTahoeTrafficLightsWidth
-            : MacOSTrafficLightsWidth;
+        const trafficLightsWidth = isMacOSTahoeOrLater() ? MacOSTahoeTrafficLightsWidth : MacOSTrafficLightsWidth;
         if (zoomFactor > 0) {
             windowDragLeftWidth = trafficLightsWidth / zoomFactor;
         } else {
@@ -610,7 +627,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                                     onClose={(event) => handleCloseTab(event, tabId)}
                                     onLoaded={() => handleTabLoaded(tabId)}
                                     isDragging={draggingTab === tabId}
-                                    tabWidth={tabWidthRef.current}
+                                    tabWidth={leadWidth > 0 && index === 0 ? leadWidth : tabWidthRef.current}
                                     isNew={tabId === newTabId}
                                 />
                             );

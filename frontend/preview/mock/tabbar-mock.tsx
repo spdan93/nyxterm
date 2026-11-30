@@ -13,6 +13,7 @@ type PreviewTabEntry = {
     tabName: string;
     badges?: Badge[] | null;
     flagColor?: string | null;
+    isDashboard?: boolean;
 };
 
 function badgeBlockId(tabId: string, badgeId: string): string {
@@ -27,7 +28,10 @@ function makeTabWaveObj(tab: PreviewTabEntry): Tab {
         version: 1,
         name: tab.tabName,
         blockids,
-        meta: tab.flagColor ? { "tab:flagcolor": tab.flagColor } : {},
+        meta: {
+            ...(tab.flagColor ? { "tab:flagcolor": tab.flagColor } : {}),
+            ...(tab.isDashboard ? { "tab:isdashboard": true } : {}),
+        },
     } as Tab;
 }
 
@@ -44,6 +48,7 @@ function makeMockBadgeEvents(): BadgeEvent[] {
 export const TabBarMockWorkspaceId = "preview-workspace-1";
 
 export const TabBarMockTabs: PreviewTabEntry[] = [
+    { tabId: "preview-tab-dashboard", tabName: "Dashboard", isDashboard: true },
     { tabId: "preview-tab-1", tabName: "Terminal" },
     {
         tabId: "preview-tab-2",
