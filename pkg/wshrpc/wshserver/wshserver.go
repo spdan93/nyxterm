@@ -179,6 +179,11 @@ func (ws *WshServer) SetMetaCommand(ctx context.Context, data wshrpc.CommandSetM
 			log.Printf("error auto-naming tab for block %s: %v\n", oref.OID, err)
 		}
 	}
+	if oref.OType == waveobj.OType_Block {
+		if err := wcore.RecordRecentProjectFromBlockMeta(ctx, oref.OID, data.Meta); err != nil {
+			log.Printf("error recording recent project for block %s: %v\n", oref.OID, err)
+		}
+	}
 	return nil
 }
 

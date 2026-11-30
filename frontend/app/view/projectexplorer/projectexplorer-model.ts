@@ -24,6 +24,9 @@ export type ProjectExplorerEnv = WaveEnvSubset<{
         SetMetaCommand: WaveEnv["rpc"]["SetMetaCommand"];
         RemoteGitStatusCommand: WaveEnv["rpc"]["RemoteGitStatusCommand"];
     };
+    services: {
+        workspace: WaveEnv["services"]["workspace"];
+    };
     createBlock: WaveEnv["createBlock"];
     showContextMenu: WaveEnv["showContextMenu"];
     getBlockMetaKeyAtom: MetaKeyAtomFnType<"file" | "connection" | "projectexplorer:target">;
@@ -80,6 +83,7 @@ export class ProjectExplorerViewModel implements ViewModel {
     // above the agent terminal named by projectexplorer:target; otherwise it goes beside the explorer.
     editorBlockId: string = null;
     loadEpoch = 0;
+    lastRecordedRoot: string = null;
     disposed = false;
 
     constructor(initOpts: ViewModelInitType) {
@@ -187,6 +191,7 @@ export class ProjectExplorerViewModel implements ViewModel {
                 };
             }
             this.claimTabDir(dirPath, false);
+            this.recordRecent(dirPath);
             globalStore.set(this.rootAtom, {
                 path: dirPath,
                 nodes: nodeMap,
@@ -222,6 +227,15 @@ export class ProjectExplorerViewModel implements ViewModel {
         fireAndForget(() =>
             this.env.rpc.SetMetaCommand(TabRpcClient, { oref: `tab:${this.tabId}`, meta: { "tab:cwd": dirPath } })
         );
+    }
+
+    recordRecent(dirPath: string) {
+        if (this.lastRecordedRoot === dirPath) {
+            return;
+        }
+        this.lastRecordedRoot = dirPath;
+        const conn = globalStore.get(this.connection) ?? "";
+        fireAndForget(() => this.env.services.workspace.RecordRecentProject(conn, dirPath));
     }
 
     refresh() {

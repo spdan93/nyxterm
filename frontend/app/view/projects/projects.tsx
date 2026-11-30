@@ -51,9 +51,15 @@ type WorkspaceSummary = {
     isOpen: boolean;
 };
 
+type RecentEntry = ProjectEntry & {
+    lastUsed: number;
+    useCount: number;
+};
+
 type ProjectsData = {
     workspaces: WorkspaceSummary[];
     projects: ProjectEntry[];
+    recents: RecentEntry[];
     tabCount: number;
     termCount: number;
 };
@@ -61,6 +67,7 @@ type ProjectsData = {
 type SavedProject = ProjectConfigType & { key: string };
 
 const PollIntervalMs = 5000;
+const MaxRecentsShown = 15;
 const UnnamedWorkspace = "Unnamed workspace";
 
 function getPathBaseName(path: string): string {
@@ -100,6 +107,26 @@ export function sortSavedProjects(projects: Record<string, ProjectConfigType>): 
             }
             return (a.name || a.key).localeCompare(b.name || b.key);
         });
+}
+
+export function formatRelativeTime(ms: number, now: number): string {
+    const diffSec = Math.max(0, Math.floor((now - ms) / 1000));
+    if (diffSec < 60) {
+        return "just now";
+    }
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) {
+        return `${diffMin}m ago`;
+    }
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) {
+        return `${diffHours}h ago`;
+    }
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays < 30) {
+        return `${diffDays}d ago`;
+    }
+    return new Date(ms).toLocaleDateString();
 }
 
 function normalizeConnName(conn: string): string {
@@ -194,7 +221,26 @@ async function loadProjectsData(env: ProjectsEnv): Promise<ProjectsData> {
         }
         return a.name.localeCompare(b.name);
     });
-    return { workspaces, projects, tabCount, termCount };
+    let recentList: RecentProject[] = [];
+    try {
+        recentList = (await env.services.workspace.ListRecentProjects()) ?? [];
+    } catch (e) {
+        console.log("error loading recent projects", e);
+    }
+    const recents: RecentEntry[] = recentList.slice(0, MaxRecentsShown).map((rp) => {
+        const connection = normalizeConnName(rp.connection);
+        const key = `${connection}|${rp.dir}`;
+        return {
+            key,
+            name: getPathBaseName(rp.dir),
+            cwd: rp.dir,
+            connection,
+            locations: projectMap.get(key)?.locations ?? [],
+            lastUsed: rp.lastused,
+            useCount: rp.usecount,
+        };
+    });
+    return { workspaces, projects, recents, tabCount, termCount };
 }
 
 export class ProjectsViewModel implements ViewModel {
@@ -306,6 +352,29 @@ export class ProjectsViewModel implements ViewModel {
         await this.env.services.workspace.SaveProject(key, newProject);
     }
 
+    async openRecentProject(project: RecentEntry) {
+        const workspace = globalStore.get(this.env.atoms.workspace);
+        if (workspace == null) {
+            return;
+        }
+        try {
+            const connection = project.connection === "local" ? "" : project.connection;
+            const tabId = await this.env.services.workspace.CreateProjectTabForDir(
+                workspace.oid,
+                project.cwd,
+                connection
+            );
+            this.env.electron.setActiveTab(tabId);
+        } catch (e) {
+            globalStore.set(this.errorAtom, String(e));
+        }
+    }
+
+    async removeRecentProject(project: RecentEntry) {
+        await this.env.services.workspace.RemoveRecentProject(project.connection, project.cwd);
+        await this.refresh();
+    }
+
     async removeProject(key: string) {
         await this.env.services.workspace.SaveProject(key, null);
     }
@@ -406,6 +475,90 @@ const ProjectRow = React.memo(({ project, model }: { project: ProjectEntry; mode
 });
 ProjectRow.displayName = "ProjectRow";
 
+const HoverIconButton = ({
+    icon,
+    title,
+    onClick,
+    danger,
+}: {
+    icon: string;
+    title: string;
+    onClick: () => void;
+    danger?: boolean;
+}) => {
+    return (
+        <button
+            className={cn(
+                "opacity-0 group-hover:opacity-100 text-secondary cursor-pointer transition-opacity",
+                danger ? "hover:text-error" : "hover:text-primary"
+            )}
+            title={title}
+            onClick={(e) => {
+                e.stopPropagation();
+                onClick();
+            }}
+        >
+            <i className={icon} />
+        </button>
+    );
+};
+
+const RecentProjectRow = React.memo(
+    ({ project, model, now }: { project: RecentEntry; model: ProjectsViewModel; now: number }) => {
+        const savedProjects = jotai.useAtomValue(model.savedProjectsAtom);
+        const isSaved = savedProjects.some(
+            (sp) => sp.dir === project.cwd && normalizeConnName(sp.connection) === project.connection
+        );
+        const firstLoc = project.locations[0];
+        return (
+            <div
+                className="group flex items-center gap-2 rounded px-3 py-1.5 hover:bg-hover cursor-pointer"
+                title={`Open ${project.cwd} with explorer, auxiliary terminal and agent`}
+                onClick={() => fireAndForget(() => model.openRecentProject(project))}
+            >
+                <i className={cn("fa-solid fa-clock-rotate-left", isSaved ? "text-accent" : "text-secondary")} />
+                <span className="font-semibold text-primary truncate shrink-0 max-w-[40%]">{project.name}</span>
+                {project.connection !== "local" && (
+                    <span className="text-xs text-muted rounded border border-border px-1 shrink-0">
+                        {project.connection}
+                    </span>
+                )}
+                <span className="text-xs text-muted truncate">{project.cwd}</span>
+                <div className="flex-grow" />
+                {firstLoc != null && (
+                    <button
+                        className="text-xs rounded bg-panel border border-border px-1.5 text-secondary hover:text-primary cursor-pointer shrink-0"
+                        title={`Go to ${firstLoc.workspaceName} / ${firstLoc.tabName}`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            model.openLocation(firstLoc);
+                        }}
+                    >
+                        open
+                    </button>
+                )}
+                <span className="text-xs text-muted shrink-0">{formatRelativeTime(project.lastUsed, now)}</span>
+                {isSaved ? (
+                    <i className="fa-solid fa-bookmark text-accent text-xs" title="Saved project" />
+                ) : (
+                    <HoverIconButton
+                        icon="fa-regular fa-bookmark"
+                        title="Pin as saved project"
+                        onClick={() => fireAndForget(() => model.saveProject(project))}
+                    />
+                )}
+                <HoverIconButton
+                    icon="fa-solid fa-xmark"
+                    title="Remove from recent projects"
+                    danger
+                    onClick={() => fireAndForget(() => model.removeRecentProject(project))}
+                />
+            </div>
+        );
+    }
+);
+RecentProjectRow.displayName = "RecentProjectRow";
+
 const SavedProjectRow = React.memo(({ project, model }: { project: SavedProject; model: ProjectsViewModel }) => {
     const connLabel = normalizeConnName(project.connection);
     return (
@@ -469,6 +622,7 @@ const ProjectsView: React.FC<ViewComponentProps<ProjectsViewModel>> = ({ model }
     const error = jotai.useAtomValue(model.errorAtom);
     const curWorkspace = jotai.useAtomValue(model.env.atoms.workspace);
     const savedProjects = jotai.useAtomValue(model.savedProjectsAtom);
+    const now = Date.now();
 
     if (data == null) {
         return (
@@ -480,7 +634,8 @@ const ProjectsView: React.FC<ViewComponentProps<ProjectsViewModel>> = ({ model }
     return (
         <div className="flex h-full w-full flex-col gap-4 overflow-auto p-3">
             <div className="flex flex-wrap gap-2">
-                <StatCard label="projects" value={data.projects.length} />
+                <StatCard label="recent projects" value={data.recents.length} />
+                <StatCard label="active projects" value={data.projects.length} />
                 <StatCard label="workspaces" value={data.workspaces.length} />
                 <StatCard label="tabs" value={data.tabCount} />
                 <StatCard label="terminals" value={data.termCount} />
@@ -510,11 +665,21 @@ const ProjectsView: React.FC<ViewComponentProps<ProjectsViewModel>> = ({ model }
                 ))}
             </div>
             <div className="flex flex-col gap-1">
+                <div className="text-xs uppercase tracking-wide text-muted px-3">Recent projects</div>
+                {data.recents.length === 0 && (
+                    <div className="px-3 text-sm text-muted">
+                        Git repositories you cd into and folders you open in the explorer show up here, most recent
+                        first.
+                    </div>
+                )}
+                {data.recents.map((project) => (
+                    <RecentProjectRow key={project.key} project={project} model={model} now={now} />
+                ))}
+            </div>
+            <div className="flex flex-col gap-1">
                 <div className="text-xs uppercase tracking-wide text-muted px-3">Active projects</div>
                 {data.projects.length === 0 && (
-                    <div className="px-3 text-sm text-muted">
-                        No terminal has reported a working directory yet. Open a terminal with shell integration.
-                    </div>
+                    <div className="px-3 text-sm text-muted">No terminal is open in a project folder right now.</div>
                 )}
                 {data.projects.map((project) => (
                     <ProjectRow key={project.key} project={project} model={model} />

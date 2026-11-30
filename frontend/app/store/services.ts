@@ -174,6 +174,11 @@ export class WorkspaceServiceType {
     }
 
     // @returns tabId (and object updates)
+    CreateProjectTabForDir(workspaceId: string, dir: string, connection: string): Promise<string> {
+        return callBackendService(this?.waveEnv, "workspace", "CreateProjectTabForDir", Array.from(arguments))
+    }
+
+    // @returns tabId (and object updates)
     CreateTab(workspaceId: string, tabName: string, activateTab: boolean): Promise<string> {
         return callBackendService(this?.waveEnv, "workspace", "CreateTab", Array.from(arguments))
     }
@@ -202,8 +207,17 @@ export class WorkspaceServiceType {
     GetWorkspace(workspaceId: string): Promise<Workspace> {
         return callBackendService(this?.waveEnv, "workspace", "GetWorkspace", Array.from(arguments))
     }
+    ListRecentProjects(): Promise<RecentProject[]> {
+        return callBackendService(this?.waveEnv, "workspace", "ListRecentProjects", Array.from(arguments))
+    }
     ListWorkspaces(): Promise<WorkspaceListEntry[]> {
         return callBackendService(this?.waveEnv, "workspace", "ListWorkspaces", Array.from(arguments))
+    }
+    RecordRecentProject(connection: string, dir: string): Promise<void> {
+        return callBackendService(this?.waveEnv, "workspace", "RecordRecentProject", Array.from(arguments))
+    }
+    RemoveRecentProject(connection: string, dir: string): Promise<void> {
+        return callBackendService(this?.waveEnv, "workspace", "RemoveRecentProject", Array.from(arguments))
     }
     SaveProject(projectKey: string, project: ProjectConfigType): Promise<void> {
         return callBackendService(this?.waveEnv, "workspace", "SaveProject", Array.from(arguments))

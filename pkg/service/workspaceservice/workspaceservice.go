@@ -201,6 +201,57 @@ func (svc *WorkspaceService) SaveProject(projectKey string, project *wconfig.Pro
 	return wconfig.SetProjectConfig(projectKey, project)
 }
 
+func (svc *WorkspaceService) CreateProjectTabForDir_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames:   []string{"workspaceId", "dir", "connection"},
+		ReturnDesc: "tabId",
+	}
+}
+
+func (svc *WorkspaceService) CreateProjectTabForDir(workspaceId string, dir string, connection string) (string, waveobj.UpdatesRtnType, error) {
+	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
+	defer cancelFn()
+	ctx = waveobj.ContextWithUpdates(ctx)
+	tabId, err := wcore.CreateProjectTabForDir(ctx, workspaceId, dir, connection)
+	if err != nil {
+		return "", nil, fmt.Errorf("error creating project tab: %w", err)
+	}
+	updates := waveobj.ContextGetUpdatesRtn(ctx)
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("WorkspaceService:CreateProjectTabForDir:SendUpdateEvents", recover())
+		}()
+		wps.Broker.SendUpdateEvents(updates)
+	}()
+	return tabId, updates, nil
+}
+
+func (svc *WorkspaceService) ListRecentProjects() []wcore.RecentProject {
+	return wcore.ListRecentProjects()
+}
+
+func (svc *WorkspaceService) RecordRecentProject_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames: []string{"connection", "dir"},
+	}
+}
+
+// RecordRecentProject is called by the explorer when it opens a root, so folders opened there
+// count as recent even when they are not git repositories.
+func (svc *WorkspaceService) RecordRecentProject(connection string, dir string) error {
+	return wcore.RecordRecentProject(connection, dir, true)
+}
+
+func (svc *WorkspaceService) RemoveRecentProject_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames: []string{"connection", "dir"},
+	}
+}
+
+func (svc *WorkspaceService) RemoveRecentProject(connection string, dir string) error {
+	return wcore.RemoveRecentProject(connection, dir)
+}
+
 func (svc *WorkspaceService) SetActiveTab_Meta() tsgenmeta.MethodMeta {
 	return tsgenmeta.MethodMeta{
 		ArgNames: []string{"workspaceId", "tabId"},

@@ -16,9 +16,7 @@ func isLocalConnName(conn string) bool {
 	return conn == "" || conn == "local" || strings.HasPrefix(conn, "local:")
 }
 
-// CreateProjectTab opens a saved project in a new tab. The tab starts with only the agent terminal;
-// tab:projectlayout tells the tab's frontend to build the rest of the project layout around it
-// (explorer, auxiliary terminal, editor slot), reusing the same code as the sidebar "explorer" button.
+// CreateProjectTab opens a saved project in a new tab.
 func CreateProjectTab(ctx context.Context, workspaceId string, projectKey string) (string, error) {
 	project, ok := wconfig.GetWatcher().GetFullConfig().Projects[projectKey]
 	if !ok {
@@ -27,6 +25,30 @@ func CreateProjectTab(ctx context.Context, workspaceId string, projectKey string
 	if project.Dir == "" {
 		return "", fmt.Errorf("project %q has no dir", projectKey)
 	}
+	return createProjectTabFromConfig(ctx, workspaceId, project)
+}
+
+// CreateProjectTabForDir opens any folder (e.g. a recent project) with the project layout,
+// running the default agent from project:defaultagent.
+func CreateProjectTabForDir(ctx context.Context, workspaceId string, dir string, connection string) (string, error) {
+	if strings.TrimSpace(dir) == "" {
+		return "", fmt.Errorf("no dir given")
+	}
+	if isLocalConnName(connection) {
+		connection = ""
+	}
+	project := wconfig.ProjectConfigType{
+		Dir:        dir,
+		Connection: connection,
+		AgentCmd:   wconfig.GetWatcher().GetFullConfig().Settings.ProjectDefaultAgent,
+	}
+	return createProjectTabFromConfig(ctx, workspaceId, project)
+}
+
+// The tab starts with only the agent terminal; tab:projectlayout tells the tab's frontend to build the
+// rest of the project layout around it (explorer, auxiliary terminal, editor slot), reusing the same
+// code as the sidebar "explorer" button.
+func createProjectTabFromConfig(ctx context.Context, workspaceId string, project wconfig.ProjectConfigType) (string, error) {
 	name := project.Name
 	if name == "" {
 		name = TabNameFromDir(project.Dir, isLocalConnName(project.Connection))

@@ -1121,6 +1121,14 @@ declare global {
         "display:order"?: number;
     };
 
+    // wcore.RecentProject
+    type RecentProject = {
+        dir: string;
+        connection: string;
+        lastused: number;
+        usecount: number;
+    };
+
     // wshrpc.RemoteInfo
     type RemoteInfo = {
         clientarch: string;
