@@ -63,7 +63,7 @@
     },
     "defwidget@processviewer": {
         "display:order": -1,
-        "icon": "folder-tree",
+        "icon": "microchip",
         "label": "processes",
         "blockdef": {
             "meta": {
