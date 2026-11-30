@@ -19,6 +19,13 @@ const config = {
     npmRebuild: false,
     nodeGypRebuild: false,
     electronCompile: false,
+    // without these, any local process could run code as NyxTerm (and inherit the macOS permissions granted to it)
+    electronFuses: {
+        runAsNode: false,
+        enableNodeOptionsEnvironmentVariable: false,
+        enableNodeCliInspectArguments: false,
+        onlyLoadAppFromAsar: true,
+    },
     files: [
         {
             from: "./dist",

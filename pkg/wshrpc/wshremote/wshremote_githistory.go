@@ -118,7 +118,7 @@ func (impl *ServerImpl) RemoteGitBlameCommand(ctx context.Context, data wshrpc.C
 	if err != nil {
 		return nil, err
 	}
-	out, err := runGit(ctx, root, "blame", "--porcelain", "--", rel)
+	out, err := runGit(ctx, root, "blame", "--porcelain", "--no-textconv", "--", rel)
 	if err != nil {
 		// untracked files can't be blamed; report every line as not committed yet
 		if strings.Contains(err.Error(), "no such path") {
