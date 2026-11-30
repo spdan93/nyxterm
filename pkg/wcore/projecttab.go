@@ -29,7 +29,7 @@ func CreateProjectTab(ctx context.Context, workspaceId string, projectKey string
 }
 
 // CreateProjectTabForDir opens any folder (e.g. a recent project) with the project layout,
-// running the default agent from project:defaultagent.
+// starting project:defaultagent only when that setting is set (off by default).
 func CreateProjectTabForDir(ctx context.Context, workspaceId string, dir string, connection string) (string, error) {
 	if strings.TrimSpace(dir) == "" {
 		return "", fmt.Errorf("no dir given")

@@ -351,7 +351,7 @@ export const AppCommands: AppCommand[] = [
         label: "Save a project",
         category: "Projects",
         description:
-            "In the Dashboard, hover an active project and click the bookmark. Saved projects open in a new tab with the explorer, an auxiliary terminal and your agent (project:defaultagent).",
+            "In the Dashboard, hover an active project and click the bookmark. Saved projects open in a new tab with the explorer and an auxiliary terminal; set agentcmd in projects.json to start an agent automatically.",
     },
 
     // Files & editor

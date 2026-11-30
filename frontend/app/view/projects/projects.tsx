@@ -344,8 +344,11 @@ export class ProjectsViewModel implements ViewModel {
         const newProject: ProjectConfigType = {
             name: project.name,
             dir: project.cwd,
-            agentcmd: fullConfig?.settings?.["project:defaultagent"] ?? "",
         };
+        const defaultAgent = fullConfig?.settings?.["project:defaultagent"];
+        if (!isBlank(defaultAgent)) {
+            newProject.agentcmd = defaultAgent;
+        }
         if (project.connection !== "local") {
             newProject.connection = project.connection;
         }
@@ -441,7 +444,7 @@ const ProjectRow = React.memo(({ project, model }: { project: ProjectEntry; mode
                 {!isSaved && (
                     <button
                         className="opacity-0 group-hover:opacity-100 text-secondary hover:text-primary cursor-pointer transition-opacity"
-                        title="Save as project (opens with explorer, auxiliary terminal and agent)"
+                        title="Save as project (opens with explorer and auxiliary terminal)"
                         onClick={() => fireAndForget(() => model.saveProject(project))}
                     >
                         <i className="fa-regular fa-bookmark" />
@@ -513,7 +516,7 @@ const RecentProjectRow = React.memo(
         return (
             <div
                 className="group flex items-center gap-2 rounded px-3 py-1.5 hover:bg-hover cursor-pointer"
-                title={`Open ${project.cwd} with explorer, auxiliary terminal and agent`}
+                title={`Open ${project.cwd} with explorer and auxiliary terminal`}
                 onClick={() => fireAndForget(() => model.openRecentProject(project))}
             >
                 <i className={cn("fa-solid fa-clock-rotate-left", isSaved ? "text-accent" : "text-secondary")} />
@@ -657,7 +660,8 @@ const ProjectsView: React.FC<ViewComponentProps<ProjectsViewModel>> = ({ model }
                 {savedProjects.length === 0 && (
                     <div className="px-3 text-sm text-muted">
                         Hover an active project below and click the bookmark to save it. Saved projects open in a new
-                        tab with the explorer, an auxiliary terminal and your agent running.
+                        tab with the explorer and an auxiliary terminal. To start an agent automatically, set agentcmd
+                        in projects.json.
                     </div>
                 )}
                 {savedProjects.map((project) => (
