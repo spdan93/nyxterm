@@ -532,6 +532,8 @@ export class TermWrap {
             this.terminal.clear();
             this.heldData = [];
         } else if (msg.fileop == "append") {
+            // read by the main process so it never unloads a tab whose terminal is still printing
+            (window as any).nyxLastTermOutputTs = Date.now();
             const decodedData = base64ToArray(msg.data64);
             if (this.loaded) {
                 this.doTerminalWrite(decodedData, null);

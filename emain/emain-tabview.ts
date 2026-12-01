@@ -123,6 +123,8 @@ export class WaveTabView extends WebContentsView {
     createdTs: number; // ts milliseconds
     initPromise: Promise<void>;
     initResolve: () => void;
+    // set once the window starts sending wave-init to this view; resolves when it reports wave-ready
+    initTask: Promise<void> = null;
     savedInitOpts: WaveInitOpts;
     waveReadyPromise: Promise<void>;
     waveReadyResolve: () => void;
@@ -242,6 +244,15 @@ export class WaveTabView extends WebContentsView {
 let MaxCacheSize = 10;
 const wcvCache = new Map<string, WaveTabView>();
 
+// Tabs nobody has looked at for this long give their renderer back (90-260 MB each). The shells keep running in
+// nyxtermsrv and the terminal is restored from its saved state when the tab is opened again.
+const TabIdleUnloadMs = 30 * 60 * 1000;
+// A terminal still printing (an agent working in the background) keeps its tab loaded, so its screen never
+// has to be rebuilt from the saved output.
+const TabIdleRecentOutputMs = 10 * 60 * 1000;
+const TabIdleCheckIntervalMs = 60 * 1000;
+let idleUnloaderStarted = false;
+
 export function setMaxTabCacheSize(size: number) {
     console.log("setMaxTabCacheSize", size);
     MaxCacheSize = size;
@@ -295,6 +306,47 @@ function checkAndEvictCache(): void {
     for (let i = 0; i < sorted.length - MaxCacheSize; i++) {
         tryEvictEntry(sorted[i].waveTabId);
     }
+}
+
+async function getLastTermOutputTs(tabView: WaveTabView): Promise<number> {
+    try {
+        const ts = await tabView.webContents.executeJavaScript("window.nyxLastTermOutputTs ?? 0", false);
+        return typeof ts === "number" ? ts : 0;
+    } catch (e) {
+        console.log("idle unload: could not read terminal activity", tabView.waveTabId, e);
+        return null;
+    }
+}
+
+async function unloadIdleTabs() {
+    const now = Date.now();
+    for (const tabView of Array.from(wcvCache.values())) {
+        if (tabView.isActiveTab || tabView.isDestroyed || !tabView.isWaveReady) {
+            continue;
+        }
+        if (now - tabView.lastUsedTs < TabIdleUnloadMs) {
+            continue;
+        }
+        const lastOutputTs = await getLastTermOutputTs(tabView);
+        if (lastOutputTs == null || Date.now() - lastOutputTs < TabIdleRecentOutputMs) {
+            continue;
+        }
+        if (tabView.isActiveTab || Date.now() - tabView.lastUsedTs < TabIdleUnloadMs) {
+            continue;
+        }
+        console.log("unloading idle tab", tabView.waveTabId, Math.round((now - tabView.lastUsedTs) / 60000) + "min");
+        tryEvictEntry(tabView.waveTabId);
+    }
+}
+
+export function startIdleTabUnloader() {
+    if (idleUnloaderStarted) {
+        return;
+    }
+    idleUnloaderStarted = true;
+    setInterval(() => {
+        unloadIdleTabs().catch((e) => console.log("error unloading idle tabs", e));
+    }, TabIdleCheckIntervalMs);
 }
 
 export function clearTabCache() {
@@ -382,7 +434,7 @@ function removeWaveTabView(waveTabId: string): void {
 const HotSpareTabCount = 2;
 const HotSpareFillTimeoutMs = 20000;
 const HotSpareTabs: WaveTabView[] = [];
-let hotSpareFilling = false;
+let hotSpareFilling: WaveTabView = null;
 
 function pruneDeadSpareTabs() {
     for (let i = HotSpareTabs.length - 1; i >= 0; i--) {
@@ -396,12 +448,16 @@ function pruneDeadSpareTabs() {
 // the user is waiting for.
 export function ensureHotSpareTab(fullConfig: FullConfigType) {
     pruneDeadSpareTabs();
-    if (hotSpareFilling || HotSpareTabs.length >= HotSpareTabCount) {
+    // a spare handed out while still loading no longer counts as filling the pool
+    if (hotSpareFilling != null && !HotSpareTabs.includes(hotSpareFilling)) {
+        hotSpareFilling = null;
+    }
+    if (hotSpareFilling != null || HotSpareTabs.length >= HotSpareTabCount) {
         return;
     }
     console.log("ensureHotSpareTab", HotSpareTabs.length);
-    hotSpareFilling = true;
     const spare = new WaveTabView(fullConfig);
+    hotSpareFilling = spare;
     HotSpareTabs.push(spare);
     let done = false;
     const next = () => {
@@ -409,7 +465,9 @@ export function ensureHotSpareTab(fullConfig: FullConfigType) {
             return;
         }
         done = true;
-        hotSpareFilling = false;
+        if (hotSpareFilling == spare) {
+            hotSpareFilling = null;
+        }
         ensureHotSpareTab(fullConfig);
     };
     spare.initPromise.then(next);
@@ -432,6 +490,9 @@ export function getSpareTab(fullConfig: FullConfigType): WaveTabView {
         console.log("getSpareTab: creating new tab");
         rtn = new WaveTabView(fullConfig);
     }
-    setTimeout(() => ensureHotSpareTab(fullConfig), 500);
+    // With the pool drained the next new tab would wait on a cold load, so refill right away; otherwise wait a
+    // moment so the refill doesn't compete with the tab that is initializing now.
+    const ready = HotSpareTabs.some((t) => t.isInitialized);
+    setTimeout(() => ensureHotSpareTab(fullConfig), ready ? 500 : 0);
     return rtn;
 }

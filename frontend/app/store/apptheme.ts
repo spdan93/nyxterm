@@ -4,7 +4,6 @@
 import { getSettingsKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import * as jotai from "jotai";
-import * as monaco from "monaco-editor";
 
 export type AppThemeName = "dark" | "light";
 
@@ -51,11 +50,26 @@ function installSystemThemeListener() {
         .addEventListener("change", (e) => globalStore.set(systemPrefersLightAtom, e.matches));
 }
 
+let currentAppTheme: AppThemeName = "dark";
+let monacoThemeSetter: (monacoTheme: string) => void = null;
+
+export function getMonacoThemeName(): string {
+    return currentAppTheme === "light" ? MonacoLightTheme : MonacoDarkTheme;
+}
+
+// Monaco is loaded lazily (see lazyeditors.tsx), so it registers its theme setter here once it loads instead
+// of this module importing it.
+export function registerMonacoThemeSetter(setter: (monacoTheme: string) => void) {
+    monacoThemeSetter = setter;
+    setter(getMonacoThemeName());
+}
+
 // The light theme is CSS variable overrides keyed off data-theme on <html>; Monaco's theme is global so it
 // is switched here as well.
 export function applyAppTheme(theme: AppThemeName) {
     installSystemThemeListener();
+    currentAppTheme = theme;
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
-    monaco.editor.setTheme(theme === "light" ? MonacoLightTheme : MonacoDarkTheme);
+    monacoThemeSetter?.(getMonacoThemeName());
 }

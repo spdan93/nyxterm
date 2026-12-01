@@ -420,9 +420,12 @@ export class WaveBrowserWindow extends BaseWindow {
     private async initializeTab(tabView: WaveTabView, primaryStartupTab: boolean) {
         const clientId = await getClientId();
         await this.awaitWithDevDiagnostics(tabView.initPromise, "initPromise", tabView);
-        const winBounds = this.getContentBounds();
-        tabView.setBounds({ x: 0, y: 0, width: winBounds.width, height: winBounds.height });
+        if (this.isDestroyed() || tabView.isDestroyed || tabView.webContents.isDestroyed()) {
+            return;
+        }
         this.contentView.addChildView(tabView);
+        // the user may have switched to another tab while this one was loading, so only the active one goes on screen
+        this.finalizePositioning();
         const initOpts: WaveInitOpts = {
             tabId: tabView.waveTabId,
             clientId: clientId,
@@ -469,8 +472,12 @@ export class WaveBrowserWindow extends BaseWindow {
         // Slow dev-server loads can still complete; the diagnostic threshold must not abandon wave-init.
         const diagnosticHandle = setTimeout(() => {
             console.log(
-                `[dev] ${name} still pending after ${DevInitDiagnosticMs}ms for tab ${tabView.waveTabId}, showing window for devtools; continuing to wait`
+                `[dev] ${name} still pending after ${DevInitDiagnosticMs}ms for tab ${tabView.waveTabId}; continuing to wait`
             );
+            // opening DevTools on every slow dev-server load made the slowdown worse, so it is opt-in
+            if (!process.env.NYXTERM_DEVTOOLS_ON_SLOW_INIT) {
+                return;
+            }
             if (this.isDestroyed() || tabView.isDestroyed || wc.isDestroyed()) {
                 return;
             }
@@ -499,12 +506,34 @@ export class WaveBrowserWindow extends BaseWindow {
         tabView.isActiveTab = true;
         if (oldActiveView != null) {
             oldActiveView.isActiveTab = false;
+            // idle time counts from when the user left the tab, not from when they opened it
+            oldActiveView.lastUsedTs = Date.now();
         }
         this.activeTabView = tabView;
         this.allLoadedTabViews.set(tabView.waveTabId, tabView);
-        if (!tabInitialized) {
+        if (tabView.initTask != null && !tabView.isWaveReady) {
+            console.log("tab is still initializing, showing it", tabView.waveTabId);
+            this.finalizePositioning();
+        } else if (!tabInitialized && !tabView.isInitialized && !primaryStartupTab) {
+            // The spare is still loading the frontend (seconds on a busy machine). Awaiting it here held the whole
+            // action queue, so clicks on other tabs went nowhere until it finished. Show it (theme background)
+            // and let it finish on its own.
+            console.log("initializing a new tab in the background", tabView.waveTabId);
+            this.contentView.addChildView(tabView);
+            this.finalizePositioning();
+            tabView.initTask = this.initializeTab(tabView, false)
+                .then(() => {
+                    if (this.activeTabView == tabView && !tabView.webContents.isDestroyed()) {
+                        tabView.webContents.focus();
+                    }
+                })
+                .catch((e) => {
+                    console.log("error initializing tab in the background", tabView.waveTabId, e);
+                });
+        } else if (!tabInitialized) {
             console.log("initializing a new tab", primaryStartupTab ? "(primary startup)" : "");
-            await this.initializeTab(tabView, primaryStartupTab);
+            tabView.initTask = this.initializeTab(tabView, primaryStartupTab);
+            await tabView.initTask;
             this.finalizePositioning();
         } else {
             console.log("reusing an existing tab, calling wave-init", tabView.waveTabId);

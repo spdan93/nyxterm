@@ -3,7 +3,7 @@
 
 import { createBlockSplitHorizontally } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
-import { isStaticTabActive } from "@/app/store/tabactive";
+import { isAppFocused, isStaticTabActive, onStaticTabActivated } from "@/app/store/tabactive";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { getLayoutModelForStaticTab } from "@/layout/lib/layoutModelHooks";
@@ -40,6 +40,8 @@ const PollIntervalMs = 2000;
 // slow repos (huge untracked folders) get polled less often so git status never runs back to back
 const PollSlowFactor = 4;
 const PollMaxIntervalMs = 15000;
+// with the app in the background agents may still be editing files, so keep checking, just less often
+const PollUnfocusedIntervalMs = 10000;
 const DefaultRootPath = "~";
 const GitOpTimeoutMs = 130000;
 const GitQuickOpTimeoutMs = 30000;
@@ -95,7 +97,11 @@ export class GitChangesViewModel implements ViewModel {
     openBlockOverride: (blockDef: BlockDef) => void = null;
     pollTimer: ReturnType<typeof setTimeout> = null;
     fetchEpoch = 0;
+    lastStatusJson: string = null;
+    pollGen = 0;
     touchesInitialized = false;
+    unsubTabActive: () => void = null;
+    focusHandler: () => void = null;
     disposed = false;
 
     constructor({ blockId, waveEnv }: ViewModelInitType) {
@@ -155,14 +161,27 @@ export class GitChangesViewModel implements ViewModel {
             }
             const now = Date.now();
             const prevTouches = globalStore.get(this.touchesAtom);
-            globalStore.set(
-                this.touchesAtom,
-                updateGitTouches(prevTouches, status?.files, now, !this.touchesInitialized)
-            );
+            const prevNow = globalStore.get(this.nowAtom);
+            const nextTouches = updateGitTouches(prevTouches, status?.files, now, !this.touchesInitialized);
             this.touchesInitialized = true;
-            globalStore.set(this.nowAtom, now);
-            globalStore.set(this.statusAtom, status);
-            globalStore.set(this.errorAtom, null);
+            // Most polls return the same status; writing fresh objects anyway re-rendered the whole explorer
+            // tree and change list every 2s while idle.
+            const touchesChanged = JSON.stringify(nextTouches) !== JSON.stringify(prevTouches);
+            if (touchesChanged) {
+                globalStore.set(this.touchesAtom, nextTouches);
+            }
+            const hadRecentTouch = Object.values(prevTouches).some((t) => isGitTouchRecent(t, prevNow));
+            if (touchesChanged || hadRecentTouch) {
+                globalStore.set(this.nowAtom, now);
+            }
+            const statusJson = JSON.stringify(status);
+            if (statusJson !== this.lastStatusJson || globalStore.get(this.statusAtom) == null) {
+                this.lastStatusJson = statusJson;
+                globalStore.set(this.statusAtom, status);
+            }
+            if (globalStore.get(this.errorAtom) != null) {
+                globalStore.set(this.errorAtom, null);
+            }
         } catch (e) {
             if (epoch !== this.fetchEpoch || this.disposed) {
                 return;
@@ -179,27 +198,50 @@ export class GitChangesViewModel implements ViewModel {
     // terminals; "git status" runs with GIT_OPTIONAL_LOCKS=0 so it never blocks their git commands.
     startPolling() {
         this.stopPolling();
+        const gen = ++this.pollGen;
+        let lastFetch = 0;
         const tick = async () => {
-            if (this.disposed) {
+            if (this.disposed || gen !== this.pollGen) {
                 return;
             }
+            this.pollTimer = null;
             let delay = PollIntervalMs;
-            if (isStaticTabActive()) {
+            if (isStaticTabActive() && (isAppFocused() || Date.now() - lastFetch >= PollUnfocusedIntervalMs)) {
                 const start = Date.now();
+                lastFetch = start;
                 await this.fetchStatus();
                 delay = Math.min(PollMaxIntervalMs, Math.max(PollIntervalMs, (Date.now() - start) * PollSlowFactor));
             }
-            if (!this.disposed) {
+            if (!this.disposed && gen === this.pollGen && this.pollTimer == null) {
                 this.pollTimer = setTimeout(tick, delay);
             }
         };
+        // coming back to the tab or the window shouldn't show a status that is up to PollUnfocusedIntervalMs old
+        const pollNow = () => {
+            if (this.pollTimer == null) {
+                return;
+            }
+            clearTimeout(this.pollTimer);
+            this.pollTimer = null;
+            fireAndForget(tick);
+        };
+        this.unsubTabActive = onStaticTabActivated(pollNow);
+        this.focusHandler = pollNow;
+        window.addEventListener("focus", this.focusHandler);
         fireAndForget(tick);
     }
 
     stopPolling() {
+        this.pollGen++;
         if (this.pollTimer != null) {
             clearTimeout(this.pollTimer);
             this.pollTimer = null;
+        }
+        this.unsubTabActive?.();
+        this.unsubTabActive = null;
+        if (this.focusHandler != null) {
+            window.removeEventListener("focus", this.focusHandler);
+            this.focusHandler = null;
         }
     }
 
@@ -208,6 +250,7 @@ export class GitChangesViewModel implements ViewModel {
         globalStore.set(this.loadingAtom, true);
         globalStore.set(this.touchesAtom, {});
         this.touchesInitialized = false;
+        this.lastStatusJson = null;
     }
 
     refresh() {

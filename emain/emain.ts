@@ -33,7 +33,7 @@ import {
     unameArch,
     unamePlatform,
 } from "./emain-platform";
-import { ensureHotSpareTab, setMaxTabCacheSize } from "./emain-tabview";
+import { ensureHotSpareTab, setMaxTabCacheSize, startIdleTabUnloader } from "./emain-tabview";
 import { getIsWaveSrvDead, getWaveSrvProc, getWaveSrvReady, runWaveSrv } from "./emain-nyxtermsrv";
 import {
     createBrowserWindow,
@@ -293,6 +293,7 @@ async function appMain() {
         confirmQuit = fullConfig.settings["app:confirmquit"];
     }
     ensureHotSpareTab(fullConfig);
+    startIdleTabUnloader();
     await relaunchBrowserWindows();
 
     makeAndSetAppMenu();

@@ -4,6 +4,7 @@
 import { Tooltip } from "@/app/element/tooltip";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
+import { isStaticTabActive, onStaticTabActivated, staticTabActiveAtom } from "@/app/store/tabactive";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import * as keyutil from "@/util/keyutil";
@@ -102,6 +103,7 @@ export class ProcessViewerViewModel implements ViewModel {
     disposed = false;
     cancelPoll: (() => void) | null = null;
     fetchEpoch = 0;
+    unsubTabActive: () => void = null;
 
     constructor({ blockId, waveEnv }: ViewModelInitType) {
         this.viewType = "processviewer";
@@ -137,6 +139,15 @@ export class ProcessViewerViewModel implements ViewModel {
             return get(connAtom);
         });
 
+        // The Dashboard tab usually sits in the background; skipping requests there lets the server's
+        // process scan (a full walk of every process each second) go idle after its timeout.
+        this.unsubTabActive = onStaticTabActivated(() => {
+            if (globalStore.get(this.pausedAtom)) {
+                this.doOneFetch(false);
+                return;
+            }
+            this.triggerRefresh();
+        });
         this.startPolling();
     }
 
@@ -219,7 +230,9 @@ export class ProcessViewerViewModel implements ViewModel {
 
         const poll = async () => {
             while (!cancelled && !this.disposed) {
-                await this.doOneFetch(false, () => cancelled);
+                if (isStaticTabActive()) {
+                    await this.doOneFetch(false, () => cancelled);
+                }
 
                 if (cancelled || this.disposed) break;
 
@@ -252,7 +265,9 @@ export class ProcessViewerViewModel implements ViewModel {
 
         const keepAliveLoop = async () => {
             while (!cancelled && !this.disposed) {
-                await this.doKeepAlive();
+                if (isStaticTabActive()) {
+                    await this.doKeepAlive();
+                }
 
                 if (cancelled || this.disposed) break;
 
@@ -452,6 +467,8 @@ export class ProcessViewerViewModel implements ViewModel {
 
     dispose() {
         this.disposed = true;
+        this.unsubTabActive?.();
+        this.unsubTabActive = null;
         if (this.cancelPoll) {
             this.cancelPoll();
             this.cancelPoll = null;
@@ -502,13 +519,15 @@ const StatusIndicator = React.memo(function StatusIndicator({ model }: { model: 
     const paused = jotai.useAtomValue(model.pausedAtom);
     const error = jotai.useAtomValue(model.errorAtom);
     const lastSuccess = jotai.useAtomValue(model.lastSuccessAtom);
+    const tabActive = jotai.useAtomValue(staticTabActiveAtom);
     const [now, setNow] = React.useState(() => Date.now());
 
     React.useEffect(() => {
-        if (paused) return;
+        if (paused || !tabActive) return;
+        setNow(Date.now());
         const id = setInterval(() => setNow(Date.now()), 1000);
         return () => clearInterval(id);
-    }, [paused]);
+    }, [paused, tabActive]);
 
     if (paused) {
         const tooltipContent = (

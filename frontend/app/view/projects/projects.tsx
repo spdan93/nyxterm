@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { isStaticTabActive } from "@/app/store/tabactive";
+import { isStaticTabActive, onStaticTabActivated } from "@/app/store/tabactive";
+import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { WorkspaceIcon } from "@/app/tab/workspaceicon";
 import { WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { cn, fireAndForget, isBlank, isLocalConnName } from "@/util/util";
@@ -67,7 +68,7 @@ type ProjectsData = {
 
 type SavedProject = ProjectConfigType & { key: string };
 
-const PollIntervalMs = 5000;
+const RefreshDebounceMs = 750;
 const MaxRecentsShown = 15;
 const UnnamedWorkspace = "Unnamed workspace";
 
@@ -259,7 +260,9 @@ export class ProjectsViewModel implements ViewModel {
     endIconButtons: jotai.Atom<IconButtonDecl[]>;
 
     disposed = false;
-    pollTimer: ReturnType<typeof setInterval> = null;
+    refreshTimer: ReturnType<typeof setTimeout> = null;
+    dirty = false;
+    unsubFns: (() => void)[] = [];
 
     constructor({ blockId, waveEnv }: ViewModelInitType) {
         this.viewType = "projects";
@@ -281,12 +284,45 @@ export class ProjectsViewModel implements ViewModel {
             },
         ]);
         fireAndForget(() => this.refresh());
-        this.pollTimer = setInterval(() => {
-            if (!isStaticTabActive()) {
-                return;
-            }
+        // Reloading every workspace, tab and block on a timer cost a burst of RPCs every few seconds; the
+        // list only changes when one of those objects does, and every renderer already receives those updates.
+        this.unsubFns.push(
+            waveEventSubscribeSingle({
+                eventType: "waveobj:update",
+                handler: (event) => {
+                    const otype = event.data?.otype;
+                    if (otype !== "workspace" && otype !== "tab" && otype !== "block" && otype !== "window") {
+                        return;
+                    }
+                    this.scheduleRefresh();
+                },
+            })
+        );
+        this.unsubFns.push(
+            onStaticTabActivated(() => {
+                if (this.dirty) {
+                    this.scheduleRefresh();
+                }
+            })
+        );
+    }
+
+    scheduleRefresh() {
+        if (this.disposed) {
+            return;
+        }
+        if (!isStaticTabActive()) {
+            this.dirty = true;
+            return;
+        }
+        if (this.refreshTimer != null) {
+            return;
+        }
+        this.refreshTimer = setTimeout(() => {
+            this.refreshTimer = null;
+            this.dirty = false;
             fireAndForget(() => this.refresh());
-        }, PollIntervalMs);
+        }, RefreshDebounceMs);
     }
 
     get viewComponent(): ViewComponent {
@@ -416,10 +452,14 @@ export class ProjectsViewModel implements ViewModel {
 
     dispose() {
         this.disposed = true;
-        if (this.pollTimer != null) {
-            clearInterval(this.pollTimer);
-            this.pollTimer = null;
+        if (this.refreshTimer != null) {
+            clearTimeout(this.refreshTimer);
+            this.refreshTimer = null;
         }
+        for (const fn of this.unsubFns) {
+            fn();
+        }
+        this.unsubFns = [];
     }
 }
 

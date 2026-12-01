@@ -4,7 +4,7 @@
 import { globalStore } from "@/app/store/jotaiStore";
 import { isStaticTabActive } from "@/app/store/tabactive";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { DiffViewer } from "@/app/view/codeeditor/diffviewer";
+import { DiffViewer } from "@/app/view/codeeditor/lazyeditors";
 import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { base64ToString, fireAndForget, isBlank, makeConnRoute } from "@/util/util";
 import { formatRemoteUri } from "@/util/waveutil";

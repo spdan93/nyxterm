@@ -147,20 +147,9 @@ export default defineConfig({
                 input: {
                     index: "index.html",
                 },
-                output: {
-                    manualChunks(id) {
-                        const p = id.replace(/\\/g, "/");
-                        if (p.includes("node_modules/monaco") || p.includes("node_modules/@monaco")) return "monaco";
-                        if (p.includes("node_modules/mermaid") || p.includes("node_modules/@mermaid")) return "mermaid";
-                        if (p.includes("node_modules/katex") || p.includes("node_modules/@katex")) return "katex";
-                        if (p.includes("node_modules/shiki") || p.includes("node_modules/@shiki")) {
-                            return "shiki";
-                        }
-                        if (p.includes("node_modules/cytoscape") || p.includes("node_modules/@cytoscape"))
-                            return "cytoscape";
-                        return undefined;
-                    },
-                },
+                // No manualChunks: rollup also pulls a manual chunk's dependencies (and helpers such as vite's preload
+                // helper) into it, so the old monaco/mermaid/katex/cytoscape chunks ended up statically imported by
+                // the entry and every tab loaded them at startup. Rollup already splits them at their dynamic import.
             },
         },
         optimizeDeps: {

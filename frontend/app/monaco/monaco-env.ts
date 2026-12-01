@@ -9,6 +9,7 @@ import "monaco-editor/esm/vs/language/typescript/monaco.contribution";
 import { configureMonacoYaml } from "monaco-yaml";
 
 import { MonacoSchemas } from "@/app/monaco/schemaendpoints";
+import { registerMonacoThemeSetter } from "@/app/store/apptheme";
 import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import cssWorker from "monaco-editor/esm/vs/language/css/css.worker?worker";
 import htmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker";
@@ -70,7 +71,7 @@ export function loadMonaco() {
         validate: true,
         schemas: [],
     });
-    monaco.editor.setTheme(document.documentElement.dataset.theme === "light" ? "wave-theme-light" : "wave-theme-dark");
+    registerMonacoThemeSetter((monacoTheme) => monaco.editor.setTheme(monacoTheme));
     // Disable default validation errors for typescript and javascript
     monaco.typescript.typescriptDefaults.setDiagnosticsOptions({
         noSemanticValidation: true,

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { staticTabActiveAtom } from "@/app/store/tabactive";
 import { makeORef } from "@/app/store/wos";
 import * as util from "@/util/util";
 import * as Plot from "@observablehq/plot";
@@ -350,6 +351,7 @@ function SysinfoView({ model, blockId }: SysinfoViewProps) {
     const connStatus = jotai.useAtomValue(model.connStatus);
     const addContinuousData = jotai.useSetAtom(model.addContinuousDataAtom);
     const loading = jotai.useAtomValue(model.loadingAtom);
+    const tabActive = jotai.useAtomValue(staticTabActiveAtom);
 
     React.useEffect(() => {
         if (connStatus?.status != "connected") {
@@ -360,7 +362,12 @@ function SysinfoView({ model, blockId }: SysinfoViewProps) {
             model.loadInitialData();
         }
     }, [connStatus.status, connName]);
+    // In a background tab the chart would redraw every second for nobody; when the tab comes back the first
+    // event is more than 2s newer than the last point, so the handler below reloads the history.
     React.useEffect(() => {
+        if (!tabActive) {
+            return;
+        }
         const unsubFn = waveEventSubscribeSingle({
             eventType: "sysinfo",
             scope: connName,
@@ -383,7 +390,7 @@ function SysinfoView({ model, blockId }: SysinfoViewProps) {
         return () => {
             unsubFn();
         };
-    }, [connName, addContinuousData]);
+    }, [connName, addContinuousData, tabActive]);
     if (connStatus?.status != "connected") {
         return null;
     }

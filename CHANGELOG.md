@@ -2,6 +2,15 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.1.2] - 2026-12-01
+
+Performance release.
+
+- Opening several tabs quickly no longer freezes the window: new tabs show up right away while they finish loading in the background, and the spare tab pool refills faster.
+- Each tab loads about 5 MB of JavaScript at startup instead of about 19 MB; the code editor and diagrams load only when used.
+- Much lower idle CPU: the Dashboard's processes, CPU/memory and status widgets pause while their tab is in the background, Git status polls less when the app is unfocused and only re-renders on change, and the Projects list updates on events instead of polling.
+- Tabs unused for 30 minutes (with no terminal output in the last 10) are unloaded to free memory and reload when opened.
+
 ## [0.1.1] - 2026-11-30
 
 Security release.
