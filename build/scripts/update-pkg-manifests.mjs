@@ -53,7 +53,7 @@ function makeCask(version, sums) {
   desc "Terminal with project explorer, Git and dashboards for development teams"
   homepage "https://github.com/${Repo}"
 
-  depends_on macos: ">= :catalina"
+  depends_on macos: :monterey
 
   app "NyxTerm.app"
 

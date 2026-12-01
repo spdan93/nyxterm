@@ -10,7 +10,7 @@ cask "nyxterm" do
   desc "Terminal with project explorer, Git and dashboards for development teams"
   homepage "https://github.com/spdan93/nyxterm"
 
-  depends_on macos: ">= :catalina"
+  depends_on macos: :monterey
 
   app "NyxTerm.app"
 
