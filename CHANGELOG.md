@@ -2,6 +2,18 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.1.4] - 2026-12-02
+
+Stability release.
+
+- A tab whose page crashes reloads by itself, with its terminals still running. If the same tab crashes again and again, NyxTerm asks whether to reload or close it.
+- A tab that stops responding shows "This tab is not responding" with Wait or Reload Tab, and the message goes away by itself if the tab recovers.
+- If the NyxTerm backend stops, the window no longer disappears: a message explains what happened and offers Relaunch NyxTerm, Show Logs or Quit.
+- An internal error in the app no longer closes it; NyxTerm keeps running and offers to relaunch.
+- Crash reports are kept only on your computer, in the `crashdumps` folder next to the log (at most 10 crash dumps and about 2 MB of backend crash logs). "Show Logs and Crash Reports" in the app menu opens that folder.
+- INSTALL.md explains what to do if the app freezes or closes, including the settings that turn off GPU acceleration.
+- Homebrew cask uses `postflight_steps`, so `brew` no longer warns that the cask uses a deprecated `postflight` block.
+
 ## [0.1.3] - 2026-12-02
 
 - Editor window with tabs: the "editor" button in the sidebar opens one editor above the agent terminal, and files opened from the Explorer (double click) or Changes open as tabs in it. Tabs show unsaved changes and can be closed, reordered and closed with Cmd/Ctrl+W.
