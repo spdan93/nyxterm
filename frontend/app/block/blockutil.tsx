@@ -42,6 +42,9 @@ export function blockViewToIcon(view: string): string {
     if (view == "processviewer") {
         return "microchip";
     }
+    if (view == "blockgroup") {
+        return "pen-to-square";
+    }
     return "square";
 }
 
@@ -66,6 +69,9 @@ export function blockViewToName(view: string): string {
     }
     if (view == "processviewer") {
         return "Processes";
+    }
+    if (view == "blockgroup") {
+        return "Editor";
     }
     return view;
 }

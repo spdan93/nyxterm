@@ -84,6 +84,10 @@ type MetaTSType struct {
 
 	ProjectExplorerTarget string `json:"projectexplorer:target,omitempty"`
 
+	BlockGroupClear  bool   `json:"blockgroup:*,omitempty"`
+	BlockGroupKind   string `json:"blockgroup:kind,omitempty"` // "editor" or "terminal"
+	BlockGroupActive string `json:"blockgroup:active,omitempty"`
+
 	GitDiffClear  bool   `json:"gitdiff:*,omitempty"`
 	GitDiffRoot   string `json:"gitdiff:root,omitempty"`
 	GitDiffPath   string `json:"gitdiff:path,omitempty"`

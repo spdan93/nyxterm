@@ -3,7 +3,7 @@
 
 import { openShortcutHelp } from "@/app/commands/shortcuthelp";
 import { Tooltip } from "@/app/element/tooltip";
-import { openProjectLayout } from "@/app/view/projectexplorer/projectlayout";
+import { openEditorWindow, openProjectLayout } from "@/app/view/projectexplorer/projectlayout";
 import { useWaveEnv, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { shouldIncludeWidgetForWorkspace } from "@/app/workspace/widgetfilter";
 import { cn, fireAndForget, isBlank, makeIconClass } from "@/util/util";
@@ -52,6 +52,10 @@ async function handleWidgetSelect(widget: WidgetConfigType, env: WidgetsEnv) {
     const blockDef = widget.blockdef;
     if (blockDef?.meta?.view === "projectexplorer" && isBlank(blockDef.meta.file)) {
         fireAndForget(() => openProjectLayout());
+        return;
+    }
+    if (blockDef?.meta?.view === "blockgroup" && blockDef.meta["blockgroup:kind"] === "editor") {
+        fireAndForget(() => openEditorWindow());
         return;
     }
     env.createBlock(blockDef, widget.magnified);

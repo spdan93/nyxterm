@@ -3,13 +3,14 @@
 
 import {
     BlockComponentModel2,
+    BlockNodeModel,
     BlockProps,
     FullBlockProps,
     FullSubBlockProps,
     SubBlockProps,
 } from "@/app/block/blocktypes";
-import { useTabModel } from "@/app/store/tab-model";
-import { useWaveEnv } from "@/app/waveenv/waveenv";
+import { TabModel, useTabModel } from "@/app/store/tab-model";
+import { useWaveEnv, WaveEnv } from "@/app/waveenv/waveenv";
 import { ErrorBoundary } from "@/element/errorboundary";
 import { CenteredDiv } from "@/element/quickelems";
 import { useDebouncedNodeInnerRect } from "@/layout/index";
@@ -25,6 +26,35 @@ import "./block.scss";
 import { BlockEnv } from "./blockenv";
 import { BlockFrame } from "./blockframe";
 import { makeViewModel } from "./blockregistry";
+
+// A block moving between the layout and a block group mounts its new view before the old one unmounts,
+// so only drop the registry entry if it still belongs to the view that is going away.
+function unregisterOwnBlockModel(blockId: string, viewModel: ViewModel) {
+    if (getBlockComponentModel(blockId)?.viewModel !== viewModel) {
+        return;
+    }
+    unregisterBlockComponentModel(blockId);
+}
+
+// The registry also memoizes the view model across renders. A model is only reused by the node it was
+// made for: when a block moves between the layout and a block group, the new node renders while the old
+// one is still mounted, and must get a fresh model instead of the one the old node is about to dispose.
+function getOrMakeViewModel(
+    nodeModel: BlockNodeModel,
+    viewType: string,
+    tabModel: TabModel,
+    waveEnv: WaveEnv,
+    allowOtherNode: boolean
+): ViewModel {
+    const bcm = getBlockComponentModel(nodeModel.blockId);
+    if (bcm?.viewModel != null && (allowOtherNode || bcm.nodeModel == null || bcm.nodeModel === nodeModel)) {
+        return bcm.viewModel;
+    }
+    // viewModel gets the full waveEnv
+    const viewModel = makeViewModel(nodeModel.blockId, viewType, nodeModel, tabModel, waveEnv);
+    registerBlockComponentModel(nodeModel.blockId, { viewModel, nodeModel });
+    return viewModel;
+}
 
 function getViewElem(
     blockId: string,
@@ -271,16 +301,10 @@ const BlockInner = memo((props: BlockProps & { viewType: string }) => {
     counterInc("render-Block-" + props.nodeModel?.blockId?.substring(0, 8));
     const tabModel = useTabModel();
     const waveEnv = useWaveEnv();
-    const bcm = getBlockComponentModel(props.nodeModel.blockId);
-    let viewModel = bcm?.viewModel;
-    if (viewModel == null) {
-        // viewModel gets the full waveEnv
-        viewModel = makeViewModel(props.nodeModel.blockId, props.viewType, props.nodeModel, tabModel, waveEnv);
-        registerBlockComponentModel(props.nodeModel.blockId, { viewModel });
-    }
+    const viewModel = getOrMakeViewModel(props.nodeModel, props.viewType, tabModel, waveEnv, props.preview);
     useEffect(() => {
         return () => {
-            unregisterBlockComponentModel(props.nodeModel.blockId);
+            unregisterOwnBlockModel(props.nodeModel.blockId, viewModel);
             viewModel?.dispose?.();
         };
     }, []);
@@ -306,16 +330,10 @@ const SubBlockInner = memo((props: SubBlockProps & { viewType: string }) => {
     counterInc("render-Block-" + props.nodeModel.blockId?.substring(0, 8));
     const tabModel = useTabModel();
     const waveEnv = useWaveEnv();
-    const bcm = getBlockComponentModel(props.nodeModel.blockId);
-    let viewModel = bcm?.viewModel;
-    if (viewModel == null) {
-        // viewModel gets the full waveEnv
-        viewModel = makeViewModel(props.nodeModel.blockId, props.viewType, props.nodeModel, tabModel, waveEnv);
-        registerBlockComponentModel(props.nodeModel.blockId, { viewModel });
-    }
+    const viewModel = getOrMakeViewModel(props.nodeModel, props.viewType, tabModel, waveEnv, false);
     useEffect(() => {
         return () => {
-            unregisterBlockComponentModel(props.nodeModel.blockId);
+            unregisterOwnBlockModel(props.nodeModel.blockId, viewModel);
             viewModel?.dispose?.();
         };
     }, []);

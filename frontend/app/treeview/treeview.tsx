@@ -478,7 +478,16 @@ export const TreeView = forwardRef<TreeViewRef, TreeViewProps>((props, ref) => {
                                     height: rowHeight,
                                     transform: `translateY(${virtualRow.start}px)`,
                                 }}
-                                onClick={() => row.kind === "node" && commitSelection(row.id)}
+                                onClick={(event: MouseEvent<HTMLDivElement>) => {
+                                    if (row.kind !== "node") {
+                                        return;
+                                    }
+                                    commitSelection(row.id);
+                                    // folders toggle on the first click only, so a double click doesn't undo it
+                                    if (row.isDirectory && event.detail <= 1) {
+                                        toggleExpand(row.id);
+                                    }
+                                }}
                                 onContextMenu={(event: MouseEvent<HTMLDivElement>) => {
                                     if (row.kind !== "node" || row.node == null || onContextMenu == null) {
                                         return;
@@ -493,7 +502,6 @@ export const TreeView = forwardRef<TreeViewRef, TreeViewProps>((props, ref) => {
                                         return;
                                     }
                                     if (row.isDirectory) {
-                                        toggleExpand(row.id);
                                         return;
                                     }
                                     if (row.node != null) {

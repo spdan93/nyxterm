@@ -4,6 +4,10 @@
 .message-modal {
     min-width: 400px;
 
+    .content-wrapper .modal-content {
+        padding-bottom: 12px;
+    }
+
     footer {
         padding: 10px;
     }

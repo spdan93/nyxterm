@@ -92,6 +92,8 @@ declare global {
         getUpdaterStatus: () => UpdaterStatus; // get-app-update-status
         getUpdaterChannel: () => string; // get-updater-channel
         installAppUpdate: () => void; // install-app-update
+        checkForAppUpdate: () => Promise<AppUpdateInfo>; // check-for-app-update
+        onShowAppUpdate: (callback: (info: AppUpdateInfo) => void) => void; // show-app-update
         onMenuItemAbout: (callback: () => void) => void; // menu-item-about
         updateWindowControlsOverlay: (rect: Dimensions) => void; // update-window-controls-overlay
         onReinjectKey: (callback: (waveEvent: WaveKeyboardEvent) => void) => void; // reinject-key
@@ -347,6 +349,15 @@ declare global {
 
     type UpdaterStatus = "up-to-date" | "checking" | "downloading" | "ready" | "available" | "error" | "installing";
 
+    type AppUpdateInfo = {
+        status: "available" | "up-to-date" | "error";
+        currentversion: string;
+        latestversion?: string;
+        url?: string;
+        command?: string;
+        error?: string;
+    };
+
     // jotai doesn't export this type :/
     type Loadable<T> = { state: "loading" } | { state: "hasData"; data: T } | { state: "hasError"; error: unknown };
 
@@ -367,6 +378,7 @@ declare global {
     type BlockComponentModel = {
         openSwitchConnection?: () => void;
         viewModel: ViewModel;
+        nodeModel?: BlockNodeModel;
     };
 
     type ConnStatusType = "connected" | "connecting" | "disconnected" | "error" | "init";

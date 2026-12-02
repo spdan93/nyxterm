@@ -155,6 +155,13 @@ function uxCloseBlock(blockId: string) {
 }
 
 function genericClose() {
+    // in an editor or terminal window, close the current file/shell rather than the whole window
+    const focusedModel = getBlockComponentModel(getFocusedBlockInStaticTab())?.viewModel as ViewModel & {
+        closeActiveChild?: () => boolean;
+    };
+    if (focusedModel?.closeActiveChild?.()) {
+        return;
+    }
     const blockCount = getStaticTabBlockCount();
     if (blockCount === 0) {
         simpleCloseStaticTab();

@@ -57,6 +57,7 @@ type WshRpcInterface interface {
 	CreateSubBlockCommand(ctx context.Context, data CommandCreateSubBlockData) (waveobj.ORef, error)
 	DeleteBlockCommand(ctx context.Context, data CommandDeleteBlockData) error
 	DeleteSubBlockCommand(ctx context.Context, data CommandDeleteBlockData) error
+	MoveBlockCommand(ctx context.Context, data CommandMoveBlockData) error
 	WaitForRouteCommand(ctx context.Context, data CommandWaitForRouteData) (bool, error)
 
 	EventPublishCommand(ctx context.Context, data wps.WaveEvent) error
@@ -288,6 +289,13 @@ type CommandCreateBlockData struct {
 type CommandCreateSubBlockData struct {
 	ParentBlockId string            `json:"parentblockid"`
 	BlockDef      *waveobj.BlockDef `json:"blockdef"`
+}
+
+// Moves a block between its tab and a block group (or between groups) inside the same tab. Only the
+// object tree changes: the caller updates the tab layout, so the block's running process is kept.
+type CommandMoveBlockData struct {
+	BlockId    string `json:"blockid"`
+	ParentORef string `json:"parentoref"`
 }
 
 type CommandControllerResyncData struct {

@@ -1,11 +1,20 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createBlockSplitHorizontally, replaceBlock } from "@/app/store/global";
+import { createBlockSplitHorizontally } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import * as WOS from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { TreeNodeData } from "@/app/treeview/treeview";
+import {
+    BlockGroupView,
+    createEditorBeside,
+    findGroupInTab,
+    getLayoutBlockId,
+    GroupKindEditor,
+    makeEditorGroupDef,
+    openInEditorGroup,
+} from "@/app/view/blockgroup/blockgroup-util";
 import { makeGitDecorations } from "@/app/view/git/git-util";
 import { GitChangesViewModel, joinRepoPath } from "@/app/view/git/gitchanges";
 import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
@@ -92,10 +101,11 @@ export class ProjectExplorerViewModel implements ViewModel {
     // "git status" per explorer no matter which tab is showing.
     gitModel: GitChangesViewModel;
 
-    // Files and diffs open in a single editor block, which is reused for later opens (like VS Code's
-    // preview editor) so the tab doesn't fill up with one block per click. In the project layout it sits
-    // above the agent terminal named by projectexplorer:target; otherwise it goes beside the explorer.
+    // Files and diffs open as tabs of a single editor window (a block group), so the tab doesn't fill up
+    // with one block per file. In the project layout it sits above the agent terminal named by
+    // projectexplorer:target; otherwise it goes beside the explorer.
     editorBlockId: string = null;
+    editorGroupPromise: Promise<string> = null;
     loadEpoch = 0;
     searchEpoch = 0;
     lastRecordedRoot: string = null;
@@ -335,26 +345,47 @@ export class ProjectExplorerViewModel implements ViewModel {
         return globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockId)))?.meta?.view;
     }
 
+    isEditorGroup(blockId: string): boolean {
+        if (!this.isBlockAlive(blockId)) {
+            return false;
+        }
+        const meta = globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockId)))?.meta;
+        return meta?.view === BlockGroupView && meta?.["blockgroup:kind"] === GroupKindEditor;
+    }
+
+    // Files and diffs open as tabs of the tab's editor window. In the project layout a new editor goes
+    // above the agent terminal named by projectexplorer:target (which may now live inside a terminal
+    // window); otherwise it goes beside the explorer.
+    async ensureEditorGroup(): Promise<string> {
+        if (this.isEditorGroup(this.editorBlockId)) {
+            return this.editorBlockId;
+        }
+        const existing = findGroupInTab(GroupKindEditor);
+        if (existing != null) {
+            this.editorBlockId = existing;
+            return existing;
+        }
+        const targetId = getLayoutBlockId(
+            globalStore.get(this.env.getBlockMetaKeyAtom(this.blockId, "projectexplorer:target"))
+        );
+        if (targetId != null) {
+            this.editorBlockId = await openInEditorSlot(targetId, makeEditorGroupDef());
+        } else {
+            this.editorBlockId = await createEditorBeside(this.blockId);
+        }
+        return this.editorBlockId;
+    }
+
     openInEditor(blockDef: BlockDef) {
         fireAndForget(async () => {
-            if (this.isBlockAlive(this.editorBlockId)) {
-                // a block's view model is created once, so switching preview <-> gitdiff needs a new block
-                if (this.getBlockView(this.editorBlockId) === blockDef.meta.view) {
-                    await this.env.rpc.SetMetaCommand(TabRpcClient, {
-                        oref: `block:${this.editorBlockId}`,
-                        meta: blockDef.meta,
-                    });
-                    return;
-                }
-                this.editorBlockId = await replaceBlock(this.editorBlockId, blockDef, false);
-                return;
+            // two quick double-clicks must not create two editor windows
+            if (this.editorGroupPromise == null) {
+                this.editorGroupPromise = this.ensureEditorGroup().finally(() => {
+                    this.editorGroupPromise = null;
+                });
             }
-            const targetId = globalStore.get(this.env.getBlockMetaKeyAtom(this.blockId, "projectexplorer:target"));
-            if (this.isBlockAlive(targetId)) {
-                this.editorBlockId = await openInEditorSlot(targetId, blockDef);
-                return;
-            }
-            this.editorBlockId = await createBlockSplitHorizontally(blockDef, this.blockId, "after");
+            const groupId = await this.editorGroupPromise;
+            await openInEditorGroup(groupId, blockDef);
         });
     }
 

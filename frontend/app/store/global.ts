@@ -51,6 +51,13 @@ function initGlobal(initOpts: GlobalInitOptions) {
     } catch (e) {
         console.log("failed to initialize onMenuItemAbout handler", e);
     }
+    try {
+        getApi().onShowAppUpdate((info) => {
+            modalsModel.pushModal("UpdateModal", { info });
+        });
+    } catch (e) {
+        console.log("failed to initialize onShowAppUpdate handler", e);
+    }
 }
 
 function initGlobalWaveEventSubs(initOpts: WaveInitOpts) {

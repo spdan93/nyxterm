@@ -184,6 +184,12 @@ function createWaveValueObject<T extends WaveObj>(oref: string, shouldFetch: boo
             }
         }
         wov.pendingPromise = null;
+        // an update event can land while the fetch is in flight; don't let the older fetched copy replace it
+        const curValue: WaveObjectDataItemType<WaveObj> = globalStore.get(wov.dataAtom);
+        if (curValue.value != null && val != null && curValue.value.version > val.version) {
+            globalStore.set(wov.dataAtom, { value: curValue.value, loading: false });
+            return;
+        }
         globalStore.set(wov.dataAtom, { value: val, loading: false });
         console.log("WaveObj resolved", oref, Date.now() - startTs + "ms");
     });

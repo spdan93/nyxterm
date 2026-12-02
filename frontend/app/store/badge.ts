@@ -83,7 +83,9 @@ function clearAllBadges(env?: BadgeEnv) {
 function clearBadgesForTab(tabId: string, env?: BadgeEnv) {
     const tabAtom = WOS.getWaveObjectAtom<Tab>(WOS.makeORef("tab", tabId));
     const tab = globalStore.get(tabAtom);
-    const blockIds = (tab as Tab)?.blockids ?? [];
+    const blockIds = withSubBlockIds((tab as Tab)?.blockids ?? [], (blockId) =>
+        globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockId)))
+    );
     for (const blockId of blockIds) {
         const oref = WOS.makeORef("block", blockId);
         const badgeAtom = BadgeMap.get(oref);
@@ -91,6 +93,17 @@ function clearBadgesForTab(tabId: string, env?: BadgeEnv) {
             clearBadgeInternal(oref, env);
         }
     }
+}
+
+// Terminals inside a terminal window are sub-blocks of it, not blocks of the tab, but their badges
+// (e.g. an agent that finished) still belong to the tab.
+function withSubBlockIds(blockIds: string[], getBlock: (blockId: string) => Block): string[] {
+    const rtn: string[] = [];
+    for (const blockId of blockIds) {
+        rtn.push(blockId);
+        rtn.push(...(getBlock(blockId)?.subblockids ?? []));
+    }
+    return rtn;
 }
 
 function getBadgeAtom(oref: string): PrimitiveAtom<Badge> {
@@ -126,7 +139,12 @@ function getTabBadgeAtom(tabId: string, env?: TabBadgesEnv): Atom<Badge[]> {
     const tabAtom = env != null ? env.wos.getWaveObjectAtom<Tab>(tabOref) : WOS.getWaveObjectAtom<Tab>(tabOref);
     rtn = atom((get) => {
         const tab = get(tabAtom);
-        const blockIds = tab?.blockids ?? [];
+        const blockIds = withSubBlockIds(tab?.blockids ?? [], (blockId) => {
+            const blockOref = WOS.makeORef("block", blockId);
+            return get(
+                env != null ? env.wos.getWaveObjectAtom<Block>(blockOref) : WOS.getWaveObjectAtom<Block>(blockOref)
+            );
+        });
         const badges: Badge[] = [];
         for (const blockId of blockIds) {
             const badge = get(getBadgeAtom(WOS.makeORef("block", blockId)));

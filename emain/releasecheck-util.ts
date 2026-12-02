@@ -46,10 +46,11 @@ export function isNewerVersion(latest: string, current: string): boolean {
 
 export function getUpgradeCommand(platform: string): string {
     if (platform == "darwin") {
-        return "brew upgrade --cask nyxterm";
+        // without "brew update" first, brew may still see the old cask version from the tap
+        return "brew update && brew upgrade --cask nyxterm";
     }
     if (platform == "win32") {
-        return "scoop update nyxterm";
+        return "scoop update; scoop update nyxterm";
     }
     return LinuxInstallCmd;
 }

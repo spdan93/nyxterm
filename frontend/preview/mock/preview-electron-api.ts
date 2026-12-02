@@ -29,6 +29,8 @@ const previewElectronApi: ElectronApi = {
     getUpdaterStatus: () => "up-to-date",
     getUpdaterChannel: () => "",
     installAppUpdate: () => {},
+    checkForAppUpdate: () => Promise.resolve({ status: "up-to-date", currentversion: "0.0.0" }),
+    onShowAppUpdate: (_callback: (info: AppUpdateInfo) => void) => {},
     onMenuItemAbout: (_callback: () => void) => {},
     updateWindowControlsOverlay: (_rect: Dimensions) => {},
     onReinjectKey: (_callback: (waveEvent: WaveKeyboardEvent) => void) => {},

@@ -13,7 +13,7 @@ const MessageModal = ({ children }: { children: ReactNode }) => {
     }
 
     return (
-        <Modal className="message-modal" onOk={() => closeModal()} onClose={() => closeModal()}>
+        <Modal className="message-modal pt-6 pb-4 px-5" onOk={() => closeModal()} onClose={() => closeModal()}>
             {children}
         </Modal>
     );

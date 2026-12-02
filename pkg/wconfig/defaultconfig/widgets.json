@@ -31,6 +31,17 @@
             }
         }
     },
+    "defwidget@editor": {
+        "display:order": -3.6,
+        "icon": "pen-to-square",
+        "label": "editor",
+        "blockdef": {
+            "meta": {
+                "view": "blockgroup",
+                "blockgroup:kind": "editor"
+            }
+        }
+    },
     "defwidget@web": {
         "display:order": -3,
         "icon": "globe",

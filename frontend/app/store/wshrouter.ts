@@ -143,7 +143,12 @@ class WshRouter {
         this.routeMap.set(routeId, client);
     }
 
-    unregisterRoute(routeId: string) {
+    // Pass the client to only remove the route if it is still the one registered (a block that moves
+    // between the layout and a block group registers its new client before the old one is disposed).
+    unregisterRoute(routeId: string, client?: AbstractWshClient) {
+        if (client != null && this.routeMap.get(routeId) !== client) {
+            return;
+        }
         dlog("unregister route: ", routeId);
         // unannounce
         const unannounceMsg: RpcMessage = {

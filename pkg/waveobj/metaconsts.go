@@ -80,6 +80,10 @@ const (
 
 	MetaKey_ProjectExplorerTarget            = "projectexplorer:target"
 
+	MetaKey_BlockGroupClear                  = "blockgroup:*"
+	MetaKey_BlockGroupKind                   = "blockgroup:kind"
+	MetaKey_BlockGroupActive                 = "blockgroup:active"
+
 	MetaKey_GitDiffClear                     = "gitdiff:*"
 	MetaKey_GitDiffRoot                      = "gitdiff:root"
 	MetaKey_GitDiffPath                      = "gitdiff:path"

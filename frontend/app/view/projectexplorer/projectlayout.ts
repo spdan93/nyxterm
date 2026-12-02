@@ -7,6 +7,14 @@ import { getBlockDir, resolveTabDir, TabDir } from "@/app/store/tabdir";
 import * as WOS from "@/app/store/wos";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import {
+    BlockGroupView,
+    findGroupInTab,
+    getLayoutBlockId,
+    GroupKindEditor,
+    GroupKindTerminal,
+    makeEditorGroupDef,
+} from "@/app/view/blockgroup/blockgroup-util";
 import { getLayoutModelForStaticTab, LayoutModel, LayoutTreeActionType } from "@/layout/index";
 import { LayoutTreeFocusNodeAction, LayoutTreeResizeNodeAction } from "@/layout/lib/types";
 
@@ -51,12 +59,33 @@ function focusBlock(blockId: string) {
     layoutModel.treeReducer(action);
 }
 
+// A terminal window (block group) counts as a terminal: its active shell stands in for it.
+function asTerminal(blockId: string): string {
+    const meta = getBlockMeta(blockId);
+    if (meta?.view === "term") {
+        return blockId;
+    }
+    if (meta?.view !== BlockGroupView || meta?.["blockgroup:kind"] !== GroupKindTerminal) {
+        return null;
+    }
+    const childIds = globalStore.get(WOS.getWaveObjectAtom<Block>(WOS.makeORef("block", blockId)))?.subblockids ?? [];
+    const active = meta["blockgroup:active"];
+    return active != null && childIds.includes(active) ? active : (childIds[childIds.length - 1] ?? null);
+}
+
 function findMainTerminal(layoutModel: LayoutModel, blockIds: string[]): string {
     const focusedId = globalStore.get(layoutModel.focusedNode)?.data?.blockId;
-    if (focusedId != null && getBlockMeta(focusedId)?.view === "term") {
-        return focusedId;
+    const focusedTerm = focusedId != null ? asTerminal(focusedId) : null;
+    if (focusedTerm != null) {
+        return focusedTerm;
     }
-    return blockIds.find((id) => getBlockMeta(id)?.view === "term") ?? null;
+    for (const id of blockIds) {
+        const termId = asTerminal(id);
+        if (termId != null) {
+            return termId;
+        }
+    }
+    return null;
 }
 
 function resolveProjectDir(mainTermId: string): TabDir {
@@ -88,6 +117,7 @@ export async function openProjectLayout() {
             meta: { view: "term", controller: "shell", "cmd:cwd": dir, connection },
         });
     }
+    const mainLayoutId = getLayoutBlockId(mainTermId) ?? mainTermId;
     const explorerId = await createBlockSplitHorizontally(
         {
             meta: {
@@ -97,12 +127,12 @@ export async function openProjectLayout() {
                 "projectexplorer:target": mainTermId,
             },
         },
-        mainTermId,
+        mainLayoutId,
         "before"
     );
     resizeBlocks([
         { blockId: explorerId, size: SideColumnSize },
-        { blockId: mainTermId, size: MainColumnSize },
+        { blockId: mainLayoutId, size: MainColumnSize },
     ]);
     const auxTermId = await createBlockSplitVertically(
         { meta: { view: "term", controller: "shell", "cmd:cwd": dir, connection } },
@@ -113,7 +143,7 @@ export async function openProjectLayout() {
         { blockId: explorerId, size: ExplorerSize },
         { blockId: auxTermId, size: AuxTermSize },
     ]);
-    focusBlock(mainTermId);
+    focusBlock(mainLayoutId);
 }
 
 export async function openInEditorSlot(targetBlockId: string, blockDef: BlockDef): Promise<string> {
@@ -123,6 +153,23 @@ export async function openInEditorSlot(targetBlockId: string, blockDef: BlockDef
         { blockId: targetBlockId, size: EditorTermSize },
     ]);
     return editorId;
+}
+
+// The sidebar's "editor" entry: focuses the tab's editor window, or opens an empty one. With the project
+// layout it goes in the editor slot above the agent terminal, like files opened from the explorer.
+export async function openEditorWindow(): Promise<string> {
+    const existing = findGroupInTab(GroupKindEditor);
+    if (existing != null) {
+        focusBlock(existing);
+        return existing;
+    }
+    const layoutModel = getLayoutModelForStaticTab();
+    const explorerId = getTabBlockIds(layoutModel).find((id) => getBlockMeta(id)?.view === "projectexplorer");
+    const targetId = getLayoutBlockId(getBlockMeta(explorerId)?.["projectexplorer:target"]);
+    if (targetId != null) {
+        return openInEditorSlot(targetId, makeEditorGroupDef());
+    }
+    return createBlock(makeEditorGroupDef());
 }
 
 const PendingLayoutWaitMs = 15000;

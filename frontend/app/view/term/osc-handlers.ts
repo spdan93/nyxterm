@@ -313,6 +313,7 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
         case "M":
             if (cmd.data.shell) {
                 rtInfo["shell:type"] = cmd.data.shell;
+                globalStore.set(termWrap.shellTypeAtom, cmd.data.shell);
             }
             if (cmd.data.shellversion) {
                 rtInfo["shell:version"] = cmd.data.shellversion;

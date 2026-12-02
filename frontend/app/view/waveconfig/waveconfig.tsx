@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
+import { checkForUpdatesAndShow } from "@/app/modals/updatemodal";
 import { globalStore } from "@/app/store/jotaiStore";
 import { tryReinjectKey } from "@/app/store/keymodel";
 import { CodeEditor } from "@/app/view/codeeditor/lazyeditors";
@@ -12,7 +13,36 @@ import { adaptFromReactOrNativeKeyEvent, checkKeyPressed, keydownWrapper } from 
 import { cn } from "@/util/util";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
-import { memo, useCallback, useEffect } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
+
+const UpdatesFooter = memo(() => {
+    const env = useWaveEnv<WaveConfigEnv>();
+    const fullConfig = useAtomValue(env.atoms.fullConfigAtom);
+    const [checking, setChecking] = useState(false);
+
+    const onCheck = () => {
+        setChecking(true);
+        checkForUpdatesAndShow()
+            .catch((e) => console.log("update check failed", e))
+            .finally(() => setChecking(false));
+    };
+
+    return (
+        <div className="mt-auto px-4 py-3 border-t border-border flex flex-col gap-2">
+            <div className="text-xs text-muted">NyxTerm {fullConfig?.version ?? ""}</div>
+            <button
+                className="px-2 py-1 rounded text-xs bg-accent/80 text-primary hover:bg-accent transition-colors cursor-pointer disabled:opacity-60"
+                onClick={onCheck}
+                disabled={checking}
+            >
+                <i className={checking ? "fa fa-spinner fa-spin mr-1" : "fa fa-rotate mr-1"} />
+                {checking ? "Checking..." : "Check for Updates"}
+            </button>
+        </div>
+    );
+});
+
+UpdatesFooter.displayName = "UpdatesFooter";
 
 interface ConfigSidebarProps {
     model: WaveConfigViewModel;
@@ -93,6 +123,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                     ))}
                 </>
             )}
+            <UpdatesFooter />
         </div>
     );
 });

@@ -217,7 +217,7 @@ export function getResolvedUpdateChannel(): string {
 
 ipcMain.on("install-app-update", () => {
     if (releaseChecker?.status == "available") {
-        fireAndForget(() => releaseChecker.showUpdateDialog());
+        releaseChecker.showUpdateScreen();
         return;
     }
     fireAndForget(updater?.promptToInstallUpdate.bind(updater));

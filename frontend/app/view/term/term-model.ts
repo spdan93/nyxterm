@@ -10,6 +10,13 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { makeFeBlockRouteId } from "@/app/store/wshrouter";
 import { DefaultRouter, TabRpcClient } from "@/app/store/wshrpcutil";
+import {
+    addChildToGroup,
+    getParentGroupId,
+    GroupKindTerminal,
+    wrapBlockInGroup,
+} from "@/app/view/blockgroup/blockgroup-util";
+import { getAgentInfo } from "@/app/view/term/agentresume-util";
 import { TerminalView } from "@/app/view/term/term";
 import { TermWshClient } from "@/app/view/term/term-wsh";
 import { VDomModel } from "@/app/view/vdom/vdom-model";
@@ -33,7 +40,7 @@ import {
 import * as services from "@/store/services";
 import * as keyutil from "@/util/keyutil";
 import { isMacOS, isWindows } from "@/util/platformutil";
-import { boundNumber, fireAndForget, stringToBase64 } from "@/util/util";
+import { boundNumber, fireAndForget, isBlank, stringToBase64 } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import { computeTheme, isLikelyOnSameHost, trimTerminalSelection } from "./termutil";
@@ -45,6 +52,9 @@ export class TermViewModel implements ViewModel {
     tabModel: TabModel;
     connected: boolean;
     termRef: React.RefObject<TermWrap> = { current: null };
+    termWrapAtom: jotai.PrimitiveAtom<TermWrap> = jotai.atom(null) as jotai.PrimitiveAtom<TermWrap>;
+    // name shown in a terminal window's list: the running agent or command, else the shell
+    displayNameAtom: jotai.Atom<string>;
     blockAtom: jotai.Atom<Block>;
     termMode: jotai.Atom<string>;
     blockId: string;
@@ -230,6 +240,22 @@ export class TermViewModel implements ViewModel {
             return true;
         });
         this.filterOutNowsh = jotai.atom(false);
+        this.displayNameAtom = jotai.atom((get) => {
+            const termWrap = get(this.termWrapAtom);
+            const isCmd = get(this.isCmdController);
+            const meta = get(this.blockAtom)?.meta;
+            if (isCmd && meta?.cmd) {
+                return getAgentInfo(meta.cmd)?.name ?? meta.cmd.split(/\s+/)[0];
+            }
+            if (termWrap == null) {
+                return "terminal";
+            }
+            const lastCmd = get(termWrap.lastCommandAtom);
+            if (get(termWrap.shellIntegrationStatusAtom) === "running-command" && lastCmd) {
+                return getAgentInfo(lastCmd)?.name ?? lastCmd.trim().split(/\s+/)[0];
+            }
+            return get(termWrap.shellTypeAtom) ?? "terminal";
+        });
         this.termBPMAtom = getOverrideConfigAtom(blockId, "term:allowbracketedpaste");
         this.termThemeNameAtom = useBlockAtom(blockId, "termthemeatom", () => {
             return jotai.atom<string>((get) => {
@@ -280,6 +306,18 @@ export class TermViewModel implements ViewModel {
             const connStatus = get(this.connStatus);
             const isCmd = get(this.isCmdController);
             const rtn: IconButtonDecl[] = [];
+
+            if (!isCmd && get(this.termMode) !== "vdom") {
+                rtn.push({
+                    elemtype: "iconbutton",
+                    icon: "plus",
+                    title: "New Terminal in This Window",
+                    click: (e) => {
+                        e?.stopPropagation();
+                        fireAndForget(() => this.newTerminalInWindow());
+                    },
+                });
+            }
 
             if (get(getSettingsKeyAtom("debug:webglstatus"))) {
                 const webglButton = this.getWebGlIconButton(get);
@@ -528,7 +566,7 @@ export class TermViewModel implements ViewModel {
     }
 
     dispose() {
-        DefaultRouter.unregisterRoute(makeFeBlockRouteId(this.blockId));
+        DefaultRouter.unregisterRoute(makeFeBlockRouteId(this.blockId), this.termWshClient);
         this.shellProcStatusUnsubFn?.();
         this.blockJobStatusUnsubFn?.();
         this.termBPMUnsubFn?.();
@@ -714,6 +752,24 @@ export class TermViewModel implements ViewModel {
             oref: WOS.makeORef("block", this.blockId),
             meta: { "term:theme": themeName },
         });
+    }
+
+    // VS Code style: the "+" adds a shell to this window instead of opening another block. A plain
+    // terminal first becomes a terminal window (a block group) holding itself.
+    async newTerminalInWindow() {
+        const block = globalStore.get(this.blockAtom);
+        const meta: MetaType = { view: "term", controller: "shell" };
+        if (!isBlank(block?.meta?.["cmd:cwd"])) {
+            meta["cmd:cwd"] = block.meta["cmd:cwd"];
+        }
+        if (!isBlank(block?.meta?.connection)) {
+            meta.connection = block.meta.connection;
+        }
+        let groupId = getParentGroupId(this.blockId);
+        if (groupId == null) {
+            groupId = await wrapBlockInGroup(this.blockId, GroupKindTerminal);
+        }
+        await addChildToGroup(groupId, { meta });
     }
 
     async forceRestartController() {

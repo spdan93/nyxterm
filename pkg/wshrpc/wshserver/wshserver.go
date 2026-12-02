@@ -296,10 +296,13 @@ func (ws *WshServer) CreateBlockCommand(ctx context.Context, data wshrpc.Command
 
 func (ws *WshServer) CreateSubBlockCommand(ctx context.Context, data wshrpc.CommandCreateSubBlockData) (*waveobj.ORef, error) {
 	parentBlockId := data.ParentBlockId
+	ctx = waveobj.ContextWithUpdates(ctx)
 	blockData, err := wcore.CreateSubBlock(ctx, parentBlockId, data.BlockDef)
 	if err != nil {
 		return nil, fmt.Errorf("error creating block: %w", err)
 	}
+	// block groups render their children from the parent's subblockids, so the frontend needs this update
+	wps.Broker.SendUpdateEvents(waveobj.ContextGetUpdatesRtn(ctx))
 	blockRef := &waveobj.ORef{OType: waveobj.OType_Block, OID: blockData.OID}
 	return blockRef, nil
 }
@@ -462,10 +465,29 @@ func (ws *WshServer) DeleteSubBlockCommand(ctx context.Context, data wshrpc.Comm
 	if data.BlockId == "" {
 		return fmt.Errorf("blockid is required")
 	}
+	ctx = waveobj.ContextWithUpdates(ctx)
 	err := wcore.DeleteBlock(ctx, data.BlockId, false)
 	if err != nil {
 		return fmt.Errorf("error deleting block: %w", err)
 	}
+	wps.Broker.SendUpdateEvents(waveobj.ContextGetUpdatesRtn(ctx))
+	return nil
+}
+
+func (ws *WshServer) MoveBlockCommand(ctx context.Context, data wshrpc.CommandMoveBlockData) error {
+	if data.BlockId == "" {
+		return fmt.Errorf("blockid is required")
+	}
+	newParent, err := waveobj.ParseORef(data.ParentORef)
+	if err != nil {
+		return fmt.Errorf("invalid parentoref: %w", err)
+	}
+	ctx = waveobj.ContextWithUpdates(ctx)
+	err = wcore.MoveBlock(ctx, data.BlockId, newParent)
+	if err != nil {
+		return err
+	}
+	wps.Broker.SendUpdateEvents(waveobj.ContextGetUpdatesRtn(ctx))
 	return nil
 }
 

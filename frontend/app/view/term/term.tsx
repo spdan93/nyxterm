@@ -324,6 +324,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         );
         (window as any).term = termWrap;
         model.termRef.current = termWrap;
+        globalStore.set(model.termWrapAtom, termWrap);
         setTermWrapInst(termWrap);
         const rszObs = new ResizeObserver(() => {
             termWrap.handleResize_debounced();
@@ -342,6 +343,9 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         return () => {
             termWrap.dispose();
             rszObs.disconnect();
+            if (globalStore.get(model.termWrapAtom) === termWrap) {
+                globalStore.set(model.termWrapAtom, null);
+            }
             setTermWrapInst(null);
         };
     }, [blockId, termSettings, termFontSize, connFontFamily]);

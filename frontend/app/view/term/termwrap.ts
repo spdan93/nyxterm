@@ -111,6 +111,7 @@ export class TermWrap {
     promptMarkers: TermTypes.IMarker[] = [];
     shellIntegrationStatusAtom: jotai.PrimitiveAtom<ShellIntegrationStatus | null>;
     lastCommandAtom: jotai.PrimitiveAtom<string | null>;
+    shellTypeAtom: jotai.PrimitiveAtom<string | null>;
     claudeCodeActiveAtom: jotai.PrimitiveAtom<boolean>;
     // agent command that was running when the app last closed; shown as a "resume" banner until used or dismissed
     resumeAgentCmdAtom: jotai.PrimitiveAtom<string>;
@@ -154,6 +155,7 @@ export class TermWrap {
         this.promptMarkers = [];
         this.shellIntegrationStatusAtom = jotai.atom(null) as jotai.PrimitiveAtom<ShellIntegrationStatus | null>;
         this.lastCommandAtom = jotai.atom(null) as jotai.PrimitiveAtom<string | null>;
+        this.shellTypeAtom = jotai.atom(null) as jotai.PrimitiveAtom<string | null>;
         this.claudeCodeActiveAtom = jotai.atom(false);
         this.resumeAgentCmdAtom = jotai.atom(null) as jotai.PrimitiveAtom<string>;
         this.webglEnabledAtom = jotai.atom(false) as jotai.PrimitiveAtom<boolean>;
@@ -468,6 +470,7 @@ export class TermWrap {
                 globalStore.set(this.shellIntegrationStatusAtom, null);
             }
 
+            globalStore.set(this.shellTypeAtom, rtInfo?.["shell:type"] || null);
             const lastCmd = rtInfo ? rtInfo["shell:lastcmd"] : null;
             const isCC = shellState === "running-command" && isClaudeCodeCommand(lastCmd);
             globalStore.set(this.lastCommandAtom, lastCmd || null);

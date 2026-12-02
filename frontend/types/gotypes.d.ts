@@ -344,6 +344,12 @@ declare global {
         message: string;
     };
 
+    // wshrpc.CommandMoveBlockData
+    type CommandMoveBlockData = {
+        blockid: string;
+        parentoref: string;
+    };
+
     // wshrpc.CommandRemoteDisconnectFromJobManagerData
     type CommandRemoteDisconnectFromJobManagerData = {
         jobid: string;
@@ -1037,6 +1043,9 @@ declare global {
         "graph:metrics"?: string[];
         "sysinfo:type"?: string;
         "projectexplorer:target"?: string;
+        "blockgroup:*"?: boolean;
+        "blockgroup:kind"?: string;
+        "blockgroup:active"?: string;
         "gitdiff:*"?: boolean;
         "gitdiff:root"?: string;
         "gitdiff:path"?: string;

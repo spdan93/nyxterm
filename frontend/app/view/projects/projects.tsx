@@ -180,8 +180,14 @@ async function loadProjectsData(env: ProjectsEnv): Promise<ProjectsData> {
         const wsName = getWorkspaceName(ws);
         let wsTermCount = 0;
         for (const tab of tabs) {
-            const blocks = await loadObjects<Block>(env, "block", tab.blockids);
-            for (const block of blocks) {
+            const tabBlocks = await loadObjects<Block>(env, "block", tab.blockids);
+            // terminals inside a terminal window are sub-blocks of it
+            const subBlocks = await loadObjects<Block>(
+                env,
+                "block",
+                tabBlocks.flatMap((block) => block.subblockids ?? [])
+            );
+            for (const block of [...tabBlocks, ...subBlocks]) {
                 if (block.meta?.view === "term") {
                     wsTermCount++;
                 }

@@ -112,6 +112,109 @@ func createBlockObj(ctx context.Context, tabId string, blockDef *waveobj.BlockDe
 	})
 }
 
+func removeBlockFromParent(ctx context.Context, parentORef *waveobj.ORef, blockId string) error {
+	switch parentORef.OType {
+	case waveobj.OType_Tab:
+		tab, _ := wstore.DBGet[*waveobj.Tab](ctx, parentORef.OID)
+		if tab == nil {
+			return fmt.Errorf("tab not found: %q", parentORef.OID)
+		}
+		tab.BlockIds = utilfn.RemoveElemFromSlice(tab.BlockIds, blockId)
+		wstore.DBUpdate(ctx, tab)
+	case waveobj.OType_Block:
+		parentBlock, _ := wstore.DBGet[*waveobj.Block](ctx, parentORef.OID)
+		if parentBlock == nil {
+			return fmt.Errorf("parent block not found: %q", parentORef.OID)
+		}
+		parentBlock.SubBlockIds = utilfn.RemoveElemFromSlice(parentBlock.SubBlockIds, blockId)
+		wstore.DBUpdate(ctx, parentBlock)
+	default:
+		return fmt.Errorf("invalid parent type: %q", parentORef.OType)
+	}
+	return nil
+}
+
+func addBlockToParent(ctx context.Context, parentORef *waveobj.ORef, blockId string) error {
+	switch parentORef.OType {
+	case waveobj.OType_Tab:
+		tab, _ := wstore.DBGet[*waveobj.Tab](ctx, parentORef.OID)
+		if tab == nil {
+			return fmt.Errorf("tab not found: %q", parentORef.OID)
+		}
+		tab.BlockIds = append(tab.BlockIds, blockId)
+		wstore.DBUpdate(ctx, tab)
+	case waveobj.OType_Block:
+		parentBlock, _ := wstore.DBGet[*waveobj.Block](ctx, parentORef.OID)
+		if parentBlock == nil {
+			return fmt.Errorf("parent block not found: %q", parentORef.OID)
+		}
+		parentBlock.SubBlockIds = append(parentBlock.SubBlockIds, blockId)
+		wstore.DBUpdate(ctx, parentBlock)
+	default:
+		return fmt.Errorf("invalid parent type: %q", parentORef.OType)
+	}
+	return nil
+}
+
+// MoveBlock reparents a block inside its tab (tab <-> block group). The block keeps its id, so its
+// controller and terminal history survive the move.
+func MoveBlock(ctx context.Context, blockId string, newParent waveobj.ORef) error {
+	tabId, err := wstore.DBFindTabForBlockId(ctx, blockId)
+	if err != nil {
+		return fmt.Errorf("error finding tab for block: %w", err)
+	}
+	switch newParent.OType {
+	case waveobj.OType_Tab:
+		if newParent.OID != tabId {
+			return fmt.Errorf("cannot move block to another tab")
+		}
+	case waveobj.OType_Block:
+		if newParent.OID == blockId {
+			return fmt.Errorf("cannot move block into itself")
+		}
+		targetTabId, err := wstore.DBFindTabForBlockId(ctx, newParent.OID)
+		if err != nil {
+			return fmt.Errorf("error finding tab for target block: %w", err)
+		}
+		if targetTabId != tabId {
+			return fmt.Errorf("cannot move block to another tab")
+		}
+	default:
+		return fmt.Errorf("invalid parent type: %q", newParent.OType)
+	}
+	return wstore.WithTx(ctx, func(tx *wstore.TxWrap) error {
+		block, _ := wstore.DBGet[*waveobj.Block](tx.Context(), blockId)
+		if block == nil {
+			return fmt.Errorf("block not found: %q", blockId)
+		}
+		if newParent.OType == waveobj.OType_Block {
+			target, _ := wstore.DBGet[*waveobj.Block](tx.Context(), newParent.OID)
+			if target == nil {
+				return fmt.Errorf("target block not found: %q", newParent.OID)
+			}
+			if len(block.SubBlockIds) > 0 {
+				return fmt.Errorf("cannot nest a block that has sub-blocks")
+			}
+		}
+		if block.ParentORef == newParent.String() {
+			return nil
+		}
+		oldParent, err := waveobj.ParseORef(block.ParentORef)
+		if err != nil {
+			return fmt.Errorf("bad block parent oref: %w", err)
+		}
+		if err := removeBlockFromParent(tx.Context(), &oldParent, blockId); err != nil {
+			return err
+		}
+		if err := addBlockToParent(tx.Context(), &newParent, blockId); err != nil {
+			return err
+		}
+		block.ParentORef = newParent.String()
+		wstore.DBUpdate(tx.Context(), block)
+		return nil
+	})
+}
+
 // Must delete all blocks individually first.
 // Also deletes LayoutState.
 // recursive: if true, will recursively close parent tab, window, workspace, if they are empty.

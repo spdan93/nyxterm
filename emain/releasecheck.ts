@@ -1,12 +1,12 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
-import { app, clipboard, dialog, net, Notification, shell } from "electron";
+import { app, ipcMain, net, Notification } from "electron";
 import { fireAndForget } from "../frontend/util/util";
 import { focusedWaveWindow, getAllWaveWindows } from "./emain-window";
 import { getUpgradeCommand, isNewerVersion, LatestReleaseApiUrl, ReleasesPageUrl } from "./releasecheck-util";
 
-const FirstCheckDelayMs = 30 * 1000;
+const FirstCheckDelayMs = 10 * 1000;
 const CheckIntervalMs = 6 * 60 * 60 * 1000;
 
 // Unsigned builds can't use electron-updater, so instead of installing updates we only tell the user
@@ -15,13 +15,16 @@ export class ReleaseChecker {
     status: UpdaterStatus = "up-to-date";
     latestVersion: string = null;
     latestUrl: string = null;
-    notifiedVersion: string = null;
+    shownVersion: string = null;
     timer: NodeJS.Timeout = null;
 
     start() {
+        if (this.timer != null) {
+            return;
+        }
         this.timer = setTimeout(() => {
-            fireAndForget(() => this.check());
-            this.timer = setInterval(() => fireAndForget(() => this.check()), CheckIntervalMs);
+            fireAndForget(() => this.autoCheck());
+            this.timer = setInterval(() => fireAndForget(() => this.autoCheck()), CheckIntervalMs);
         }, FirstCheckDelayMs);
     }
 
@@ -43,70 +46,84 @@ export class ReleaseChecker {
         }
     }
 
-    async check() {
+    makeInfo(): AppUpdateInfo {
+        return {
+            status: this.latestVersion != null ? "available" : "up-to-date",
+            currentversion: app.getVersion(),
+            latestversion: this.latestVersion,
+            url: this.latestUrl ?? ReleasesPageUrl,
+            command: getUpgradeCommand(process.platform),
+        };
+    }
+
+    async check(): Promise<AppUpdateInfo> {
         try {
             const resp = await net.fetch(LatestReleaseApiUrl, {
                 headers: { Accept: "application/vnd.github+json", "User-Agent": "NyxTerm" },
             });
             if (!resp.ok) {
-                console.log("release check: github returned", resp.status);
-                return;
+                throw new Error(`GitHub returned ${resp.status}`);
             }
             const release = await resp.json();
             if (release?.draft || !isNewerVersion(release?.tag_name, app.getVersion())) {
-                return;
+                return this.makeInfo();
             }
             this.latestVersion = String(release.tag_name).replace(/^v/, "");
             this.latestUrl = release.html_url ?? ReleasesPageUrl;
             this.setStatus("available");
-            this.notify();
+            return this.makeInfo();
         } catch (e) {
             console.log("release check failed:", e?.message ?? e);
+            return { ...this.makeInfo(), status: "error", error: String(e?.message ?? e) };
         }
     }
 
-    notify() {
-        if (this.notifiedVersion == this.latestVersion || !Notification.isSupported()) {
+    // the update screen opens by itself once per version, so it doesn't keep interrupting every 6 hours
+    async autoCheck() {
+        const info = await this.check();
+        if (info.status != "available" || this.shownVersion == info.latestversion) {
             return;
         }
-        this.notifiedVersion = this.latestVersion;
+        this.shownVersion = info.latestversion;
+        this.notify();
+        this.showUpdateScreen();
+    }
+
+    notify() {
+        if (!Notification.isSupported()) {
+            return;
+        }
         const notification = new Notification({
             title: "NyxTerm",
             body: `NyxTerm ${this.latestVersion} is available.`,
         });
-        notification.on("click", () => fireAndForget(() => this.showUpdateDialog()));
+        notification.on("click", () => this.showUpdateScreen());
         notification.show();
     }
 
-    async showUpdateDialog() {
+    showUpdateScreen() {
         const win = focusedWaveWindow ?? getAllWaveWindows()[0];
-        if (win == null || this.latestVersion == null) {
+        const tabView = win?.activeTabView;
+        if (tabView == null || this.latestVersion == null) {
             return;
         }
-        const cmd = getUpgradeCommand(process.platform);
-        const { response } = await dialog.showMessageBox(win, {
-            type: "info",
-            buttons: ["Copy command", "Open release page", "Later"],
-            defaultId: 0,
-            cancelId: 2,
-            title: "Update available",
-            message: `NyxTerm ${this.latestVersion} is available (you have ${app.getVersion()}).`,
-            detail: `To update, run in a terminal:\n\n${cmd}\n\nOr download the installer from the release page.`,
-        });
-        if (response == 0) {
-            clipboard.writeText(cmd);
-        } else if (response == 1) {
-            await shell.openExternal(this.latestUrl ?? ReleasesPageUrl);
-        }
+        win.show();
+        tabView.webContents.send("show-app-update", this.makeInfo());
     }
 }
 
 export let releaseChecker: ReleaseChecker = null;
 
-export function startReleaseChecker() {
-    if (releaseChecker != null) {
-        return;
+function getReleaseChecker(): ReleaseChecker {
+    if (releaseChecker == null) {
+        releaseChecker = new ReleaseChecker();
     }
-    releaseChecker = new ReleaseChecker();
-    releaseChecker.start();
+    return releaseChecker;
 }
+
+export function startReleaseChecker() {
+    getReleaseChecker().start();
+}
+
+// The button in Settings works even when the automatic check is off (dev builds, autoupdate:enabled false).
+ipcMain.handle("check-for-app-update", () => getReleaseChecker().check());
