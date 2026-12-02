@@ -22,6 +22,9 @@ import { ElectronWshClient } from "./emain-wsh";
 import { updater } from "./updater";
 
 const DevInitDiagnosticMs = 5000;
+// A tab whose renderer keeps dying (e.g. out of memory right after loading) must not reload forever.
+const TabCrashLoopWindowMs = 2 * 60 * 1000;
+const TabCrashLoopMaxReloads = 3;
 
 export type WindowOpts = {
     unamePlatform: NodeJS.Platform;
@@ -688,6 +691,22 @@ export class WaveBrowserWindow extends BaseWindow {
         }
     }
 
+    // The shells live in nyxtermsrv, so a fresh view restores the tab exactly as the idle unloader does.
+    async reloadCrashedTab(tabId: string) {
+        const tabView = this.allLoadedTabViews.get(tabId);
+        const wasActive = this.activeTabView?.waveTabId == tabId;
+        if (tabView != null) {
+            this.contentView.removeChildView(tabView);
+            this.allLoadedTabViews.delete(tabId);
+            tabView.destroy();
+        }
+        if (!wasActive || this.isDestroyed()) {
+            return;
+        }
+        this.activeTabView = null;
+        await this.setActiveTab(tabId, false);
+    }
+
     removeTabView(tabId: string, force: boolean) {
         if (!force && this.activeTabView?.waveTabId == tabId) {
             console.log("cannot remove active tab", tabId, this.waveWindowId);
@@ -717,6 +736,91 @@ export function getWaveWindowByTabId(tabId: string): WaveBrowserWindow {
             return ww;
         }
     }
+}
+
+const tabCrashTimes = new Map<string, number[]>();
+
+function recordTabCrash(tabId: string): number {
+    const now = Date.now();
+    const times = (tabCrashTimes.get(tabId) ?? []).filter((ts) => now - ts < TabCrashLoopWindowMs);
+    times.push(now);
+    tabCrashTimes.set(tabId, times);
+    return times.length;
+}
+
+export function handleTabRenderProcessGone(tabView: WaveTabView, details: Electron.RenderProcessGoneDetails) {
+    console.log("tab renderer gone", tabView.waveTabId ?? "(spare)", details.reason, "exitCode", details.exitCode);
+    if (details.reason == "clean-exit" || tabView.isDestroyed || getGlobalIsQuitting() || getGlobalIsRelaunching()) {
+        return;
+    }
+    const ww = getWaveWindowById(tabView.waveWindowId);
+    if (tabView.waveTabId == null || ww == null || ww.isDestroyed()) {
+        // a hot spare (or an orphan): dropping it is enough, the pool refills itself
+        tabView.destroy();
+        return;
+    }
+    const tabId = tabView.waveTabId;
+    const crashCount = recordTabCrash(tabId);
+    if (crashCount <= TabCrashLoopMaxReloads) {
+        fireAndForget(() => ww.reloadCrashedTab(tabId));
+        return;
+    }
+    fireAndForget(async () => {
+        const choice = await dialog.showMessageBox(ww, {
+            type: "error",
+            buttons: ["Reload Tab", "Close Tab"],
+            defaultId: 0,
+            cancelId: 0,
+            title: "Tab Crashed",
+            message: "This tab keeps crashing.",
+            detail: `It crashed ${crashCount} times in the last two minutes (${details.reason}). Its terminals are still running. Reload it to try again, or close it.`,
+        });
+        if (ww.isDestroyed()) {
+            return;
+        }
+        if (choice.response == 1) {
+            await ww.queueCloseTab(tabId);
+            return;
+        }
+        tabCrashTimes.delete(tabId);
+        await ww.reloadCrashedTab(tabId);
+    });
+}
+
+export function handleTabUnresponsive(tabView: WaveTabView) {
+    const ww = getWaveWindowById(tabView.waveWindowId);
+    if (ww == null || ww.isDestroyed() || !tabView.isActiveTab || tabView.isDestroyed) {
+        return;
+    }
+    console.log("tab renderer unresponsive", tabView.waveTabId);
+    const abort = new AbortController();
+    const onResponsive = () => abort.abort();
+    tabView.webContents.once("responsive", onResponsive);
+    fireAndForget(async () => {
+        const choice = await dialog.showMessageBox(ww, {
+            type: "warning",
+            buttons: ["Wait", "Reload Tab"],
+            defaultId: 0,
+            cancelId: 0,
+            title: "Tab Not Responding",
+            message: "This tab is not responding.",
+            detail: "Reloading it keeps its terminals running; unsaved text in an editor may be lost.",
+            signal: abort.signal,
+        });
+        if (!tabView.webContents.isDestroyed()) {
+            tabView.webContents.removeListener("responsive", onResponsive);
+        }
+        if (abort.signal.aborted || choice.response != 1) {
+            console.log("tab responsive again or user chose to wait", tabView.waveTabId);
+            return;
+        }
+        if (tabView.webContents.isDestroyed()) {
+            return;
+        }
+        // a hung renderer can't run its unload handlers, so it is crashed on purpose and recovered by
+        // handleTabRenderProcessGone like any other renderer crash
+        tabView.webContents.forcefullyCrashRenderer();
+    });
 }
 
 export function getWaveWindowByWebContentsId(webContentsId: number): WaveBrowserWindow {

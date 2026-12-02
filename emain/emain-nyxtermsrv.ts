@@ -3,10 +3,12 @@
 
 import * as electron from "electron";
 import * as child_process from "node:child_process";
+import * as path from "path";
 import * as readline from "readline";
 import { WebServerEndpointVarName, WSServerEndpointVarName } from "../frontend/util/endpoints";
+import { fireAndForget } from "../frontend/util/util";
 import { AuthKey, WaveAuthKeyEnv } from "./authkey";
-import { setForceQuit, setUserConfirmedQuit } from "./emain-activity";
+import { getGlobalIsQuitting, setForceQuit, setUserConfirmedQuit } from "./emain-activity";
 import {
     getElectronAppResourcesPath,
     getElectronAppUnpackedBasePath,
@@ -52,6 +54,49 @@ export function getIsWaveSrvDead(): boolean {
     return isWaveSrvDead;
 }
 
+let serverStarted = false;
+
+// Every terminal ends with the server, so the app can't carry on; it says why and offers a clean relaunch
+// instead of the window vanishing.
+async function handleUnexpectedServerExit(code: number, signal: string) {
+    const logPath = path.join(getWaveDataDir(), "nyxterm.log");
+    const reason = signal != null ? `signal ${signal}` : `exit code ${code}`;
+    if (!serverStarted) {
+        electron.dialog.showErrorBox(
+            "NyxTerm could not start",
+            `The NyxTerm backend stopped while starting (${reason}).\n\nDetails are in ${logPath}`
+        );
+        setForceQuit(true);
+        electron.app.quit();
+        return;
+    }
+    // An app-modal alert stays hidden while NyxTerm is in the background; a sheet on the window is seen as soon
+    // as the user comes back, and the dock bounce gets their attention meanwhile.
+    const parentWindow = electron.BaseWindow.getFocusedWindow() ?? electron.BaseWindow.getAllWindows()[0];
+    electron.app.dock?.bounce("critical");
+    const msgOpts: Electron.MessageBoxOptions = {
+        type: "error",
+        buttons: ["Relaunch NyxTerm", "Show Logs", "Quit"],
+        defaultId: 0,
+        cancelId: 2,
+        title: "NyxTerm stopped working",
+        message: "The NyxTerm backend stopped unexpectedly.",
+        detail: `Open terminals were closed (${reason}). Relaunching restores your tabs and layout.\n\nDetails are in ${logPath}`,
+    };
+    const choice =
+        parentWindow != null && !parentWindow.isDestroyed()
+            ? await electron.dialog.showMessageBox(parentWindow, msgOpts)
+            : await electron.dialog.showMessageBox(msgOpts);
+    if (choice.response == 1) {
+        await electron.shell.openPath(getWaveDataDir());
+    }
+    if (choice.response == 0) {
+        electron.app.relaunch();
+    }
+    setForceQuit(true);
+    electron.app.quit();
+}
+
 export function runWaveSrv(handleWSEvent: (evtMsg: WSEventType) => void): Promise<boolean> {
     let pResolve: (value: boolean) => void;
     let pReject: (reason?: any) => void;
@@ -76,14 +121,18 @@ export function runWaveSrv(handleWSEvent: (evtMsg: WSEventType) => void): Promis
         cwd: getWaveSrvCwd(),
         env: envCopy,
     });
-    proc.on("exit", (e) => {
+    proc.on("exit", (code, signal) => {
         if (updater?.status == "installing") {
             return;
         }
-        console.log("nyxtermsrv exited, shutting down");
-        setForceQuit(true);
+        console.log(`nyxtermsrv exited (code=${code} signal=${signal}), shutting down`);
         isWaveSrvDead = true;
-        electron.app.quit();
+        if (getGlobalIsQuitting()) {
+            setForceQuit(true);
+            electron.app.quit();
+            return;
+        }
+        fireAndForget(() => handleUnexpectedServerExit(code, signal));
     });
     proc.on("spawn", (e) => {
         console.log("spawned nyxtermsrv");
@@ -120,6 +169,7 @@ export function runWaveSrv(handleWSEvent: (evtMsg: WSEventType) => void): Promis
             process.env[WebServerEndpointVarName] = startParams[2];
             WaveVersion = startParams[3];
             WaveBuildTime = parseInt(startParams[4]);
+            serverStarted = true;
             waveSrvReadyResolve(true);
             return;
         }

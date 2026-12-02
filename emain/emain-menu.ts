@@ -5,7 +5,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import * as electron from "electron";
 import { fireAndForget } from "../frontend/util/util";
-import { unamePlatform } from "./emain-platform";
+import { getWaveDataDir, unamePlatform } from "./emain-platform";
 import { clearTabCache } from "./emain-tabview";
 import { decreaseZoomLevel, increaseZoomLevel, resetZoomLevel } from "./emain-util";
 import {
@@ -166,6 +166,10 @@ function makeAppMenuItems(webContents: electron.WebContents): Electron.MenuItemC
             click: (_, window) => {
                 (getWindowWebContents(window) ?? webContents)?.send("menu-item-about");
             },
+        },
+        {
+            label: "Show Logs and Crash Reports",
+            click: () => fireAndForget(() => electron.shell.openPath(getWaveDataDir())),
         },
         { type: "separator" },
     ];

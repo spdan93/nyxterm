@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 
 	"runtime"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -48,6 +50,7 @@ var WaveVersion = "0.0.0"
 var BuildTime = "0"
 
 const BackupCleanupTick = 2 * time.Minute
+const MaxCrashLogBytes = 1024 * 1024
 const BackupCleanupInterval = 4 * time.Hour
 
 var shutdownOnce sync.Once
@@ -189,6 +192,33 @@ func maybeStartPprofServer() {
 	}()
 }
 
+// A fatal Go error (an unrecovered panic in a goroutine, a concurrent map write) only lands in nyxterm.log while
+// Electron is still reading stderr, and Electron may be going down at the same moment; this keeps a copy on disk.
+func setupCrashOutput() {
+	debug.SetTraceback("all")
+	crashDir := filepath.Join(wavebase.GetWaveDataDir(), "crashdumps")
+	err := os.MkdirAll(crashDir, 0700)
+	if err != nil {
+		log.Printf("error creating crash dir: %v\n", err)
+		return
+	}
+	crashPath := filepath.Join(crashDir, "nyxtermsrv-crash.log")
+	// each crash appends about 100 KB (every goroutine); past the cap only the previous file is kept
+	if info, statErr := os.Stat(crashPath); statErr == nil && info.Size() > MaxCrashLogBytes {
+		os.Rename(crashPath, crashPath+".old")
+	}
+	crashFile, err := os.OpenFile(crashPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		log.Printf("error opening crash log: %v\n", err)
+		return
+	}
+	defer crashFile.Close()
+	err = debug.SetCrashOutput(crashFile, debug.CrashOptions{})
+	if err != nil {
+		log.Printf("error setting crash output: %v\n", err)
+	}
+}
+
 func main() {
 	log.SetFlags(0) // disable timestamp since electron's winston logger already wraps with timestamp
 	log.SetPrefix("[nyxtermsrv] ")
@@ -212,6 +242,7 @@ func main() {
 		log.Printf("error ensuring wave home dir: %v\n", err)
 		return
 	}
+	setupCrashOutput()
 	err = wavebase.EnsureWaveDBDir()
 	if err != nil {
 		log.Printf("error ensuring wave db dir: %v\n", err)

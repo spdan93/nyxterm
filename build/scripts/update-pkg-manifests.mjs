@@ -58,8 +58,9 @@ function makeCask(version, sums) {
   app "NyxTerm.app"
 
   # the build is ad-hoc signed, not notarized: without this Gatekeeper refuses to open it
-  postflight do
-    system_command "/usr/bin/xattr", args: ["-cr", "#{appdir}/NyxTerm.app"]
+  # Homebrew 7 replaced Ruby postflight blocks with declared steps; {{appdir}} is expanded by brew itself
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-cr", "{{appdir}}/NyxTerm.app"]
   end
 
   zap trash: [

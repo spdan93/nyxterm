@@ -171,6 +171,26 @@ Depois de instalado pelo `.deb` ou `.rpm`, o comando `nyxterm` fica disponível 
 
 Os caminhos podem ser trocados com as variáveis `NYXTERM_CONFIG_HOME` e `NYXTERM_DATA_HOME`. O build de desenvolvimento (`task dev`) usa `nyxterm-dev` no lugar de `nyxterm`.
 
+## Se o app travar ou fechar sozinho
+
+- **Uma aba ficou branca ou travou:** o NyxTerm recarrega a aba sozinho, e os terminais dela continuam rodando. Se a aba não responde, aparece um aviso com a opção **Reload Tab**. Para recarregar na mão, use **View > Reload Tab** (`Cmd+Shift+R` no macOS, `Ctrl+Shift+R` no Windows e no Linux).
+- **O app inteiro fechou ou mostrou "NyxTerm stopped working":** escolha **Relaunch NyxTerm**. As abas e o layout voltam, mas os comandos que estavam rodando nos terminais terminaram.
+- **Tela preta, piscando ou com artefatos (problema de GPU ou de driver de vídeo):** abra o `settings.json` da pasta de configuração (tabela acima) e adicione uma destas opções, testando uma de cada vez:
+  ```json
+  {
+    "term:disablewebgl": true,
+    "window:disablehardwareacceleration": true
+  }
+  ```
+  `term:disablewebgl` desliga só a aceleração dos terminais e vale na hora. `window:disablehardwareacceleration` desliga a GPU do app inteiro e só vale depois de fechar e abrir o NyxTerm de novo. Isso é mais comum no Linux (Wayland, drivers NVIDIA) e em máquinas virtuais.
+
+Para relatar um problema, use **NyxTerm > Show Logs and Crash Reports** no menu do app (no Windows, o menu fica no botão à esquerda da barra de abas). Ele abre a pasta de dados, onde ficam:
+
+- `nyxterm.log`: o log atual (os anteriores ficam em `logs/`);
+- `crashdumps/`: os relatórios de crash do app (arquivos `.dmp`) e o `nyxtermsrv-crash.log`, com o erro do backend quando ele cai.
+
+Nada disso é enviado para lugar nenhum. Mande esses arquivos junto com o relato.
+
 ## Atualizações
 
 Não há auto-update dentro do app: ele avisa quando há versão nova, e você atualiza pelo comando da tabela da Opção 1 (no Ubuntu/Debian, o próprio `sudo apt upgrade`) ou instalando o novo instalador por cima do anterior.

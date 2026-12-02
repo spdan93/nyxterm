@@ -5,7 +5,12 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import { adaptFromElectronKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import { CHORD_TIMEOUT } from "@/util/sharedconst";
 import { Rectangle, WebContentsView } from "electron";
-import { createNewWaveWindow, getWaveWindowById } from "emain/emain-window";
+import {
+    createNewWaveWindow,
+    getWaveWindowById,
+    handleTabRenderProcessGone,
+    handleTabUnresponsive,
+} from "emain/emain-window";
 import path from "path";
 import { configureAuthKeyRequestInjection } from "./authkey";
 import { getElectronAppBasePath, isDevVite, unamePlatform } from "./emain-platform";
@@ -171,6 +176,12 @@ export class WaveTabView extends WebContentsView {
         } else {
             this.webContents.loadFile(path.join(getElectronAppBasePath(), "frontend", "index.html"));
         }
+        this.webContents.on("render-process-gone", (_event, details) => {
+            handleTabRenderProcessGone(this, details);
+        });
+        this.webContents.on("unresponsive", () => {
+            handleTabUnresponsive(this);
+        });
         this.webContents.on("destroyed", () => {
             wcIdToWaveTabMap.delete(wcId);
             removeWaveTabView(this.waveTabId);
@@ -234,6 +245,9 @@ export class WaveTabView extends WebContentsView {
     destroy() {
         console.log("destroy tab", this.waveTabId);
         removeWaveTabView(this.waveTabId);
+        // the window's action queue may be awaiting this view's init; a view that crashed will never report it
+        this.initResolve?.();
+        this.waveReadyResolve?.();
         if (!this.isDestroyed) {
             this.webContents?.close();
         }

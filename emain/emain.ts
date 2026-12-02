@@ -4,6 +4,7 @@
 import { RpcApi } from "@/app/store/wshclientapi";
 import * as electron from "electron";
 import { globalEvents } from "emain/emain-events";
+import * as fs from "fs";
 import * as path from "path";
 import { sprintf } from "sprintf-js";
 import * as services from "../frontend/app/store/services";
@@ -76,6 +77,40 @@ console.log(
 );
 if (isDev) {
     console.log("nyxterm-app NYXTERM_DEV set");
+}
+
+const MaxKeptCrashDumps = 10;
+
+// capped so a machine that keeps crashing cannot slowly fill the disk with dumps
+function pruneCrashDumps(dir: string) {
+    const dumps: { file: string; mtimeMs: number }[] = [];
+    const walk = (curDir: string) => {
+        for (const entry of fs.readdirSync(curDir, { withFileTypes: true })) {
+            const fullPath = path.join(curDir, entry.name);
+            if (entry.isDirectory()) {
+                walk(fullPath);
+            } else if (entry.name.endsWith(".dmp")) {
+                dumps.push({ file: fullPath, mtimeMs: fs.statSync(fullPath).mtimeMs });
+            }
+        }
+    };
+    walk(dir);
+    dumps.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const dump of dumps.slice(MaxKeptCrashDumps)) {
+        fs.rmSync(dump.file, { force: true });
+    }
+}
+
+// Native crash dumps (main, renderers, GPU) stay on this machine next to nyxterm.log; nothing is uploaded.
+try {
+    const crashDumpsDir = path.join(waveDataDir, "crashdumps");
+    electronApp.setPath("crashDumps", crashDumpsDir);
+    electron.crashReporter.start({ uploadToServer: false });
+    if (fs.existsSync(crashDumpsDir)) {
+        pruneCrashDumps(crashDumpsDir);
+    }
+} catch (e) {
+    console.log("could not start crash reporter", e);
 }
 
 function handleWSEvent(evtMsg: WSEventType) {
@@ -221,12 +256,54 @@ process.on("uncaughtException", (error) => {
         return;
     }
 
+    // Quitting here took every open terminal down over a bug in one handler; the app keeps running and the
+    // user decides whether to relaunch. The flag keeps a repeating error from stacking dialogs.
+    console.log("Uncaught Exception:", error);
+    console.log("Stack Trace:", error?.stack);
+    // Once nyxtermsrv is gone its sockets refuse every reconnect (ECONNREFUSED is thrown by the main-process
+    // websocket); the backend-stopped dialog already covers that, so a second "internal error" dialog would only
+    // stack on top of it.
+    if (getIsWaveSrvDead()) {
+        return;
+    }
     caughtException = true;
-    console.log("Uncaught Exception, shutting down: ", error);
-    console.log("Stack Trace:", error.stack);
-    // Optionally, handle cleanup or exit the app
-    setUserConfirmedQuit(true);
-    electronApp.quit();
+    if (!electronApp.isReady()) {
+        setUserConfirmedQuit(true);
+        electronApp.quit();
+        return;
+    }
+    fireAndForget(async () => {
+        const parentWindow = electron.BaseWindow.getFocusedWindow() ?? electron.BaseWindow.getAllWindows()[0];
+        const msgOpts: Electron.MessageBoxOptions = {
+            type: "error",
+            buttons: ["Keep Working", "Relaunch NyxTerm"],
+            defaultId: 0,
+            cancelId: 0,
+            title: "NyxTerm hit an internal error",
+            message: "NyxTerm hit an internal error and kept running.",
+            detail: `${error?.message ?? error}\n\nIf something stops working, relaunch NyxTerm. Details are in ${path.join(waveDataDir, "nyxterm.log")}`,
+        };
+        const choice =
+            parentWindow != null && !parentWindow.isDestroyed()
+                ? await electron.dialog.showMessageBox(parentWindow, msgOpts)
+                : await electron.dialog.showMessageBox(msgOpts);
+        caughtException = false;
+        if (choice.response != 1) {
+            return;
+        }
+        electronApp.relaunch();
+        setUserConfirmedQuit(true);
+        electronApp.quit();
+    });
+});
+process.on("unhandledRejection", (reason) => {
+    console.log("Unhandled promise rejection:", reason);
+});
+electronApp.on("child-process-gone", (_event, details) => {
+    if (details.reason == "clean-exit") {
+        return;
+    }
+    console.log("child process gone", details.type, details.reason, "exitCode", details.exitCode, details.name ?? "");
 });
 
 let lastWaveWindowCount = 0;
