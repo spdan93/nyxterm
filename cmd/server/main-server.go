@@ -258,6 +258,11 @@ func main() {
 		log.Printf("error initializing wstore: %v\n", err)
 		return
 	}
+	func() {
+		ctx, cancelFn := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancelFn()
+		blockcontroller.ClearShellTermHistoryOnStartup(ctx)
+	}()
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("InitCustomShellStartupFiles", recover())

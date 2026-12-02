@@ -25,6 +25,9 @@ import (
 
 const FilestoreDBName = "filestore.db"
 
+// sqlite never shrinks the file on its own; past this much free space a startup VACUUM is worth its cost
+const VacuumFreeBytesThreshold = 8 * 1024 * 1024
+
 type TxWrap = txwrap.TxWrap
 
 var globalDB *sqlx.DB
@@ -79,4 +82,31 @@ func WithTx(ctx context.Context, fn func(tx *TxWrap) error) error {
 
 func WithTxRtn[RT any](ctx context.Context, fn func(tx *TxWrap) (RT, error)) (RT, error) {
 	return txwrap.WithTxRtn(ctx, globalDB, fn)
+}
+
+func VacuumIfFragmented(ctx context.Context) error {
+	var pageCount, freeCount, pageSize int64
+	if err := globalDB.GetContext(ctx, &pageCount, "PRAGMA page_count"); err != nil {
+		return err
+	}
+	if err := globalDB.GetContext(ctx, &freeCount, "PRAGMA freelist_count"); err != nil {
+		return err
+	}
+	if err := globalDB.GetContext(ctx, &pageSize, "PRAGMA page_size"); err != nil {
+		return err
+	}
+	freeBytes := freeCount * pageSize
+	if freeBytes < VacuumFreeBytesThreshold {
+		return nil
+	}
+	startTs := time.Now()
+	if _, err := globalDB.ExecContext(ctx, "VACUUM"); err != nil {
+		return err
+	}
+	// in WAL mode the vacuumed pages sit in the -wal file until a checkpoint, so the db file would not shrink yet
+	if _, err := globalDB.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		return err
+	}
+	log.Printf("filestore vacuum: freed %dKB of %dKB in %dms\n", freeBytes/1024, pageCount*pageSize/1024, time.Since(startTs).Milliseconds())
+	return nil
 }

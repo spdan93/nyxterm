@@ -486,3 +486,37 @@ func makeSwapToken(ctx context.Context, logCtx context.Context, blockId string, 
 	token.ScriptText = getCustomInitScript(logCtx, blockMeta, remoteName, shellType)
 	return token
 }
+
+// A non-durable shell does not survive an app restart, so replaying its old output above the new
+// shell only stacks dead prompts (and stale agent banners). Runs before any controller starts.
+func ClearShellTermHistoryOnStartup(ctx context.Context) {
+	blocks, err := wstore.DBGetAllObjsByType[*waveobj.Block](ctx, waveobj.OType_Block)
+	if err != nil {
+		log.Printf("error listing blocks for term history cleanup: %v\n", err)
+		return
+	}
+	cleared := 0
+	for _, block := range blocks {
+		if block.Meta.GetString(waveobj.MetaKey_View, "") != "term" {
+			continue
+		}
+		if block.Meta.GetString(waveobj.MetaKey_Controller, "") != BlockController_Shell {
+			continue
+		}
+		if jobcontroller.IsBlockTermDurable(block) {
+			continue
+		}
+		for _, fileName := range []string{wavebase.BlockFile_Term, wavebase.BlockFile_Cache} {
+			err := filestore.WFS.DeleteFile(ctx, block.OID, fileName)
+			if err != nil {
+				log.Printf("error deleting %s for block %s: %v\n", fileName, block.OID, err)
+			}
+		}
+		cleared++
+	}
+	log.Printf("cleared term history for %d shell blocks\n", cleared)
+	err = filestore.VacuumIfFragmented(ctx)
+	if err != nil {
+		log.Printf("error vacuuming filestore: %v\n", err)
+	}
+}
