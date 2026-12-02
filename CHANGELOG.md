@@ -2,6 +2,15 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.1.3] - 2026-12-02
+
+- Editor window with tabs: the "editor" button in the sidebar opens one editor above the agent terminal, and files opened from the Explorer (double click) or Changes open as tabs in it. Tabs show unsaved changes and can be closed, reordered and closed with Cmd/Ctrl+W.
+- Several terminals in one window: the "+" in a terminal's header adds a terminal to the same window, with a list on the right named after what runs in each one (agent, command or shell). Drag a terminal out of the list or use "Move to Separate Window" to give it its own window.
+- Explorer: one click on a folder name expands or collapses it.
+- Update check: "Check for Updates" in Settings, and an automatic check when the app starts. When a new version exists, a screen shows the command to update it with a Copy button.
+- Dialogs use the NyxTerm blue and have proper spacing.
+- Terminals start clean after restarting the app: old shell output is no longer replayed above the new prompt, and the stored terminal history is cleared and compacted at startup.
+
 ## [0.1.2] - 2026-12-01
 
 Performance release.
