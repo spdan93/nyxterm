@@ -1498,7 +1498,15 @@ export class LayoutModel {
                 return leaf;
             }
         }
-        return null;
+        // leafs is only filled once the tab is on screen; backend actions queued for a tab that is still loading
+        // (e.g. a block added to the dashboard at startup) would otherwise lose their target
+        let found: LayoutNode = null;
+        walkNodes(this.treeState?.rootNode, (node) => {
+            if (found == null && node.data?.blockId === blockId) {
+                found = node;
+            }
+        });
+        return found;
     }
 
     /**

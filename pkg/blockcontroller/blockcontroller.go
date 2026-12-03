@@ -487,6 +487,22 @@ func makeSwapToken(ctx context.Context, logCtx context.Context, blockId string, 
 	return token
 }
 
+// The agent died with the shell, so a status left over from the last run would show a ghost in the agent panel.
+func clearAgentStatusOnStartup(ctx context.Context, block *waveobj.Block) {
+	if block.Meta.GetString(waveobj.MetaKey_TermAgentStatus, "") == "" && block.Meta.GetString(waveobj.MetaKey_TermAgentName, "") == "" {
+		return
+	}
+	meta := waveobj.MetaMapType{
+		waveobj.MetaKey_TermAgentName:     nil,
+		waveobj.MetaKey_TermAgentStatus:   nil,
+		waveobj.MetaKey_TermAgentStatusTs: nil,
+	}
+	err := wstore.UpdateObjectMeta(ctx, waveobj.MakeORef(waveobj.OType_Block, block.OID), meta, false)
+	if err != nil {
+		log.Printf("error clearing agent status for block %s: %v\n", block.OID, err)
+	}
+}
+
 // A non-durable shell does not survive an app restart, so replaying its old output above the new
 // shell only stacks dead prompts (and stale agent banners). Runs before any controller starts.
 func ClearShellTermHistoryOnStartup(ctx context.Context) {
@@ -506,6 +522,7 @@ func ClearShellTermHistoryOnStartup(ctx context.Context) {
 		if jobcontroller.IsBlockTermDurable(block) {
 			continue
 		}
+		clearAgentStatusOnStartup(ctx, block)
 		for _, fileName := range []string{wavebase.BlockFile_Term, wavebase.BlockFile_Cache} {
 			err := filestore.WFS.DeleteFile(ctx, block.OID, fileName)
 			if err != nil {

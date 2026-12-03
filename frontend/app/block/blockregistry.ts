@@ -3,6 +3,7 @@
 
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import type { TabModel } from "@/app/store/tab-model";
+import { AgentsViewModel } from "@/app/view/agents/agents";
 import { BlockGroupViewModel } from "@/app/view/blockgroup/blockgroup-model";
 import { LauncherViewModel } from "@/app/view/launcher/launcher";
 import { PreviewModel } from "@/app/view/preview/preview-model";
@@ -38,6 +39,7 @@ BlockRegistry.set("projectexplorer", ProjectExplorerViewModel);
 BlockRegistry.set("gitchanges", GitChangesViewModel);
 BlockRegistry.set("gitdiff", GitDiffViewModel);
 BlockRegistry.set("projects", ProjectsViewModel);
+BlockRegistry.set("agents", AgentsViewModel);
 BlockRegistry.set("blockgroup", BlockGroupViewModel);
 
 function makeDefaultViewModel(viewType: string): ViewModel {

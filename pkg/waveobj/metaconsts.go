@@ -95,6 +95,7 @@ const (
 	MetaKey_TabBackground                    = "tab:background"
 	MetaKey_TabCwd                           = "tab:cwd"
 	MetaKey_TabIsDashboard                   = "tab:isdashboard"
+	MetaKey_TabDashboardVer                  = "tab:dashboardver"
 	MetaKey_TabAutoName                      = "tab:autoname"
 	MetaKey_TabProjectLayout                 = "tab:projectlayout"
 
@@ -132,6 +133,9 @@ const (
 	MetaKey_TermOsc52                        = "term:osc52"
 	MetaKey_TermDurable                      = "term:durable"
 	MetaKey_TermAgentCmd                     = "term:agentcmd"
+	MetaKey_TermAgentName                    = "term:agentname"
+	MetaKey_TermAgentStatus                  = "term:agentstatus"
+	MetaKey_TermAgentStatusTs                = "term:agentstatusts"
 
 	MetaKey_WebZoom                          = "web:zoom"
 	MetaKey_WebHideNav                       = "web:hidenav"

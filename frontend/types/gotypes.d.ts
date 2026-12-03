@@ -1056,6 +1056,7 @@ declare global {
         "tab:background"?: string;
         "tab:cwd"?: string;
         "tab:isdashboard"?: boolean;
+        "tab:dashboardver"?: number;
         "tab:autoname"?: string;
         "tab:projectlayout"?: boolean;
         "bg:*"?: boolean;
@@ -1090,6 +1091,9 @@ declare global {
         "term:osc52"?: string;
         "term:durable"?: boolean;
         "term:agentcmd"?: string;
+        "term:agentname"?: string;
+        "term:agentstatus"?: string;
+        "term:agentstatusts"?: number;
         "web:zoom"?: number;
         "web:hidenav"?: boolean;
         "web:partition"?: string;

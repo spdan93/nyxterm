@@ -85,6 +85,7 @@ function handleShellIntegrationCommandStart(
                 const isCC = isClaudeCodeCommand(decodedCmd);
                 globalStore.set(termWrap.claudeCodeActiveAtom, isCC);
                 setAgentCmdMeta(blockId, getAgentName(decodedCmd));
+                termWrap.agentStatus.commandStart(decodedCmd);
                 globalStore.set(termWrap.resumeAgentCmdAtom, null);
             } catch (e) {
                 console.error("Error decoding cmd64:", e);
@@ -97,6 +98,7 @@ function handleShellIntegrationCommandStart(
         rtInfo["shell:lastcmd"] = null;
         globalStore.set(termWrap.lastCommandAtom, null);
         globalStore.set(termWrap.claudeCodeActiveAtom, false);
+        termWrap.agentStatus.commandStart(null);
     }
     rtInfo["shell:lastcmdexitcode"] = null;
 }
@@ -335,6 +337,7 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
             applyPendingOsc7Cwd(termWrap, blockId);
             globalStore.set(termWrap.claudeCodeActiveAtom, false);
             setAgentCmdMeta(blockId, null);
+            termWrap.agentStatus.commandDone(cmd.data.exitcode);
             if (cmd.data.exitcode != null) {
                 rtInfo["shell:lastcmdexitcode"] = cmd.data.exitcode;
             } else {

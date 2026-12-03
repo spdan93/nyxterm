@@ -21,12 +21,18 @@ function stripEnvPrefix(cmd: string): string {
 }
 
 export function isAgentCommand(cmd: string): boolean {
-    return AgentCmdRe.test(stripEnvPrefix(cmd));
+    return getAgentName(cmd) != null;
 }
 
+// "cd app && claude" is as common as plain "claude", so every part of a command list is checked.
 export function getAgentName(cmd: string): string {
-    const m = AgentCmdRe.exec(stripEnvPrefix(cmd));
-    return m == null ? null : m[1];
+    for (const part of (cmd ?? "").split(/&&|\|\||;/)) {
+        const m = AgentCmdRe.exec(stripEnvPrefix(part));
+        if (m != null) {
+            return m[1];
+        }
+    }
+    return null;
 }
 
 // Only fixed command lines are ever sent back to the shell. The saved value comes from shell-integration

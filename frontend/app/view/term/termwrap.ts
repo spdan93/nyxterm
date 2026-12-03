@@ -32,6 +32,7 @@ import debug from "debug";
 import * as jotai from "jotai";
 import { debounce } from "throttle-debounce";
 import { handleTermBellNotification, handleTermNotification } from "./agentnotify";
+import { AgentStatus, AgentStatusMeta, AgentStatusTracker, isAgentPromptText } from "./agentstatus";
 import {
     handleOsc16162Command,
     handleOsc52Command,
@@ -115,6 +116,7 @@ export class TermWrap {
     claudeCodeActiveAtom: jotai.PrimitiveAtom<boolean>;
     // agent command that was running when the app last closed; shown as a "resume" banner until used or dismissed
     resumeAgentCmdAtom: jotai.PrimitiveAtom<string>;
+    agentStatus: AgentStatusTracker;
     disposed = false;
     nodeModel: BlockNodeModel; // this can be null
     hoveredLinkUri: string | null = null;
@@ -158,6 +160,16 @@ export class TermWrap {
         this.shellTypeAtom = jotai.atom(null) as jotai.PrimitiveAtom<string | null>;
         this.claudeCodeActiveAtom = jotai.atom(false);
         this.resumeAgentCmdAtom = jotai.atom(null) as jotai.PrimitiveAtom<string>;
+        this.agentStatus = new AgentStatusTracker(
+            (meta: AgentStatusMeta) =>
+                fireAndForget(() =>
+                    RpcApi.SetMetaCommand(TabRpcClient, {
+                        oref: WOS.makeORef("block", blockId),
+                        meta: meta as MetaType,
+                    })
+                ),
+            () => isAgentPromptText(this.getVisibleText())
+        );
         this.webglEnabledAtom = jotai.atom(false) as jotai.PrimitiveAtom<boolean>;
         const linkHandlers = makeTermLinkHandlers(
             PLATFORM === PlatformMacOS,
@@ -232,6 +244,7 @@ export class TermWrap {
                     if (notif == null) {
                         return false;
                     }
+                    this.agentStatus.notify([notif.title, notif.body].filter(Boolean).join(" "));
                     handleTermNotification(this.blockId, this.tabId, notif);
                     return true;
                 })
@@ -308,6 +321,7 @@ export class TermWrap {
                 if (bellIndicatorEnabled) {
                     setBadge(this.blockId, { icon: "bell", color: "#fbbf24", priority: 1 });
                 }
+                this.agentStatus.notify(null);
                 handleTermBellNotification(this.blockId, this.tabId);
                 return true;
             })
@@ -482,6 +496,12 @@ export class TermWrap {
             if (!isBlank(savedAgentCmd) && shellState !== "running-command" && !isDurable) {
                 globalStore.set(this.resumeAgentCmdAtom, savedAgentCmd);
             }
+            this.agentStatus.restore(
+                globalStore.get(getBlockMetaKeyAtom(this.blockId, "term:agentname")),
+                globalStore.get(getBlockMetaKeyAtom(this.blockId, "term:agentstatus")) as AgentStatus,
+                shellState === "running-command",
+                rtInfo?.["shell:lastcmdexitcode"]
+            );
         } catch (e) {
             console.log("Error loading runtime info:", e);
         }
@@ -514,7 +534,20 @@ export class TermWrap {
             }
         });
         this.mainFileSubject.release();
+        this.agentStatus.dispose();
         this.disposed = true;
+    }
+
+    getVisibleText(): string {
+        const buffer = this.terminal.buffer.active;
+        const lines: string[] = [];
+        for (let y = buffer.viewportY; y < buffer.viewportY + this.terminal.rows; y++) {
+            const line = buffer.getLine(y);
+            if (line != null) {
+                lines.push(line.translateToString(true));
+            }
+        }
+        return lines.join("\n");
     }
 
     handleTermData(data: string) {
@@ -524,6 +557,10 @@ export class TermWrap {
 
         this.sendDataHandler?.(data);
         this.multiInputCallback?.(data);
+        // focus reports and cursor/terminal query replies also arrive here; only real keystrokes answer the agent
+        if (!data.startsWith("\x1b")) {
+            this.agentStatus.input();
+        }
     }
 
     addFocusListener(focusFn: () => void) {
@@ -539,6 +576,7 @@ export class TermWrap {
             (window as any).nyxLastTermOutputTs = Date.now();
             const decodedData = base64ToArray(msg.data64);
             if (this.loaded) {
+                this.agentStatus.output();
                 this.doTerminalWrite(decodedData, null);
             } else {
                 this.heldData.push(decodedData);
