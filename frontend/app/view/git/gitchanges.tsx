@@ -21,10 +21,12 @@ import {
     splitPath,
     updateGitTouches,
 } from "./git-util";
+import { GitBranchButton } from "./gitbranchpicker";
 
 export type GitChangesEnv = WaveEnvSubset<{
     rpc: {
         RemoteGitStatusCommand: WaveEnv["rpc"]["RemoteGitStatusCommand"];
+        RemoteGitFindReposCommand: WaveEnv["rpc"]["RemoteGitFindReposCommand"];
         RemoteGitStageCommand: WaveEnv["rpc"]["RemoteGitStageCommand"];
         RemoteGitCommitCommand: WaveEnv["rpc"]["RemoteGitCommitCommand"];
         RemoteGitSyncCommand: WaveEnv["rpc"]["RemoteGitSyncCommand"];
@@ -42,6 +44,12 @@ const PollSlowFactor = 4;
 const PollMaxIntervalMs = 15000;
 // with the app in the background agents may still be editing files, so keep checking, just less often
 const PollUnfocusedIntervalMs = 10000;
+// with several repositories in one folder, the ones folded away only need to keep their header count fresh
+const PollCollapsedIntervalMs = 8000;
+const PollCollapsedUnfocusedIntervalMs = 30000;
+// new clones show up rarely, so the folder is searched for repositories far less often than it is polled
+const RepoScanIntervalMs = 30000;
+const RepoScanTimeoutMs = 20000;
 const DefaultRootPath = "~";
 const GitOpTimeoutMs = 130000;
 const GitQuickOpTimeoutMs = 30000;
@@ -57,6 +65,12 @@ export function joinRepoPath(root: string, relPath: string): string {
     const rel = relPath.endsWith("/") ? relPath.slice(0, -1) : relPath;
     return `${base}/${rel}`;
 }
+
+export type GitSubRepo = {
+    root: string;
+    name: string;
+    model: GitChangesViewModel;
+};
 
 export class GitChangesViewModel implements ViewModel {
     viewType = "gitchanges";
@@ -86,6 +100,12 @@ export class GitChangesViewModel implements ViewModel {
         GitBranchInfo[]
     >;
     branchesErrorAtom: jotai.PrimitiveAtom<string> = jotai.atom<string>(null) as jotai.PrimitiveAtom<string>;
+    // when the folder is not inside a repository but holds several: one child model per repository found below it
+    subReposAtom: jotai.PrimitiveAtom<GitSubRepo[]> = jotai.atom<GitSubRepo[]>(null) as jotai.PrimitiveAtom<
+        GitSubRepo[]
+    >;
+    subReposTruncatedAtom: jotai.PrimitiveAtom<boolean> = jotai.atom<boolean>(false);
+    repoCollapsedAtom: jotai.PrimitiveAtom<Record<string, boolean>> = jotai.atom<Record<string, boolean>>({});
 
     rootPath: jotai.Atom<string>;
     connection: jotai.Atom<string>;
@@ -103,11 +123,20 @@ export class GitChangesViewModel implements ViewModel {
     unsubTabActive: () => void = null;
     focusHandler: () => void = null;
     disposed = false;
+    fixedRoot: string = null;
+    lastRepoScan = 0;
+    repoScanEpoch = 0;
+    isPolling = false;
+    isCollapsed: () => boolean = null;
 
-    constructor({ blockId, waveEnv }: ViewModelInitType) {
+    constructor({ blockId, waveEnv }: ViewModelInitType, fixedRoot: string = null) {
         this.blockId = blockId;
         this.env = waveEnv;
+        this.fixedRoot = fixedRoot;
         this.rootPath = jotai.atom((get) => {
+            if (fixedRoot != null) {
+                return fixedRoot;
+            }
             const file = get(this.env.getBlockMetaKeyAtom(blockId, "file"));
             return isBlank(file) ? DefaultRootPath : file;
         });
@@ -182,6 +211,9 @@ export class GitChangesViewModel implements ViewModel {
             if (globalStore.get(this.errorAtom) != null) {
                 globalStore.set(this.errorAtom, null);
             }
+            if (this.fixedRoot == null) {
+                await this.updateSubRepos(status?.isrepo === true);
+            }
         } catch (e) {
             if (epoch !== this.fetchEpoch || this.disposed) {
                 return;
@@ -206,7 +238,8 @@ export class GitChangesViewModel implements ViewModel {
             }
             this.pollTimer = null;
             let delay = PollIntervalMs;
-            if (isStaticTabActive() && (isAppFocused() || Date.now() - lastFetch >= PollUnfocusedIntervalMs)) {
+            const minGap = this.getMinPollGap();
+            if (isStaticTabActive() && (minGap === 0 || Date.now() - lastFetch >= minGap)) {
                 const start = Date.now();
                 lastFetch = start;
                 await this.fetchStatus();
@@ -228,10 +261,32 @@ export class GitChangesViewModel implements ViewModel {
         this.unsubTabActive = onStaticTabActivated(pollNow);
         this.focusHandler = pollNow;
         window.addEventListener("focus", this.focusHandler);
+        this.isPolling = true;
         fireAndForget(tick);
+        for (const sub of globalStore.get(this.subReposAtom) ?? []) {
+            sub.model.startPolling();
+        }
+    }
+
+    getMinPollGap(): number {
+        const focused = isAppFocused();
+        let gap = focused ? 0 : PollUnfocusedIntervalMs;
+        if (this.isCollapsed?.()) {
+            gap = Math.max(gap, focused ? PollCollapsedIntervalMs : PollCollapsedUnfocusedIntervalMs);
+        }
+        // a folder holding repositories only needs re-checking as often as it is searched for new ones
+        // (it also notices a "git init" there); the repositories themselves are polled by their own models
+        if (this.fixedRoot == null && globalStore.get(this.subReposAtom)?.length > 0) {
+            gap = Math.max(gap, RepoScanIntervalMs);
+        }
+        return gap;
     }
 
     stopPolling() {
+        this.isPolling = false;
+        for (const sub of globalStore.get(this.subReposAtom) ?? []) {
+            sub.model.stopPolling();
+        }
         this.pollGen++;
         if (this.pollTimer != null) {
             clearTimeout(this.pollTimer);
@@ -251,11 +306,117 @@ export class GitChangesViewModel implements ViewModel {
         globalStore.set(this.touchesAtom, {});
         this.touchesInitialized = false;
         this.lastStatusJson = null;
+        this.clearSubRepos();
+        globalStore.set(this.repoCollapsedAtom, {});
     }
 
     refresh() {
         globalStore.set(this.loadingAtom, true);
+        this.lastRepoScan = 0;
         fireAndForget(() => this.fetchStatus());
+        for (const sub of globalStore.get(this.subReposAtom) ?? []) {
+            sub.model.refresh();
+        }
+    }
+
+    clearSubRepos() {
+        this.repoScanEpoch++;
+        this.lastRepoScan = 0;
+        const subs = globalStore.get(this.subReposAtom);
+        if (subs == null) {
+            return;
+        }
+        for (const sub of subs) {
+            sub.model.dispose();
+        }
+        globalStore.set(this.subReposAtom, null);
+        globalStore.set(this.subReposTruncatedAtom, false);
+    }
+
+    async updateSubRepos(isRepo: boolean) {
+        if (isRepo) {
+            this.clearSubRepos();
+            return;
+        }
+        if (this.lastRepoScan !== 0 && Date.now() - this.lastRepoScan < RepoScanIntervalMs) {
+            return;
+        }
+        this.lastRepoScan = Date.now();
+        const epoch = ++this.repoScanEpoch;
+        const rtn = await this.env.rpc.RemoteGitFindReposCommand(
+            TabRpcClient,
+            { path: globalStore.get(this.rootPath) },
+            { route: makeConnRoute(globalStore.get(this.connection)), timeout: RepoScanTimeoutMs }
+        );
+        if (epoch !== this.repoScanEpoch || this.disposed) {
+            return;
+        }
+        this.setSubRepos(rtn?.repos ?? []);
+        globalStore.set(this.subReposTruncatedAtom, !!rtn?.truncated);
+    }
+
+    setSubRepos(refs: GitRepoRef[]) {
+        const prev = globalStore.get(this.subReposAtom) ?? [];
+        const sameList =
+            globalStore.get(this.subReposAtom) != null &&
+            prev.length === refs.length &&
+            prev.every((sub, i) => sub.root === refs[i].root);
+        if (sameList) {
+            return;
+        }
+        const prevByRoot = new Map(prev.map((sub) => [sub.root, sub]));
+        const next: GitSubRepo[] = refs.map((ref) => {
+            const existing = prevByRoot.get(ref.root);
+            if (existing != null) {
+                prevByRoot.delete(ref.root);
+                return existing;
+            }
+            return { root: ref.root, name: ref.name, model: this.makeSubRepoModel(ref.root) };
+        });
+        for (const sub of prevByRoot.values()) {
+            sub.model.dispose();
+        }
+        globalStore.set(this.subReposAtom, next);
+        if (!this.isPolling) {
+            return;
+        }
+        for (const sub of next) {
+            if (!sub.model.isPolling) {
+                sub.model.startPolling();
+            }
+        }
+    }
+
+    makeSubRepoModel(root: string): GitChangesViewModel {
+        const sub = new GitChangesViewModel({ blockId: this.blockId, waveEnv: this.env } as ViewModelInitType, root);
+        sub.connection = this.connection;
+        sub.openBlockOverride = (blockDef) => {
+            if (this.openBlockOverride != null) {
+                this.openBlockOverride(blockDef);
+                return;
+            }
+            fireAndForget(() => createBlockSplitHorizontally(blockDef, this.blockId, "after"));
+        };
+        sub.isCollapsed = () => this.isRepoCollapsed(root, globalStore.get(sub.statusAtom));
+        return sub;
+    }
+
+    // Repositories start folded unless they have changes, so a folder full of clean clones stays short;
+    // an explicit click wins after that.
+    isRepoCollapsed(root: string, status: GitStatusRtnData): boolean {
+        const explicit = globalStore.get(this.repoCollapsedAtom)[root];
+        if (explicit != null) {
+            return explicit;
+        }
+        return (status?.files?.length ?? 0) === 0;
+    }
+
+    toggleRepo(sub: GitSubRepo) {
+        const collapsed = this.isRepoCollapsed(sub.root, globalStore.get(sub.model.statusAtom));
+        globalStore.set(this.repoCollapsedAtom, (prev) => ({ ...prev, [sub.root]: !collapsed }));
+        if (collapsed) {
+            sub.model.refresh();
+        }
     }
 
     toggleGroup(key: string) {
@@ -454,6 +615,7 @@ export class GitChangesViewModel implements ViewModel {
     dispose() {
         this.disposed = true;
         this.stopPolling();
+        this.clearSubRepos();
     }
 }
 
@@ -660,10 +822,14 @@ const GitOpResultLine = React.memo(function GitOpResultLine({ model }: { model: 
 });
 GitOpResultLine.displayName = "GitOpResultLine";
 
-export const GitChangesList = React.memo(function GitChangesList({ model }: { model: GitChangesViewModel }) {
-    const status = jotai.useAtomValue(model.statusAtom);
+const GitRepoChanges = React.memo(function GitRepoChanges({
+    model,
+    status,
+}: {
+    model: GitChangesViewModel;
+    status: GitStatusRtnData;
+}) {
     const error = jotai.useAtomValue(model.errorAtom);
-    const loading = jotai.useAtomValue(model.loadingAtom);
     const selectedKey = jotai.useAtomValue(model.selectedKeyAtom);
     const collapsed = jotai.useAtomValue(model.collapsedAtom);
     const touches = jotai.useAtomValue(model.touchesAtom);
@@ -671,42 +837,21 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
     const groups = React.useMemo(() => groupGitFiles(status?.files), [status]);
     const hotCount = Object.values(touches).filter((touch) => isGitTouchRecent(touch, now)).length;
 
-    if (status == null && error != null) {
-        return (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-sm">
-                <i className="fa-solid fa-triangle-exclamation text-error" />
-                <div className="break-all text-error">{error}</div>
-            </div>
-        );
-    }
-    if (status == null) {
-        return (
-            <div className="flex h-full w-full items-center justify-center text-sm text-muted">
-                {loading ? "Loading…" : null}
-            </div>
-        );
-    }
-    if (!status.isrepo) {
-        return (
-            <div className="flex h-full w-full items-center justify-center p-4 text-center text-sm text-muted">
-                This folder is not inside a Git repository.
-            </div>
-        );
-    }
     if (groups.length === 0) {
         return (
-            <div className="flex h-full w-full flex-col">
+            <>
                 <GitSyncBar model={model} status={status} />
                 <GitOpResultLine model={model} />
-                <div className="flex flex-1 flex-col items-center justify-center gap-1 text-sm text-muted">
+                {error != null ? <div className="px-2 py-1 text-xs text-error">{error}</div> : null}
+                <div className="flex flex-1 flex-col items-center justify-center gap-1 py-2 text-sm text-muted">
                     <i className="fa-solid fa-check text-success" />
                     No changes
                 </div>
-            </div>
+            </>
         );
     }
     return (
-        <div className="flex h-full w-full flex-col overflow-auto pb-1">
+        <>
             <GitSyncBar model={model} status={status} />
             <GitCommitBox model={model} />
             <GitOpResultLine model={model} />
@@ -768,6 +913,122 @@ export const GitChangesList = React.memo(function GitChangesList({ model }: { mo
             {status.truncated ? (
                 <div className="px-2 py-1 text-xs text-muted">Too many changes; showing the first 5000.</div>
             ) : null}
+        </>
+    );
+});
+GitRepoChanges.displayName = "GitRepoChanges";
+
+const GitSubRepoSection = React.memo(function GitSubRepoSection({
+    parent,
+    sub,
+}: {
+    parent: GitChangesViewModel;
+    sub: GitSubRepo;
+}) {
+    const status = jotai.useAtomValue(sub.model.statusAtom);
+    const error = jotai.useAtomValue(sub.model.errorAtom);
+    jotai.useAtomValue(parent.repoCollapsedAtom);
+    const collapsed = parent.isRepoCollapsed(sub.root, status);
+    const count = status?.files?.length ?? 0;
+    const branch = status?.isrepo ? (status.detached ? "(detached)" : status.branch) : null;
+    return (
+        <div className="border-b border-border/60">
+            <div
+                className="relative flex h-7 cursor-pointer select-none items-center gap-1.5 px-2 text-sm hover:bg-muted/20"
+                title={sub.root}
+                onClick={() => parent.toggleRepo(sub)}
+            >
+                <i
+                    className={cn(
+                        "fa-solid w-3 text-[10px] text-secondary",
+                        collapsed ? "fa-chevron-right" : "fa-chevron-down"
+                    )}
+                />
+                <i className="fa-brands fa-git-alt text-[12px] text-secondary" />
+                <span className="min-w-0 shrink truncate font-semibold">{sub.name}</span>
+                {status?.ahead ? <span className="shrink-0 text-[10px] text-accent">↑{status.ahead}</span> : null}
+                {status?.behind ? <span className="shrink-0 text-[10px] text-accent">↓{status.behind}</span> : null}
+                <span className="flex min-w-0 flex-1 justify-end" onClick={(e) => e.stopPropagation()}>
+                    {branch ? <GitBranchButton model={sub.model} branch={branch} /> : null}
+                </span>
+                {error != null && status == null ? (
+                    <i className="fa-solid fa-triangle-exclamation shrink-0 text-[11px] text-error" title={error} />
+                ) : count > 0 ? (
+                    <span className="shrink-0 rounded bg-muted/30 px-1.5 text-[10px] text-foreground">{count}</span>
+                ) : status != null ? (
+                    <i className="fa-solid fa-check shrink-0 text-[10px] text-success" title="No changes" />
+                ) : null}
+            </div>
+            {collapsed || status == null ? null : (
+                <div className="flex flex-col pb-1">
+                    {status.isrepo ? (
+                        <GitRepoChanges model={sub.model} status={status} />
+                    ) : (
+                        <div className="px-6 py-1 text-xs text-muted">Not a Git repository anymore.</div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+});
+GitSubRepoSection.displayName = "GitSubRepoSection";
+
+const GitSubRepoList = React.memo(function GitSubRepoList({
+    model,
+    subs,
+}: {
+    model: GitChangesViewModel;
+    subs: GitSubRepo[];
+}) {
+    const truncated = jotai.useAtomValue(model.subReposTruncatedAtom);
+    return (
+        <div className="flex h-full w-full flex-col overflow-auto pb-1">
+            {subs.map((sub) => (
+                <GitSubRepoSection key={sub.root} parent={model} sub={sub} />
+            ))}
+            {truncated ? (
+                <div className="px-2 py-1 text-xs text-muted">Showing the first {subs.length} repositories.</div>
+            ) : null}
+        </div>
+    );
+});
+GitSubRepoList.displayName = "GitSubRepoList";
+
+export const GitChangesList = React.memo(function GitChangesList({ model }: { model: GitChangesViewModel }) {
+    const status = jotai.useAtomValue(model.statusAtom);
+    const error = jotai.useAtomValue(model.errorAtom);
+    const loading = jotai.useAtomValue(model.loadingAtom);
+    const subs = jotai.useAtomValue(model.subReposAtom);
+
+    if (status == null && error != null) {
+        return (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-sm">
+                <i className="fa-solid fa-triangle-exclamation text-error" />
+                <div className="break-all text-error">{error}</div>
+            </div>
+        );
+    }
+    if (status == null || (!status.isrepo && subs == null && loading)) {
+        return (
+            <div className="flex h-full w-full items-center justify-center text-sm text-muted">
+                {loading ? "Loading…" : null}
+            </div>
+        );
+    }
+    if (!status.isrepo) {
+        if (subs?.length > 0) {
+            return <GitSubRepoList model={model} subs={subs} />;
+        }
+        return (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-4 text-center text-sm text-muted">
+                <div>This folder is not inside a Git repository.</div>
+                {error != null ? <div className="break-all text-xs text-error">{error}</div> : null}
+            </div>
+        );
+    }
+    return (
+        <div className="flex h-full w-full flex-col overflow-auto pb-1">
+            <GitRepoChanges model={model} status={status} />
         </div>
     );
 });

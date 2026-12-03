@@ -668,6 +668,12 @@ func RemoteGitFileLogCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitFile
 	return resp, err
 }
 
+// command "remotegitfindrepos", wshserver.RemoteGitFindReposCommand
+func RemoteGitFindReposCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitFindReposData, opts *wshrpc.RpcOpts) (*wshrpc.GitFindReposRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.GitFindReposRtnData](w, "remotegitfindrepos", data, opts)
+	return resp, err
+}
+
 // command "remotegitshow", wshserver.RemoteGitShowCommand
 func RemoteGitShowCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteGitShowData, opts *wshrpc.RpcOpts) (*wshrpc.GitShowRtnData, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.GitShowRtnData](w, "remotegitshow", data, opts)

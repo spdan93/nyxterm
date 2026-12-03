@@ -398,6 +398,12 @@ declare global {
         maxcount?: number;
     };
 
+    // wshrpc.CommandRemoteGitFindReposData
+    type CommandRemoteGitFindReposData = {
+        path: string;
+        maxdepth?: number;
+    };
+
     // wshrpc.CommandRemoteGitShowData
     type CommandRemoteGitShowData = {
         root: string;
@@ -889,9 +895,21 @@ declare global {
         mtime?: number;
     };
 
+    // wshrpc.GitFindReposRtnData
+    type GitFindReposRtnData = {
+        repos?: GitRepoRef[];
+        truncated?: boolean;
+    };
+
     // wshrpc.GitOpRtnData
     type GitOpRtnData = {
         output?: string;
+    };
+
+    // wshrpc.GitRepoRef
+    type GitRepoRef = {
+        root: string;
+        name: string;
     };
 
     // wshrpc.GitShowRtnData

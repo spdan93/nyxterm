@@ -672,6 +672,12 @@ export class RpcApiType {
         return client.wshRpcCall("remotegitfilelog", data, opts);
     }
 
+    // command "remotegitfindrepos" [call]
+    RemoteGitFindReposCommand(client: WshClient, data: CommandRemoteGitFindReposData, opts?: RpcOpts): Promise<GitFindReposRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitfindrepos", data, opts);
+        return client.wshRpcCall("remotegitfindrepos", data, opts);
+    }
+
     // command "remotegitshow" [call]
     RemoteGitShowCommand(client: WshClient, data: CommandRemoteGitShowData, opts?: RpcOpts): Promise<GitShowRtnData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotegitshow", data, opts);

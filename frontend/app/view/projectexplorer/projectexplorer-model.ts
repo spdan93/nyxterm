@@ -32,6 +32,7 @@ export type ProjectExplorerEnv = WaveEnvSubset<{
         FileInfoCommand: WaveEnv["rpc"]["FileInfoCommand"];
         SetMetaCommand: WaveEnv["rpc"]["SetMetaCommand"];
         RemoteGitStatusCommand: WaveEnv["rpc"]["RemoteGitStatusCommand"];
+        RemoteGitFindReposCommand: WaveEnv["rpc"]["RemoteGitFindReposCommand"];
         RemoteSearchTextCommand: WaveEnv["rpc"]["RemoteSearchTextCommand"];
     };
     services: {
@@ -121,9 +122,37 @@ export class ProjectExplorerViewModel implements ViewModel {
         this.gitModel.openBlockOverride = (blockDef) => this.openInEditor(blockDef);
         this.gitDecorationsAtom = jotai.atom((get) => {
             const status = get(this.gitModel.statusAtom);
-            return status?.isrepo ? makeGitDecorations(status.root, status.files) : EmptyDecorations;
+            if (status?.isrepo) {
+                return makeGitDecorations(status.root, status.files);
+            }
+            const subs = get(this.gitModel.subReposAtom);
+            if (!subs?.length) {
+                return EmptyDecorations;
+            }
+            const merged = new Map<string, string>();
+            for (const sub of subs) {
+                const subStatus = get(sub.model.statusAtom);
+                if (!subStatus?.isrepo || !subStatus.files?.length) {
+                    continue;
+                }
+                for (const [path, badge] of makeGitDecorations(subStatus.root, subStatus.files)) {
+                    merged.set(path, badge);
+                }
+                merged.set(subStatus.root, "•");
+            }
+            return merged.size === 0 ? EmptyDecorations : merged;
         });
-        this.changeCountAtom = jotai.atom((get) => get(this.gitModel.statusAtom)?.files?.length ?? 0);
+        this.changeCountAtom = jotai.atom((get) => {
+            const status = get(this.gitModel.statusAtom);
+            if (status?.isrepo) {
+                return status.files?.length ?? 0;
+            }
+            let count = 0;
+            for (const sub of get(this.gitModel.subReposAtom) ?? []) {
+                count += get(sub.model.statusAtom)?.files?.length ?? 0;
+            }
+            return count;
+        });
 
         this.rootPath = jotai.atom((get) => {
             const file = get(this.env.getBlockMetaKeyAtom(blockId, "file"));

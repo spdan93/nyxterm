@@ -14,6 +14,7 @@ const (
 type WshRpcRemoteGitInterface interface {
 	RemoteGitStatusCommand(ctx context.Context, data CommandRemoteGitStatusData) (*GitStatusRtnData, error)
 	RemoteGitShowCommand(ctx context.Context, data CommandRemoteGitShowData) (*GitShowRtnData, error)
+	RemoteGitFindReposCommand(ctx context.Context, data CommandRemoteGitFindReposData) (*GitFindReposRtnData, error)
 }
 
 type CommandRemoteGitStatusData struct {
@@ -53,4 +54,22 @@ type GitShowRtnData struct {
 	Data64   string `json:"data64,omitempty"`
 	NotFound bool   `json:"notfound,omitempty"`
 	Binary   bool   `json:"binary,omitempty"`
+}
+
+// finds the git repositories below a folder that is not itself inside one (a folder holding several projects)
+type CommandRemoteGitFindReposData struct {
+	Path     string `json:"path"`
+	MaxDepth int    `json:"maxdepth,omitempty"`
+}
+
+type GitRepoRef struct {
+	// same "~/..." form RemoteGitStatusCommand returns as Root
+	Root string `json:"root"`
+	// path relative to the searched folder, e.g. "backend" or "apps/site"
+	Name string `json:"name"`
+}
+
+type GitFindReposRtnData struct {
+	Repos     []GitRepoRef `json:"repos,omitempty"`
+	Truncated bool         `json:"truncated,omitempty"`
 }
