@@ -6,10 +6,10 @@ import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
 import { isStaticTabActive, onStaticTabActivated, staticTabActiveAtom } from "@/app/store/tabactive";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
+import { MetaKeyAtomFnType, SettingsKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import * as keyutil from "@/util/keyutil";
 import { isMacOS } from "@/util/platformutil";
-import { isBlank, makeConnRoute } from "@/util/util";
+import { fireAndForget, isBlank, makeConnRoute } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 
@@ -25,7 +25,9 @@ type ProcessViewerEnv = WaveEnvSubset<{
     rpc: {
         RemoteProcessListCommand: WaveEnv["rpc"]["RemoteProcessListCommand"];
         RemoteProcessSignalCommand: WaveEnv["rpc"]["RemoteProcessSignalCommand"];
+        SetConfigCommand: WaveEnv["rpc"]["SetConfigCommand"];
     };
+    getSettingsKeyAtom: SettingsKeyAtomFnType<"processviewer:refreshinterval">;
     getConnStatusAtom: WaveEnv["getConnStatusAtom"];
     getBlockMetaKeyAtom: MetaKeyAtomFnType<"connection">;
 }>;
@@ -34,6 +36,8 @@ type SortCol = "pid" | "command" | "user" | "cpu" | "mem" | "status" | "threads"
 
 const RowHeight = 24;
 const OverscanRows = 100;
+const RefreshIntervalSecs = [1, 2, 5, 7, 10];
+const DefaultRefreshIntervalSecs = 5;
 
 // ---- format helpers ----
 
@@ -95,7 +99,8 @@ export class ProcessViewerViewModel implements ViewModel {
     actionStatusAtom: jotai.PrimitiveAtom<ActionStatus>;
     textSearchAtom: jotai.PrimitiveAtom<string>;
     searchOpenAtom: jotai.PrimitiveAtom<boolean>;
-    fetchIntervalAtom: jotai.PrimitiveAtom<number>;
+    fetchIntervalOverrideAtom: jotai.PrimitiveAtom<number>;
+    fetchIntervalAtom: jotai.Atom<number>;
 
     connection: jotai.Atom<string>;
     connStatus: jotai.Atom<ConnStatus>;
@@ -124,7 +129,16 @@ export class ProcessViewerViewModel implements ViewModel {
         this.actionStatusAtom = jotai.atom<ActionStatus>(null) as jotai.PrimitiveAtom<ActionStatus>;
         this.textSearchAtom = jotai.atom<string>("") as jotai.PrimitiveAtom<string>;
         this.searchOpenAtom = jotai.atom<boolean>(false) as jotai.PrimitiveAtom<boolean>;
-        this.fetchIntervalAtom = jotai.atom<number>(2000) as jotai.PrimitiveAtom<number>;
+        this.fetchIntervalOverrideAtom = jotai.atom<number>(null) as jotai.PrimitiveAtom<number>;
+        // the override applies the new interval right away, before the config update event comes back
+        this.fetchIntervalAtom = jotai.atom((get) => {
+            const override = get(this.fetchIntervalOverrideAtom);
+            if (override != null) {
+                return override;
+            }
+            const secs = get(this.env.getSettingsKeyAtom("processviewer:refreshinterval"));
+            return (secs > 0 ? secs : DefaultRefreshIntervalSecs) * 1000;
+        });
 
         this.connection = jotai.atom((get) => {
             const connValue = get(this.env.getBlockMetaKeyAtom(blockId, "connection"));
@@ -431,8 +445,11 @@ export class ProcessViewerViewModel implements ViewModel {
     }
 
     setFetchInterval(ms: number) {
-        globalStore.set(this.fetchIntervalAtom, ms);
+        globalStore.set(this.fetchIntervalOverrideAtom, ms);
         this.triggerRefresh();
+        fireAndForget(() =>
+            this.env.rpc.SetConfigCommand(TabRpcClient, { "processviewer:refreshinterval": ms / 1000 })
+        );
     }
 
     getSettingsMenuItems(): ContextMenuItem[] {
@@ -441,26 +458,14 @@ export class ProcessViewerViewModel implements ViewModel {
             {
                 label: "Refresh Interval",
                 type: "submenu",
-                submenu: [
-                    {
-                        label: "1 second",
+                submenu: RefreshIntervalSecs.map(
+                    (secs): ContextMenuItem => ({
+                        label: secs === 1 ? "1 second" : `${secs} seconds`,
                         type: "checkbox",
-                        checked: currentInterval === 1000,
-                        click: () => this.setFetchInterval(1000),
-                    },
-                    {
-                        label: "2 seconds",
-                        type: "checkbox",
-                        checked: currentInterval === 2000,
-                        click: () => this.setFetchInterval(2000),
-                    },
-                    {
-                        label: "5 seconds",
-                        type: "checkbox",
-                        checked: currentInterval === 5000,
-                        click: () => this.setFetchInterval(5000),
-                    },
-                ],
+                        checked: currentInterval === secs * 1000,
+                        click: () => this.setFetchInterval(secs * 1000),
+                    })
+                ),
             },
         ];
     }

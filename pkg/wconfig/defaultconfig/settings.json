@@ -37,5 +37,6 @@
     "term:durable": false,
     "preview:defaultsort": "name",
     "tab:dashboard": true,
+    "processviewer:refreshinterval": 5,
     "project:defaultagent": ""
 }

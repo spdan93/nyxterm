@@ -195,6 +195,9 @@
             "modtime"
           ]
         },
+        "processviewer:refreshinterval": {
+          "type": "number"
+        },
         "tab:preset": {
           "type": "string"
         },
