@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld("api", {
     checkForAppUpdate: () => ipcRenderer.invoke("check-for-app-update"),
     onShowAppUpdate: (callback) => ipcRenderer.on("show-app-update", (_event, info) => callback(info)),
     restartAfterUpdate: () => ipcRenderer.send("restart-after-update"),
+    quitAndUpdate: () => ipcRenderer.send("quit-and-update"),
     onMenuItemAbout: (callback) => ipcRenderer.on("menu-item-about", callback),
     updateWindowControlsOverlay: (rect) => ipcRenderer.send("update-window-controls-overlay", rect),
     onReinjectKey: (callback) => ipcRenderer.on("reinject-key", (_event, waveEvent) => callback(waveEvent)),

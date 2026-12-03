@@ -97,3 +97,41 @@ export function isNewInstall(startMarker: InstallMarker, curMarker: InstallMarke
     }
     return startMarker != null && curMarker.stamp != startMarker.stamp;
 }
+
+export const InAppUpdateTerminal = "terminal";
+export const InAppUpdateQuit = "quit";
+
+// Apps opened from Finder get a minimal PATH, so brew's usual locations are added before calling it.
+export function getTerminalUpgradeCommand(platform: string): string {
+    if (platform == "darwin") {
+        return `export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"; ${getUpgradeCommand(platform)}`;
+    }
+    return getUpgradeCommand(platform);
+}
+
+// scoop keeps each version in <scoop>\apps\nyxterm\<version> and points "current" at the active one
+export function getScoopAppDir(execPath: string): string {
+    const m = (execPath ?? "").match(/^(.*[\\/]apps[\\/]nyxterm)[\\/][^\\/]+[\\/][^\\/]+$/i);
+    return m == null ? null : m[1];
+}
+
+function quotePwsh(s: string): string {
+    return `'${s.replace(/'/g, "''")}'`;
+}
+
+// Runs in its own PowerShell window after NyxTerm quits: scoop refuses to replace files of a running app.
+export function makeScoopUpdateScript(appDir: string, exeName: string): string {
+    const dir = quotePwsh(appDir);
+    const exe = quotePwsh(`${appDir}\\current\\${exeName}`);
+    return [
+        `$host.UI.RawUI.WindowTitle = 'Updating NyxTerm'`,
+        `Write-Host 'Waiting for NyxTerm to close...'`,
+        `$deadline = (Get-Date).AddSeconds(60)`,
+        `while ((Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith(${dir}, 'OrdinalIgnoreCase') }) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 500 }`,
+        `scoop update`,
+        `scoop update nyxterm`,
+        `$ok = $?`,
+        `Start-Process ${exe}`,
+        `if (-not $ok) { Read-Host 'The update failed. Press Enter to close' }`,
+    ].join("\n");
+}

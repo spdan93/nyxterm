@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Modal } from "@/app/modals/modal";
-import { getApi } from "@/app/store/global";
+import { createBlock, getApi } from "@/app/store/global";
 import { modalsModel } from "@/app/store/modalmodel";
 import { AgentRow, AgentsEnv, loadAgentRows } from "@/app/view/agents/agents";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
@@ -95,6 +95,100 @@ const InstalledUpdate = ({ info }: UpdateModalProps) => {
     );
 };
 
+function startUpdateInTerminal(info: AppUpdateInfo) {
+    // runonce: the restored layout after the restart must not run the upgrade again
+    const blockDef: BlockDef = {
+        meta: {
+            view: "term",
+            controller: "cmd",
+            cmd: info.updatecmd,
+            "cmd:runonce": true,
+            "cmd:closeonexit": true,
+            "cmd:closeonexitdelay": 3000,
+        },
+    };
+    fireAndForget(() => createBlock(blockDef));
+}
+
+const AvailableUpdate = ({ info }: UpdateModalProps) => {
+    const env = useWaveEnv<AgentsEnv>();
+    const [busyText, setBusyText] = useState<string>(null);
+    const quitMode = info.updatemode == "quit";
+    useEffect(() => {
+        if (!quitMode) {
+            return;
+        }
+        fireAndForget(async () => {
+            const { rows } = await loadAgentRows(env);
+            setBusyText(describeBusyAgents(rows));
+        });
+    }, []);
+    const close = () => modalsModel.popModal();
+    const isWindows = PLATFORM == PlatformWindows;
+    const whatsNew = (
+        <a className="text-accent hover:underline cursor-pointer w-fit" onClick={() => getApi().openExternal(info.url)}>
+            See what's new
+        </a>
+    );
+    if (info.updatemode == null) {
+        return (
+            <Modal className="w-[560px] max-w-[90vw] pt-6 pb-4 px-5" okLabel="Close" onOk={close} onClose={close}>
+                <div className="flex flex-col gap-3 pb-3 text-sm">
+                    <div className="text-lg font-semibold">NyxTerm {info.latestversion} is available</div>
+                    <div className="text-secondary">
+                        {isWindows
+                            ? `You have version ${info.currentversion}. Scoop can't update NyxTerm while it's open, so quit NyxTerm and run in PowerShell:`
+                            : `You have version ${info.currentversion}. To update, run in a terminal:`}
+                    </div>
+                    <UpdateCommand command={info.command} />
+                    <div className="text-secondary">
+                        {isWindows
+                            ? "When it finishes, open NyxTerm again."
+                            : "When it finishes, NyxTerm offers to restart into the new version."}
+                    </div>
+                    {whatsNew}
+                </div>
+            </Modal>
+        );
+    }
+    const onUpdate = () => {
+        modalsModel.popModal();
+        if (quitMode) {
+            getApi().quitAndUpdate();
+            return;
+        }
+        startUpdateInTerminal(info);
+    };
+    return (
+        <Modal
+            className="w-[560px] max-w-[90vw] pt-6 pb-4 px-5"
+            okLabel={quitMode ? "Quit and update" : "Update now"}
+            cancelLabel="Later"
+            onOk={onUpdate}
+            onCancel={close}
+            onClose={close}
+        >
+            <div className="flex flex-col gap-3 pb-3 text-sm">
+                <div className="text-lg font-semibold">NyxTerm {info.latestversion} is available</div>
+                <div className="text-secondary">
+                    {quitMode
+                        ? `You have version ${info.currentversion}. NyxTerm will close, update itself with scoop in a PowerShell window and open again.`
+                        : `You have version ${info.currentversion}. The update runs in a new terminal here; when it finishes, NyxTerm offers to restart into the new version.`}
+                </div>
+                {busyText != null && (
+                    <div className="flex gap-2 rounded border border-warning/50 bg-warning/10 px-3 py-2 text-warning">
+                        <i className="fa-solid fa-triangle-exclamation mt-0.5" />
+                        <span>{busyText}</span>
+                    </div>
+                )}
+                <div className="text-secondary">Or run it yourself:</div>
+                <UpdateCommand command={info.command} />
+                {whatsNew}
+            </div>
+        </Modal>
+    );
+};
+
 const UpdateModal = ({ info }: UpdateModalProps) => {
     const close = () => modalsModel.popModal();
     if (info.status == "installed") {
@@ -111,31 +205,7 @@ const UpdateModal = ({ info }: UpdateModalProps) => {
             </Modal>
         );
     }
-    const isWindows = PLATFORM == PlatformWindows;
-    return (
-        <Modal className="w-[560px] max-w-[90vw] pt-6 pb-4 px-5" okLabel="Close" onOk={close} onClose={close}>
-            <div className="flex flex-col gap-3 pb-3 text-sm">
-                <div className="text-lg font-semibold">NyxTerm {info.latestversion} is available</div>
-                <div className="text-secondary">
-                    {isWindows
-                        ? `You have version ${info.currentversion}. Scoop can't update NyxTerm while it's open, so quit NyxTerm and run in PowerShell:`
-                        : `You have version ${info.currentversion}. To update, run in a terminal:`}
-                </div>
-                <UpdateCommand command={info.command} />
-                <div className="text-secondary">
-                    {isWindows
-                        ? "When it finishes, open NyxTerm again."
-                        : "When it finishes, NyxTerm offers to restart into the new version."}
-                </div>
-                <a
-                    className="text-accent hover:underline cursor-pointer w-fit"
-                    onClick={() => getApi().openExternal(info.url)}
-                >
-                    See what's new
-                </a>
-            </div>
-        </Modal>
-    );
+    return <AvailableUpdate info={info} />;
 };
 
 UpdateModal.displayName = UpdateModalName;

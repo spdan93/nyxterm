@@ -1,6 +1,7 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
+import { spawn } from "child_process";
 import { app, ipcMain, net, Notification } from "electron";
 import * as fs from "fs";
 import * as path from "path";
@@ -8,14 +9,19 @@ import { fireAndForget } from "../frontend/util/util";
 import { setUserConfirmedQuit } from "./emain-activity";
 import { focusedWaveWindow, getAllWaveWindows } from "./emain-window";
 import {
+    getScoopAppDir,
     getTagFromReleaseUrl,
+    getTerminalUpgradeCommand,
     getUpgradeCommand,
+    InAppUpdateQuit,
+    InAppUpdateTerminal,
     InstallMarker,
     isNewerVersion,
     isNewInstall,
     isRateLimitResponse,
     LatestReleaseApiUrl,
     makeFriendlyCheckError,
+    makeScoopUpdateScript,
     parsePlistVersion,
     ReleasesPageUrl,
 } from "./releasecheck-util";
@@ -60,6 +66,25 @@ function readInstallMarker(markerPath: string): InstallMarker {
     } catch (e) {
         return null;
     }
+}
+
+// The in-app button only shows up for installs the upgrade command actually updates.
+function getInAppUpdateMode(): AppUpdateInfo["updatemode"] {
+    if (!app.isPackaged) {
+        return null;
+    }
+    if (process.platform == "darwin") {
+        const casks = ["/opt/homebrew/Caskroom/nyxterm", "/usr/local/Caskroom/nyxterm"];
+        return casks.some((dir) => fs.existsSync(dir)) ? InAppUpdateTerminal : null;
+    }
+    if (process.platform == "linux") {
+        // install.sh would put a new AppImage in ~/.local/bin, which may not be the one that is running
+        return process.env.APPIMAGE != null ? null : InAppUpdateTerminal;
+    }
+    if (process.platform == "win32") {
+        return getScoopAppDir(process.execPath) != null ? InAppUpdateQuit : null;
+    }
+    return null;
 }
 
 // Unsigned builds can't use electron-updater, so instead of installing updates we only tell the user
@@ -152,6 +177,8 @@ export class ReleaseChecker {
             latestversion: this.installedVersion || this.latestVersion,
             url: this.latestUrl ?? ReleasesPageUrl,
             command: getUpgradeCommand(process.platform),
+            updatemode: getInAppUpdateMode(),
+            updatecmd: getTerminalUpgradeCommand(process.platform),
         };
     }
 
@@ -320,6 +347,25 @@ function restartAfterUpdate() {
 }
 
 ipcMain.on("restart-after-update", () => restartAfterUpdate());
+
+function quitAndUpdateWithScoop() {
+    const appDir = getScoopAppDir(process.execPath);
+    if (appDir == null) {
+        return;
+    }
+    const script = makeScoopUpdateScript(appDir, path.basename(process.execPath));
+    console.log("quitting NyxTerm so scoop can update it");
+    const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: false,
+    });
+    child.unref();
+    setUserConfirmedQuit(true);
+    app.quit();
+}
+
+ipcMain.on("quit-and-update", () => quitAndUpdateWithScoop());
 
 // The button in Settings works even when the automatic check is off (dev builds, autoupdate:enabled false).
 ipcMain.handle("check-for-app-update", () => getReleaseChecker().check());

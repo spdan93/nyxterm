@@ -95,6 +95,7 @@ declare global {
         checkForAppUpdate: () => Promise<AppUpdateInfo>; // check-for-app-update
         onShowAppUpdate: (callback: (info: AppUpdateInfo) => void) => void; // show-app-update
         restartAfterUpdate: () => void; // restart-after-update
+        quitAndUpdate: () => void; // quit-and-update
         onMenuItemAbout: (callback: () => void) => void; // menu-item-about
         updateWindowControlsOverlay: (rect: Dimensions) => void; // update-window-controls-overlay
         onReinjectKey: (callback: (waveEvent: WaveKeyboardEvent) => void) => void; // reinject-key
@@ -356,6 +357,8 @@ declare global {
         latestversion?: string;
         url?: string;
         command?: string;
+        updatemode?: "terminal" | "quit";
+        updatecmd?: string;
         error?: string;
     };
 

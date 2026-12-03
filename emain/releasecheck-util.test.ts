@@ -3,12 +3,15 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    getScoopAppDir,
     getTagFromReleaseUrl,
+    getTerminalUpgradeCommand,
     getUpgradeCommand,
     isNewerVersion,
     isNewInstall,
     isRateLimitResponse,
     makeFriendlyCheckError,
+    makeScoopUpdateScript,
     parsePlistVersion,
 } from "./releasecheck-util";
 
@@ -90,5 +93,29 @@ describe("install detection", () => {
         expect(isNewInstall(start, { version: null, stamp: "2" }, "0.1.5")).toBe(true);
         expect(isNewInstall(null, { version: null, stamp: "2" }, "0.1.5")).toBe(false);
         expect(isNewInstall(start, null, "0.1.5")).toBe(false);
+    });
+});
+
+describe("in-app update", () => {
+    it("adds brew's locations to PATH on macOS", () => {
+        expect(getTerminalUpgradeCommand("darwin")).toContain("/opt/homebrew/bin");
+        expect(getTerminalUpgradeCommand("darwin")).toContain("brew upgrade --cask nyxterm");
+        expect(getTerminalUpgradeCommand("linux")).toBe(getUpgradeCommand("linux"));
+    });
+
+    it("finds the scoop app folder from the running exe", () => {
+        expect(getScoopAppDir("C:\\Users\\dev\\scoop\\apps\\nyxterm\\0.1.6\\NyxTerm.exe")).toBe(
+            "C:\\Users\\dev\\scoop\\apps\\nyxterm"
+        );
+        expect(getScoopAppDir("C:\\Users\\dev\\scoop\\apps\\nyxterm\\current\\NyxTerm.exe")).toBe(
+            "C:\\Users\\dev\\scoop\\apps\\nyxterm"
+        );
+        expect(getScoopAppDir("C:\\Program Files\\NyxTerm\\NyxTerm.exe")).toBe(null);
+    });
+
+    it("quotes paths in the scoop script", () => {
+        const script = makeScoopUpdateScript("C:\\Users\\o'neil\\scoop\\apps\\nyxterm", "NyxTerm.exe");
+        expect(script).toContain("'C:\\Users\\o''neil\\scoop\\apps\\nyxterm\\current\\NyxTerm.exe'");
+        expect(script).toContain("scoop update nyxterm");
     });
 });
