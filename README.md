@@ -29,7 +29,7 @@ Licenciado sob Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
 
 ### Janela e terminal
 
-- **Dashboard**: primeira aba com agentes, projetos (salvos, recentes e ativos), CPU, memória e processos.
+- **Dashboard**: primeira aba com agentes, projetos (salvos, recentes e ativos), CPU, memória e processos (a lista de processos atualiza a cada 5 s por padrão; o intervalo escolhido fica salvo).
 - **Terminal em blocos**: divida a janela em terminais, editores, previews de arquivo e páginas web. Vários terminais num mesmo bloco, com lista ao lado.
 - **Editor embutido** (Monaco) com abas, para arquivos locais e remotos.
 - **Command palette** (Cmd+P / Alt+P) para achar arquivos, projetos, abas e comandos, e **ajuda de atalhos** no ícone de interrogação.

@@ -2,6 +2,10 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.1.8] - 2026-12-03
+
+- Processes block: refresh interval is now 5 seconds by default, with 1, 2, 5, 7 and 10 second options. The interval you pick is saved and used by every processes block, also after restarting NyxTerm.
+
 ## [0.1.7] - 2026-12-03
 
 - "Update now" button in the update notice: on macOS (Homebrew) and Linux the update runs in a NyxTerm terminal, then NyxTerm offers "Restart now". On Windows (scoop) "Quit and update" closes NyxTerm, updates it in a PowerShell window and opens it again. Other installs still show the command to copy.
