@@ -1,12 +1,12 @@
 {
-    "version": "0.1.7",
+    "version": "0.1.8",
     "description": "Terminal with project explorer, Git and dashboards for development teams",
     "homepage": "https://github.com/spdan93/nyxterm",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/spdan93/nyxterm/releases/download/v0.1.7/NyxTerm-win32-x64-0.1.7.zip",
-            "hash": "709b13c1738fc840830518d937a87903ac9ec7eae662f02ab001a1c424168804"
+            "url": "https://github.com/spdan93/nyxterm/releases/download/v0.1.8/NyxTerm-win32-x64-0.1.8.zip",
+            "hash": "4c0bbe4062cbc9311aca401627c480ae71bde01a0b4e88e207903dde82364efb"
         }
     },
     "shortcuts": [
