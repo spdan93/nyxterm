@@ -2,6 +2,11 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.1.5] - 2026-12-03
+
+- Agents panel on the Dashboard: lists the AI agents running in your terminals across all workspaces, with their status (working, needs you, done or error), so you can see at a glance which one is waiting for an answer.
+- Changes with several repositories: when the Explorer folder is not a Git repository but holds several (for example a folder with a frontend, a backend and a site), the Changes tab lists each repository with its branch, change count, Pull/Push/Fetch, commit box and staged/unstaged files. The Changes count and the file colors in the tree cover all of them. Repositories without changes start folded and are checked less often, to keep CPU low.
+
 ## [0.1.4] - 2026-12-02
 
 Stability release.
