@@ -2,6 +2,13 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.1.6] - 2026-12-03
+
+- Agents started through a shell alias now show up in the agents panel (for example `cy` for `claude --dangerously-skip-permissions` or `cx` for `codex`), in zsh and bash. Any alias works, not a fixed list.
+- After Homebrew or apt installs a new version while NyxTerm is open, NyxTerm offers "Restart now" and warns if an agent is still working or waiting for you.
+- The update check no longer fails with "GitHub returned 403": it reads the latest version from the releases page instead of the rate-limited GitHub API, and shows a clear message if it cannot check.
+- README describes every NyxTerm feature.
+
 ## [0.1.5] - 2026-12-03
 
 - Agents panel on the Dashboard: lists the AI agents running in your terminals across all workspaces, with their status (working, needs you, done or error), so you can see at a glance which one is waiting for an answer.
