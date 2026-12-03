@@ -1,9 +1,9 @@
 cask "nyxterm" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.1.6"
-  sha256 arm:   "f25694657bbec36867c1d3c0932f5b9607900fb842d1a1f1231c5b21c65f9d4e",
-         intel: "478abc83a2c53e39231db5234f31a168e45d788748cc904d1cccdd826112be64"
+  version "0.1.7"
+  sha256 arm:   "c1b1f7c0ec7919dacb79faaf844b127f5ffcdaad13c731376581e0f7cd1a1ff3",
+         intel: "881fc51afc8a152a3b1921145d561e7d13287921ff766747ff66729ca6068b10"
 
   url "https://github.com/spdan93/nyxterm/releases/download/v#{version}/NyxTerm-darwin-#{arch}-#{version}.dmg"
   name "NyxTerm"
