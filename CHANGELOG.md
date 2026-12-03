@@ -2,6 +2,10 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.1.7] - 2026-12-03
+
+- "Update now" button in the update notice: on macOS (Homebrew) and Linux the update runs in a NyxTerm terminal, then NyxTerm offers "Restart now". On Windows (scoop) "Quit and update" closes NyxTerm, updates it in a PowerShell window and opens it again. Other installs still show the command to copy.
+
 ## [0.1.6] - 2026-12-03
 
 - Agents started through a shell alias now show up in the agents panel (for example `cy` for `claude --dangerously-skip-permissions` or `cx` for `codex`), in zsh and bash. Any alias works, not a fixed list.
