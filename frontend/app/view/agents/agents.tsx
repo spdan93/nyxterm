@@ -12,7 +12,7 @@ import * as jotai from "jotai";
 import * as React from "react";
 import type { AgentStatus } from "../term/agentstatus";
 
-type AgentsEnv = WaveEnvSubset<{
+export type AgentsEnv = WaveEnvSubset<{
     electron: {
         setActiveTab: WaveEnv["electron"]["setActiveTab"];
         switchWorkspace: WaveEnv["electron"]["switchWorkspace"];
@@ -148,6 +148,52 @@ async function loadObjects<T extends WaveObj>(env: AgentsEnv, otype: string, ids
     }
     const objs = await env.services.object.GetObjects(ids.map((id) => `${otype}:${id}`));
     return ((objs ?? []) as T[]).filter((obj) => obj != null);
+}
+
+export async function loadAgentRows(env: AgentsEnv): Promise<{ rows: AgentRow[]; locs: Map<string, BlockLoc> }> {
+    const wsList = (await env.services.workspace.ListWorkspaces()) ?? [];
+    const curWorkspace = globalStore.get(env.atoms.workspace);
+    if (curWorkspace != null && !wsList.some((entry) => entry.workspaceid === curWorkspace.oid)) {
+        wsList.unshift({ workspaceid: curWorkspace.oid, windowid: "current" });
+    }
+    const rows: AgentRow[] = [];
+    const locs = new Map<string, BlockLoc>();
+    for (const entry of wsList) {
+        const ws = await env.services.workspace.GetWorkspace(entry.workspaceid);
+        if (ws == null) {
+            continue;
+        }
+        const wsName = isBlank(ws.name) ? UnnamedWorkspace : ws.name;
+        const tabs = await loadObjects<Tab>(env, "tab", ws.tabids);
+        for (const tab of tabs) {
+            const tabBlocks = await loadObjects<Block>(env, "block", tab.blockids);
+            const groupIds = new Map<string, string>();
+            for (const block of tabBlocks) {
+                for (const subId of block.subblockids ?? []) {
+                    groupIds.set(subId, block.oid);
+                }
+            }
+            const subBlocks = await loadObjects<Block>(env, "block", Array.from(groupIds.keys()));
+            for (const block of [...tabBlocks, ...subBlocks]) {
+                if (block.meta?.view !== "term") {
+                    continue;
+                }
+                const loc: BlockLoc = {
+                    workspaceId: ws.oid,
+                    workspaceName: wsName,
+                    tabId: tab.oid,
+                    tabName: tab.name,
+                    groupBlockId: groupIds.get(block.oid),
+                };
+                locs.set(block.oid, loc);
+                const row = makeAgentRow(block, loc);
+                if (row != null) {
+                    rows.push(row);
+                }
+            }
+        }
+    }
+    return { rows, locs };
 }
 
 export class AgentsViewModel implements ViewModel {
@@ -303,51 +349,8 @@ export class AgentsViewModel implements ViewModel {
         }
     }
 
-    async loadRows(): Promise<{ rows: AgentRow[]; locs: Map<string, BlockLoc> }> {
-        const env = this.env;
-        const wsList = (await env.services.workspace.ListWorkspaces()) ?? [];
-        const curWorkspace = globalStore.get(env.atoms.workspace);
-        if (curWorkspace != null && !wsList.some((entry) => entry.workspaceid === curWorkspace.oid)) {
-            wsList.unshift({ workspaceid: curWorkspace.oid, windowid: "current" });
-        }
-        const rows: AgentRow[] = [];
-        const locs = new Map<string, BlockLoc>();
-        for (const entry of wsList) {
-            const ws = await env.services.workspace.GetWorkspace(entry.workspaceid);
-            if (ws == null) {
-                continue;
-            }
-            const wsName = isBlank(ws.name) ? UnnamedWorkspace : ws.name;
-            const tabs = await loadObjects<Tab>(env, "tab", ws.tabids);
-            for (const tab of tabs) {
-                const tabBlocks = await loadObjects<Block>(env, "block", tab.blockids);
-                const groupIds = new Map<string, string>();
-                for (const block of tabBlocks) {
-                    for (const subId of block.subblockids ?? []) {
-                        groupIds.set(subId, block.oid);
-                    }
-                }
-                const subBlocks = await loadObjects<Block>(env, "block", Array.from(groupIds.keys()));
-                for (const block of [...tabBlocks, ...subBlocks]) {
-                    if (block.meta?.view !== "term") {
-                        continue;
-                    }
-                    const loc: BlockLoc = {
-                        workspaceId: ws.oid,
-                        workspaceName: wsName,
-                        tabId: tab.oid,
-                        tabName: tab.name,
-                        groupBlockId: groupIds.get(block.oid),
-                    };
-                    locs.set(block.oid, loc);
-                    const row = makeAgentRow(block, loc);
-                    if (row != null) {
-                        rows.push(row);
-                    }
-                }
-            }
-        }
-        return { rows, locs };
+    loadRows(): Promise<{ rows: AgentRow[]; locs: Map<string, BlockLoc> }> {
+        return loadAgentRows(this.env);
     }
 
     async goToAgent(row: AgentRow) {

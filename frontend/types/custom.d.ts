@@ -94,6 +94,7 @@ declare global {
         installAppUpdate: () => void; // install-app-update
         checkForAppUpdate: () => Promise<AppUpdateInfo>; // check-for-app-update
         onShowAppUpdate: (callback: (info: AppUpdateInfo) => void) => void; // show-app-update
+        restartAfterUpdate: () => void; // restart-after-update
         onMenuItemAbout: (callback: () => void) => void; // menu-item-about
         updateWindowControlsOverlay: (rect: Dimensions) => void; // update-window-controls-overlay
         onReinjectKey: (callback: (waveEvent: WaveKeyboardEvent) => void) => void; // reinject-key
@@ -350,7 +351,7 @@ declare global {
     type UpdaterStatus = "up-to-date" | "checking" | "downloading" | "ready" | "available" | "error" | "installing";
 
     type AppUpdateInfo = {
-        status: "available" | "up-to-date" | "error";
+        status: "available" | "installed" | "up-to-date" | "error";
         currentversion: string;
         latestversion?: string;
         url?: string;

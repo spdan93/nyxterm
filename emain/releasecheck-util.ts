@@ -4,6 +4,7 @@
 export const ReleaseRepo = "spdan93/nyxterm";
 export const ReleasesPageUrl = `https://github.com/${ReleaseRepo}/releases/latest`;
 export const LatestReleaseApiUrl = `https://api.github.com/repos/${ReleaseRepo}/releases/latest`;
+export const ReleaseTagUrlPrefix = `https://github.com/${ReleaseRepo}/releases/tag/`;
 export const LinuxInstallCmd = `curl -fsSL https://raw.githubusercontent.com/${ReleaseRepo}/main/install.sh | sh`;
 
 type ParsedVersion = { nums: number[]; pre: string };
@@ -53,4 +54,46 @@ export function getUpgradeCommand(platform: string): string {
         return "scoop update; scoop update nyxterm";
     }
     return LinuxInstallCmd;
+}
+
+// github.com/<repo>/releases/latest redirects to .../releases/tag/<tag>, so the latest tag can be read
+// from the redirect target without calling the API.
+export function getTagFromReleaseUrl(url: string): string {
+    if (url == null || !url.startsWith(ReleaseTagUrlPrefix)) {
+        return null;
+    }
+    const tag = decodeURIComponent(url.substring(ReleaseTagUrlPrefix.length).split(/[?#/]/)[0]);
+    return tag == "" ? null : tag;
+}
+
+export function isRateLimitResponse(status: number, remaining: string): boolean {
+    return status == 429 || (status == 403 && remaining == "0");
+}
+
+export function makeFriendlyCheckError(status: number, rateLimited: boolean): string {
+    if (rateLimited) {
+        return "GitHub is limiting update checks from your network right now. Please try again in a few minutes.";
+    }
+    if (status != null) {
+        return `GitHub didn't answer the update check (error ${status}). Please try again in a few minutes.`;
+    }
+    return "Couldn't reach GitHub to check for updates. Check your internet connection and try again.";
+}
+
+export type InstallMarker = { version: string; stamp: string };
+
+export function parsePlistVersion(plist: string): string {
+    const m = (plist ?? "").match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/);
+    return m == null ? null : m[1].trim();
+}
+
+// macOS tells us the installed version (Info.plist); Linux only tells us that the installed files changed.
+export function isNewInstall(startMarker: InstallMarker, curMarker: InstallMarker, runningVersion: string): boolean {
+    if (curMarker == null) {
+        return false;
+    }
+    if (curMarker.version != null) {
+        return isNewerVersion(curMarker.version, runningVersion);
+    }
+    return startMarker != null && curMarker.stamp != startMarker.stamp;
 }

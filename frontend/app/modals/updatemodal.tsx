@@ -4,8 +4,11 @@
 import { Modal } from "@/app/modals/modal";
 import { getApi } from "@/app/store/global";
 import { modalsModel } from "@/app/store/modalmodel";
+import { AgentRow, AgentsEnv, loadAgentRows } from "@/app/view/agents/agents";
+import { useWaveEnv } from "@/app/waveenv/waveenv";
+import { PLATFORM, PlatformWindows } from "@/util/platformutil";
 import { fireAndForget } from "@/util/util";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export const UpdateModalName = "UpdateModal";
 
@@ -36,8 +39,67 @@ const UpdateCommand = ({ command }: { command: string }) => {
     );
 };
 
+function describeBusyAgents(rows: AgentRow[]): string {
+    const busy = rows.filter((r) => r.status == "working" || r.status == "waiting");
+    if (busy.length == 0) {
+        return null;
+    }
+    const where = Array.from(new Set(busy.map((r) => r.project))).join(", ");
+    const what =
+        busy.length == 1
+            ? "1 agent is still working or waiting for you"
+            : `${busy.length} agents are still working or waiting for you`;
+    return `${what} (${where}). Restarting stops them; you can continue their sessions afterwards.`;
+}
+
+const InstalledUpdate = ({ info }: UpdateModalProps) => {
+    const env = useWaveEnv<AgentsEnv>();
+    const [busyText, setBusyText] = useState<string>(null);
+    useEffect(() => {
+        fireAndForget(async () => {
+            const { rows } = await loadAgentRows(env);
+            setBusyText(describeBusyAgents(rows));
+        });
+    }, []);
+    const close = () => modalsModel.popModal();
+    const restart = () => {
+        modalsModel.popModal();
+        getApi().restartAfterUpdate();
+    };
+    const title = info.latestversion
+        ? `NyxTerm ${info.latestversion} is installed`
+        : "A new version of NyxTerm is installed";
+    return (
+        <Modal
+            className="w-[560px] max-w-[90vw] pt-6 pb-4 px-5"
+            okLabel="Restart now"
+            cancelLabel="Later"
+            onOk={restart}
+            onCancel={close}
+            onClose={close}
+        >
+            <div className="flex flex-col gap-3 pb-3 text-sm">
+                <div className="text-lg font-semibold">{title}</div>
+                <div className="text-secondary">
+                    You're still running version {info.currentversion}. Restart NyxTerm to start using the new one. Your
+                    windows and tabs come back after the restart.
+                </div>
+                {busyText != null && (
+                    <div className="flex gap-2 rounded border border-warning/50 bg-warning/10 px-3 py-2 text-warning">
+                        <i className="fa-solid fa-triangle-exclamation mt-0.5" />
+                        <span>{busyText}</span>
+                    </div>
+                )}
+            </div>
+        </Modal>
+    );
+};
+
 const UpdateModal = ({ info }: UpdateModalProps) => {
     const close = () => modalsModel.popModal();
+    if (info.status == "installed") {
+        return <InstalledUpdate info={info} />;
+    }
     if (info.status != "available") {
         const message =
             info.status == "error"
@@ -49,15 +111,22 @@ const UpdateModal = ({ info }: UpdateModalProps) => {
             </Modal>
         );
     }
+    const isWindows = PLATFORM == PlatformWindows;
     return (
         <Modal className="w-[560px] max-w-[90vw] pt-6 pb-4 px-5" okLabel="Close" onOk={close} onClose={close}>
             <div className="flex flex-col gap-3 pb-3 text-sm">
                 <div className="text-lg font-semibold">NyxTerm {info.latestversion} is available</div>
                 <div className="text-secondary">
-                    You have version {info.currentversion}. To update, run in a terminal:
+                    {isWindows
+                        ? `You have version ${info.currentversion}. Scoop can't update NyxTerm while it's open, so quit NyxTerm and run in PowerShell:`
+                        : `You have version ${info.currentversion}. To update, run in a terminal:`}
                 </div>
                 <UpdateCommand command={info.command} />
-                <div className="text-secondary">When it finishes, quit and reopen NyxTerm.</div>
+                <div className="text-secondary">
+                    {isWindows
+                        ? "When it finishes, open NyxTerm again."
+                        : "When it finishes, NyxTerm offers to restart into the new version."}
+                </div>
                 <a
                     className="text-accent hover:underline cursor-pointer w-fit"
                     onClick={() => getApi().openExternal(info.url)}
