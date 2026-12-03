@@ -10,13 +10,39 @@ Licenciado sob Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
 
 ## Recursos
 
-- **Project Explorer**: árvore de arquivos do projeto, aba **Changes** com o status do Git e visualização de diffs, com os arquivos abrindo em painéis ao lado do terminal.
-- **Dashboard**: primeira aba com CPU, memória, processos e projetos recentes.
-- **Terminal em blocos**: divida a janela em vários terminais, editores, previews de arquivo e páginas web.
-- **Conexões SSH e WSL**: abra terminais remotos com o mesmo layout; o `wsh` é instalado automaticamente no host remoto (em `~/.nyxterm`).
-- **Editor embutido** (Monaco) para editar arquivos locais e remotos.
-- **Workspaces** para separar projetos e contextos.
-- **Comando `wsh`** para controlar a janela a partir do terminal.
+### Agentes de IA no terminal
+
+- **Painel de agentes** no Dashboard: lista todos os agentes (Claude Code, Codex, Gemini CLI, opencode, Aider, Cursor Agent, Amp, Qwen Code, Goose) rodando em qualquer aba, com projeto, aba, status (**Working**, **Needs you**, **Done**, **Error**) e há quanto tempo. Filtros por status, com a contagem de quem está esperando você; clicar leva direto à aba do agente.
+- **Needs you** aparece quando o agente abre uma tela de permissão ou pergunta, mesmo com ele redesenhando a tela.
+- Agentes abertos por **alias** também são reconhecidos (por exemplo `cy` para `claude --dangerously-skip-permissions` ou `cx` para `codex`), no zsh e no bash.
+- **Aviso do agente**: badge na aba e notificação do sistema quando o agente termina ou pede permissão.
+- **Retomar sessões**: se o app fechar com um agente rodando, o terminal oferece "Continue last session" e "Pick a session" ao reabrir. Nada roda sozinho.
+
+### Projeto e Git
+
+- **Project Explorer**: árvore de arquivos, aba **Search** (texto no projeto, com maiúsculas e regex) e aba **Changes** com o status do Git.
+- **Changes com vários repositórios**: se a pasta aberta contém vários repositórios Git (até 2 níveis abaixo), cada um aparece numa seção própria, com branch, Pull/Push/Fetch e commit.
+- **Git integrado**: stage/unstage por arquivo ou grupo, commit (Cmd+Enter, com Amend), troca e criação de branch, diff ao vivo que destaca os arquivos editados agora há pouco.
+- **Blame e histórico**: autor e commit da linha do cursor no editor e "File History" do arquivo.
+- **Abrir `arquivo.ts:42`** com Cmd+clique (Ctrl+clique no Windows/Linux) na saída do terminal.
+- **Layout de projeto**: abrir um projeto pelo Dashboard monta Explorer, terminal auxiliar e o terminal do agente.
+
+### Janela e terminal
+
+- **Dashboard**: primeira aba com agentes, projetos (salvos, recentes e ativos), CPU, memória e processos.
+- **Terminal em blocos**: divida a janela em terminais, editores, previews de arquivo e páginas web. Vários terminais num mesmo bloco, com lista ao lado.
+- **Editor embutido** (Monaco) com abas, para arquivos locais e remotos.
+- **Command palette** (Cmd+P / Alt+P) para achar arquivos, projetos, abas e comandos, e **ajuda de atalhos** no ícone de interrogação.
+- **Temas Nodyx** claro e escuro (`app:theme`: dark, light ou system) e JetBrains Mono com ligaduras.
+- **Conexões SSH e WSL**: terminais remotos com o mesmo layout; o `wsh` é instalado automaticamente no host remoto (em `~/.nyxterm`).
+- **Workspaces** para separar projetos e contextos, e **comando `wsh`** para controlar a janela a partir do terminal.
+- **Leve com vários agentes**: abas paradas liberam memória e cada aba só processa a saída dos próprios terminais.
+
+### Estabilidade e atualização
+
+- **Recuperação de falhas**: uma aba que trava recarrega sozinha com os terminais ainda rodando; se o backend parar, a janela explica o que houve e oferece reabrir. Relatórios de falha ficam só no seu computador.
+- **Sessões restauradas**: abas, layout e a pasta de cada terminal voltam quando você reabre o app.
+- **Aviso de atualização**: quando sai uma versão nova, o NyxTerm avisa e mostra o comando de atualização do seu sistema (também em Settings > Check for Updates).
 
 O NyxTerm não tem telemetria, IA embutida nem serviço em nuvem. A única conexão automática é a consulta à última versão publicada no GitHub, que pode ser desligada com `"autoupdate:enabled": false`. Todo o resto (SSH, Git, páginas web) só acontece quando você usa.
 

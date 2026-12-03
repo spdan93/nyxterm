@@ -22,7 +22,7 @@ const ClaudeCodeRegex = /^claude\b/;
 
 type Osc16162Command =
     | { command: "A"; data: Record<string, never> }
-    | { command: "C"; data: { cmd64?: string } }
+    | { command: "C"; data: { cmd64?: string; xcmd64?: string } }
     | {
           command: "M";
           data: {
@@ -52,6 +52,20 @@ export function isClaudeCodeCommand(decodedCmd: string): boolean {
     return ClaudeCodeRegex.test(normalizeCmd(decodedCmd));
 }
 
+// The shell also sends the line with aliases expanded ("cy" -> "claude --dangerously-skip-permissions"), which
+// is only used to recognize agents; the typed line stays what the terminal shows.
+export function getAgentCmdLine(decodedCmd: string, xcmd64: string): string {
+    if (getAgentName(decodedCmd) != null || !xcmd64) {
+        return decodedCmd;
+    }
+    try {
+        const expanded = base64ToString(xcmd64);
+        return getAgentName(expanded) != null ? expanded : decodedCmd;
+    } catch (e) {
+        return decodedCmd;
+    }
+}
+
 // Persisted in block meta (unlike rtinfo) so that after the app restarts the terminal knows an agent
 // was running and can offer to resume it.
 function setAgentCmdMeta(blockId: string, agentCmd: string) {
@@ -67,7 +81,7 @@ function setAgentCmdMeta(blockId: string, agentCmd: string) {
 function handleShellIntegrationCommandStart(
     termWrap: TermWrap,
     blockId: string,
-    cmd: { command: "C"; data: { cmd64?: string } },
+    cmd: { command: "C"; data: { cmd64?: string; xcmd64?: string } },
     rtInfo: ObjRTInfo // this is passed by reference and modified inside of this function
 ): void {
     rtInfo["shell:state"] = "running-command";
@@ -82,10 +96,11 @@ function handleShellIntegrationCommandStart(
                 const decodedCmd = base64ToString(cmd.data.cmd64);
                 rtInfo["shell:lastcmd"] = decodedCmd;
                 globalStore.set(termWrap.lastCommandAtom, decodedCmd);
-                const isCC = isClaudeCodeCommand(decodedCmd);
+                const agentCmd = getAgentCmdLine(decodedCmd, cmd.data.xcmd64);
+                const isCC = isClaudeCodeCommand(agentCmd);
                 globalStore.set(termWrap.claudeCodeActiveAtom, isCC);
-                setAgentCmdMeta(blockId, getAgentName(decodedCmd));
-                termWrap.agentStatus.commandStart(decodedCmd);
+                setAgentCmdMeta(blockId, getAgentName(agentCmd));
+                termWrap.agentStatus.commandStart(agentCmd);
                 globalStore.set(termWrap.resumeAgentCmdAtom, null);
             } catch (e) {
                 console.error("Error decoding cmd64:", e);

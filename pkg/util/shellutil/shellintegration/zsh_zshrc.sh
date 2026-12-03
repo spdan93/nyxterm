@@ -103,7 +103,14 @@ _nyxterm_si_preexec() {
   fi
   local cmd64
   cmd64=$(printf '%s' "$cmd" | base64 2>/dev/null | tr -d '\n\r')
-  if [ -n "$cmd64" ]; then
+  # $3 is the line with aliases expanded, so "cy" (alias for claude) is still seen as an agent
+  local xcmd64=""
+  if [ -n "$3" ] && [ "$3" != "$1" ] && [ ${#3} -le 8192 ]; then
+    xcmd64=$(printf '%s' "$3" | base64 2>/dev/null | tr -d '\n\r')
+  fi
+  if [ -n "$cmd64" ] && [ -n "$xcmd64" ]; then
+    printf '\033]16162;C;{"cmd64":"%s","xcmd64":"%s"}\007' "$cmd64" "$xcmd64"
+  elif [ -n "$cmd64" ]; then
     printf '\033]16162;C;{"cmd64":"%s"}\007' "$cmd64"
   else
     printf '\033]16162;C\007'

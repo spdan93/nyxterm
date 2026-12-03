@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isClaudeCodeCommand } from "./osc-handlers";
+import { getAgentCmdLine, isClaudeCodeCommand } from "./osc-handlers";
 
 describe("isClaudeCodeCommand", () => {
     it("matches direct Claude Code invocations", () => {
@@ -19,5 +19,19 @@ describe("isClaudeCodeCommand", () => {
         expect(isClaudeCodeCommand("ls ~/claude")).toBe(false);
         expect(isClaudeCodeCommand("cat /logs/claude")).toBe(false);
         expect(isClaudeCodeCommand("")).toBe(false);
+    });
+});
+
+describe("getAgentCmdLine", () => {
+    const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
+
+    it("uses the alias-expanded line only to recognize an agent", () => {
+        expect(getAgentCmdLine("cy", b64("claude --dangerously-skip-permissions"))).toBe(
+            "claude --dangerously-skip-permissions"
+        );
+        expect(getAgentCmdLine("cx", b64("codex"))).toBe("codex");
+        expect(getAgentCmdLine("ll", b64("ls -la"))).toBe("ll");
+        expect(getAgentCmdLine("claude", b64("claude --foo"))).toBe("claude");
+        expect(getAgentCmdLine("cy", undefined)).toBe("cy");
     });
 });
