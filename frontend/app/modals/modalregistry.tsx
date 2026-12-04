@@ -6,6 +6,7 @@ import { ShortcutHelpModal } from "@/app/commands/shortcuthelp";
 import { ConfirmModal } from "@/app/modals/confirmmodal";
 import { MessageModal } from "@/app/modals/messagemodal";
 import { UpdateModal } from "@/app/modals/updatemodal";
+import { WorkspaceTrustModal } from "@/app/modals/workspacetrustmodal";
 import { AboutModal } from "./about";
 import { UserInputModal } from "./userinputmodal";
 
@@ -15,6 +16,7 @@ const modalRegistry: { [key: string]: React.ComponentType<any> } = {
     [MessageModal.displayName || "MessageModal"]: MessageModal,
     [ConfirmModal.displayName]: ConfirmModal,
     [UpdateModal.displayName]: UpdateModal,
+    [WorkspaceTrustModal.displayName]: WorkspaceTrustModal,
     [CommandPaletteModal.displayName]: CommandPaletteModal,
     [ShortcutHelpModal.displayName]: ShortcutHelpModal,
 };

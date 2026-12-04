@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { getAgentInfo, isAgentCommand } from "./agentresume-util";
+import { getAgentInfo, getAutonomyFlag, isAgentCommand, stripEnvAssignments, withAutonomy } from "./agentresume-util";
 
 describe("agent resume", () => {
     it("detects agent commands, including env prefixes", () => {
@@ -27,5 +27,38 @@ describe("agent resume", () => {
                 expect(opt.cmd).toMatch(/^[a-z-]+( [a-z-]+)*$/);
             }
         }
+    });
+});
+
+describe("full autonomy", () => {
+    it("adds each agent's flag after its name", () => {
+        expect(withAutonomy("claude --continue")).toBe("claude --dangerously-skip-permissions --continue");
+        expect(withAutonomy("claude")).toBe("claude --dangerously-skip-permissions");
+        expect(withAutonomy("codex resume --last")).toBe(
+            "codex --dangerously-bypass-approvals-and-sandbox resume --last"
+        );
+        expect(withAutonomy("gemini")).toBe("gemini --yolo");
+        expect(withAutonomy("cursor-agent")).toBe("cursor-agent --force");
+        expect(withAutonomy("cd app && claude")).toBe("cd app && claude --dangerously-skip-permissions");
+        expect(withAutonomy("cd claude && claude")).toBe("cd claude && claude --dangerously-skip-permissions");
+        expect(withAutonomy("X=claude claude")).toBe("X=claude claude --dangerously-skip-permissions");
+        expect(withAutonomy("claude-dev")).toBe("claude-dev");
+        expect(withAutonomy("FOO=1 claude --continue")).toBe("FOO=1 claude --dangerously-skip-permissions --continue");
+    });
+
+    it("leaves commands alone when there is no flag or it is already there", () => {
+        expect(withAutonomy("opencode --continue")).toBe("opencode --continue");
+        expect(withAutonomy("claude --dangerously-skip-permissions")).toBe("claude --dangerously-skip-permissions");
+        expect(withAutonomy("ls")).toBe("ls");
+        expect(getAutonomyFlag("opencode")).toBe(null);
+        expect(getAutonomyFlag("claude --resume")).toBe("--dangerously-skip-permissions");
+    });
+});
+
+describe("stripEnvAssignments", () => {
+    it("drops inline env assignments", () => {
+        expect(stripEnvAssignments("API_KEY=sk-1 npm run dev")).toBe("npm run dev");
+        expect(stripEnvAssignments('A="x y" B=2 make && C=3 go run .')).toBe("make && go run .");
+        expect(stripEnvAssignments("npm run dev")).toBe("npm run dev");
     });
 });

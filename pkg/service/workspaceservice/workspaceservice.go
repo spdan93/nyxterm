@@ -252,6 +252,43 @@ func (svc *WorkspaceService) RemoveRecentProject(connection string, dir string) 
 	return wcore.RemoveRecentProject(connection, dir)
 }
 
+func (svc *WorkspaceService) GetWorkspaceTrust_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames:   []string{"connection", "dir"},
+		ReturnDesc: "hash",
+	}
+}
+
+// GetWorkspaceTrust returns the hash of the .nyxterm/workspace.json commands the user trusted for
+// this folder, or "" when the folder was never trusted.
+func (svc *WorkspaceService) GetWorkspaceTrust(connection string, dir string) string {
+	return wcore.GetWorkspaceTrust(connection, dir)
+}
+
+func (svc *WorkspaceService) SetWorkspaceTrust_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames: []string{"connection", "dir", "hash"},
+	}
+}
+
+// SetWorkspaceTrust remembers that the folder's workspace commands with this hash may run; an empty
+// hash forgets the folder.
+func (svc *WorkspaceService) SetWorkspaceTrust(connection string, dir string, hash string) error {
+	return wcore.SetWorkspaceTrust(connection, dir, hash)
+}
+
+func (svc *WorkspaceService) FilterProjectPaths_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames:   []string{"connection", "dir", "relpaths"},
+		ReturnDesc: "relpaths",
+	}
+}
+
+// FilterProjectPaths drops template paths that resolve (through symlinks) outside the project folder.
+func (svc *WorkspaceService) FilterProjectPaths(connection string, dir string, relPaths []string) []string {
+	return wcore.FilterProjectPaths(connection, dir, relPaths)
+}
+
 func (svc *WorkspaceService) SetActiveTab_Meta() tsgenmeta.MethodMeta {
 	return tsgenmeta.MethodMeta{
 		ArgNames: []string{"workspaceId", "tabId"},

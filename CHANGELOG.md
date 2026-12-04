@@ -2,6 +2,15 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.2.0] - 2026-12-04
+
+- Workspace templates: a `.nyxterm/workspace.json` in a repository sets how the project opens: explorer, terminals with their commands and folders, open files, the agent and environment variables. Anyone who clones the repository and opens it in NyxTerm gets the same setup.
+- Before anything in a workspace template runs, NyxTerm shows the commands and asks whether you trust the repository. The answer is remembered per folder and asked again when the commands change. The agent never starts by itself: its terminal shows a "Start" button.
+- Environment variables that change which program runs or what a shell or tool loads (`PATH`, prompts, pagers and editors, `DYLD_*`, `LD_*`, `XDG_*`, `GIT_*`, `LUA_*`, `NODE_OPTIONS`, `PYTHON*`, `VIMINIT`, proxies and similar) are ignored in workspace templates, as are values with `$(...)` or backticks. The trust dialog shows each variable with its value. The template's agent is reduced to a known agent's name.
+- "Full autonomy" checkbox next to Start, "Continue last session" and "Pick a session" for agents: it starts the agent without permission prompts (`--dangerously-skip-permissions` for Claude Code, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--yolo` for Gemini and Qwen, and the equivalent for aider, amp and cursor-agent). It is unchecked every time.
+- Paths in a workspace template (files and terminal folders) must stay inside the project, also after following symlinks; anything else is ignored.
+- "Export Layout as Workspace Template" (explorer menu and command palette) saves the current tab as `.nyxterm/workspace.json` and opens it for review. It saves the agent's name only (never permission flags), leaves out inline `VAR=value` prefixes and agents running in side terminals, keeps the env of an existing file and never copies env from your terminals. The exported file asks for trust on the next open like any other change.
+
 ## [0.1.8] - 2026-12-03
 
 - Processes block: refresh interval is now 5 seconds by default, with 1, 2, 5, 7 and 10 second options. The interval you pick is saved and used by every processes block, also after restarting NyxTerm.

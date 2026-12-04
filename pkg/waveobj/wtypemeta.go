@@ -102,9 +102,15 @@ type MetaTSType struct {
 	TabCwd         string `json:"tab:cwd,omitempty"`
 	TabIsDashboard bool   `json:"tab:isdashboard,omitempty"`
 	// TabDashboardVer lets an existing dashboard tab receive blocks added to the dashboard later, once
-	TabDashboardVer     int     `json:"tab:dashboardver,omitempty"`
-	TabAutoName         string  `json:"tab:autoname,omitempty"`
-	TabProjectLayout    bool    `json:"tab:projectlayout,omitempty"`
+	TabDashboardVer  int    `json:"tab:dashboardver,omitempty"`
+	TabAutoName      string `json:"tab:autoname,omitempty"`
+	TabProjectLayout bool   `json:"tab:projectlayout,omitempty"`
+	// TabProjectAgentCmd carries the project's agentcmd to the tab's frontend when the project has a
+	// workspace template, so the frontend creates the agent terminal itself (with the template's env)
+	TabProjectAgentCmd string `json:"tab:projectagentcmd,omitempty"`
+	// TabProjectTemplate marks a project tab that starts without blocks because the frontend creates the
+	// agent terminal after the workspace template's trust question
+	TabProjectTemplate  bool    `json:"tab:projecttemplate,omitempty"`
 	BgClear             bool    `json:"bg:*,omitempty"`
 	Bg                  string  `json:"bg,omitempty"`
 	BgOpacity           float64 `json:"bg:opacity,omitempty"`
@@ -141,6 +147,9 @@ type MetaTSType struct {
 	TermDurable             *bool    `json:"term:durable,omitempty"`
 	// TermAgentCmd is the AI agent command line running in this terminal, kept so it can be resumed after a restart
 	TermAgentCmd string `json:"term:agentcmd,omitempty"`
+	// TermSuggestAgent is the agent a trusted workspace template suggests; the terminal offers a button to
+	// start it and clears it once started or dismissed
+	TermSuggestAgent string `json:"term:suggestagent,omitempty"`
 	// TermAgentName/Status/StatusTs feed the dashboard's agent panel; the name outlives the agent so a
 	// finished or failed run stays listed until the terminal runs something else
 	TermAgentName     string `json:"term:agentname,omitempty"`

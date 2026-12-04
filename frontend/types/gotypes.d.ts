@@ -1077,6 +1077,8 @@ declare global {
         "tab:dashboardver"?: number;
         "tab:autoname"?: string;
         "tab:projectlayout"?: boolean;
+        "tab:projectagentcmd"?: string;
+        "tab:projecttemplate"?: boolean;
         "bg:*"?: boolean;
         bg?: string;
         "bg:opacity"?: number;
@@ -1109,6 +1111,7 @@ declare global {
         "term:osc52"?: string;
         "term:durable"?: boolean;
         "term:agentcmd"?: string;
+        "term:suggestagent"?: string;
         "term:agentname"?: string;
         "term:agentstatus"?: string;
         "term:agentstatusts"?: number;

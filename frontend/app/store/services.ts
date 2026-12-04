@@ -190,6 +190,11 @@ export class WorkspaceServiceType {
         return callBackendService(this?.waveEnv, "workspace", "DeleteWorkspace", Array.from(arguments))
     }
 
+    // @returns relpaths
+    FilterProjectPaths(connection: string, dir: string, relpaths: string[]): Promise<string[]> {
+        return callBackendService(this?.waveEnv, "workspace", "FilterProjectPaths", Array.from(arguments))
+    }
+
     // @returns colors
     GetColors(): Promise<string[]> {
         return callBackendService(this?.waveEnv, "workspace", "GetColors", Array.from(arguments))
@@ -203,6 +208,11 @@ export class WorkspaceServiceType {
     // @returns workspace
     GetWorkspace(workspaceId: string): Promise<Workspace> {
         return callBackendService(this?.waveEnv, "workspace", "GetWorkspace", Array.from(arguments))
+    }
+
+    // @returns hash
+    GetWorkspaceTrust(connection: string, dir: string): Promise<string> {
+        return callBackendService(this?.waveEnv, "workspace", "GetWorkspaceTrust", Array.from(arguments))
     }
     ListRecentProjects(): Promise<RecentProject[]> {
         return callBackendService(this?.waveEnv, "workspace", "ListRecentProjects", Array.from(arguments))
@@ -223,6 +233,9 @@ export class WorkspaceServiceType {
     // @returns object updates
     SetActiveTab(workspaceId: string, tabId: string): Promise<void> {
         return callBackendService(this?.waveEnv, "workspace", "SetActiveTab", Array.from(arguments))
+    }
+    SetWorkspaceTrust(connection: string, dir: string, hash: string): Promise<void> {
+        return callBackendService(this?.waveEnv, "workspace", "SetWorkspaceTrust", Array.from(arguments))
     }
 
     // @returns object updates

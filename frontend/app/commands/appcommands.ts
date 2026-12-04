@@ -15,7 +15,7 @@ import {
 import { modalsModel } from "@/app/store/modalmodel";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { openProjectLayout } from "@/app/view/projectexplorer/projectlayout";
+import { exportWorkspaceTemplate, openProjectLayout } from "@/app/view/projectexplorer/projectlayout";
 import { isMacOS, isWindows } from "@/util/platformutil";
 import { fireAndForget } from "@/util/util";
 import { formatKeyDesc, ShortcutPlatform } from "./keyformat";
@@ -379,7 +379,16 @@ export const AppCommands: AppCommand[] = [
         label: "Open project layout (explorer + terminals)",
         category: "Projects",
         icon: "folder-open",
-        run: () => fireAndForget(openProjectLayout),
+        run: () => fireAndForget(() => openProjectLayout()),
+    },
+    {
+        id: "project.exporttemplate",
+        label: "Export layout as workspace template (.nyxterm/workspace.json)",
+        category: "Projects",
+        icon: "file-export",
+        description:
+            "Saves this tab's layout, terminal commands, agent, env and open files to .nyxterm/workspace.json in the project. Commit it and anyone who opens the folder in NyxTerm gets the same setup (after trusting it).",
+        run: () => fireAndForget(exportWorkspaceTemplate),
     },
     {
         id: "project.save",

@@ -17,6 +17,7 @@ Licenciado sob Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
 - Agentes abertos por **alias** também são reconhecidos (por exemplo `cy` para `claude --dangerously-skip-permissions` ou `cx` para `codex`), no zsh e no bash.
 - **Aviso do agente**: badge na aba e notificação do sistema quando o agente termina ou pede permissão.
 - **Retomar sessões**: se o app fechar com um agente rodando, o terminal oferece "Continue last session" e "Pick a session" ao reabrir. Nada roda sozinho.
+- **Autonomia total**: o aviso de iniciar/retomar o agente tem a caixa "Full autonomy", que abre o agente sem pedir permissões (`--dangerously-skip-permissions` no Claude Code, `--dangerously-bypass-approvals-and-sandbox` no Codex, `--yolo` no Gemini). Vem desmarcada toda vez.
 
 ### Projeto e Git
 
@@ -26,6 +27,20 @@ Licenciado sob Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
 - **Blame e histórico**: autor e commit da linha do cursor no editor e "File History" do arquivo.
 - **Abrir `arquivo.ts:42`** com Cmd+clique (Ctrl+clique no Windows/Linux) na saída do terminal.
 - **Layout de projeto**: abrir um projeto pelo Dashboard monta Explorer, terminal auxiliar e o terminal do agente.
+- **Templates de workspace**: um arquivo `.nyxterm/workspace.json` no repositório define como o projeto abre (Explorer, terminais com seus comandos, arquivos abertos, agente e variáveis de ambiente). Quem clonar o repo recebe tudo montado. Na primeira vez o NyxTerm mostra os comandos e pergunta se você confia no repositório (variáveis que trocam qual programa roda, como `PATH`, `DYLD_*` e `NODE_OPTIONS`, são ignoradas); a resposta fica lembrada e ele pergunta de novo se os comandos mudarem. O agente nunca inicia sozinho: o terminal mostra um botão para iniciá-lo. Os caminhos (arquivos e pastas dos terminais) precisam ficar dentro do projeto. Para criar o arquivo, monte o layout e use "Export Layout as Workspace Template" no menu do Explorer ou na paleta de comandos; o `env` não é copiado dos terminais (pode ter segredos), escreva-o à mão. Exemplo:
+
+  ```json
+  {
+      "version": 1,
+      "explorer": true,
+      "agent": "claude",
+      "env": { "NODE_ENV": "development" },
+      "terminals": [{ "cwd": "web", "cmd": "npm run dev" }, { "cmd": "docker compose up" }],
+      "files": ["README.md"]
+  }
+  ```
+
+  O primeiro terminal fica abaixo do Explorer e os demais viram abas da mesma janela de terminais. `"terminals": []` abre sem terminal auxiliar.
 
 ### Janela e terminal
 

@@ -24,7 +24,7 @@ import { formatRemoteUri } from "@/util/waveutil";
 import * as jotai from "jotai";
 import { ProjectExplorerView } from "./projectexplorer";
 import { baseName, entriesToNodes } from "./projectexplorer-util";
-import { openInEditorSlot } from "./projectlayout";
+import { exportWorkspaceTemplate, openInEditorSlot } from "./projectlayout";
 
 export type ProjectExplorerEnv = WaveEnvSubset<{
     rpc: {
@@ -473,6 +473,11 @@ export class ProjectExplorerViewModel implements ViewModel {
             {
                 label: "Copy Project Root Path",
                 click: () => fireAndForget(() => navigator.clipboard.writeText(globalStore.get(this.rootPath))),
+            },
+            { type: "separator" },
+            {
+                label: "Export Layout as Workspace Template",
+                click: () => fireAndForget(exportWorkspaceTemplate),
             },
         ];
     }

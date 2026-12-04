@@ -6,10 +6,18 @@ package wcore
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/spdan93/nyxterm/pkg/wavebase"
 	"github.com/spdan93/nyxterm/pkg/waveobj"
 	"github.com/spdan93/nyxterm/pkg/wconfig"
+)
+
+const (
+	WorkspaceTemplateDir  = ".nyxterm"
+	WorkspaceTemplateFile = "workspace.json"
 )
 
 func isLocalConnName(conn string) bool {
@@ -45,6 +53,15 @@ func CreateProjectTabForDir(ctx context.Context, workspaceId string, dir string,
 	return createProjectTabFromConfig(ctx, workspaceId, project)
 }
 
+func hasLocalWorkspaceTemplate(project wconfig.ProjectConfigType) bool {
+	if !isLocalConnName(project.Connection) {
+		return false
+	}
+	path := filepath.Join(wavebase.ExpandHomeDirSafe(project.Dir), WorkspaceTemplateDir, WorkspaceTemplateFile)
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
 // The tab starts with only the agent terminal; tab:projectlayout tells the tab's frontend to build the
 // rest of the project layout around it (explorer, auxiliary terminal, editor slot), reusing the same
 // code as the sidebar "explorer" button.
@@ -56,6 +73,22 @@ func createProjectTabFromConfig(ctx context.Context, workspaceId string, project
 	tabMeta := waveobj.MetaMapType{waveobj.MetaKey_TabProjectLayout: true}
 	if isLocalConnName(project.Connection) {
 		tabMeta[waveobj.MetaKey_TabCwd] = project.Dir
+	}
+	// With a workspace template the frontend creates the agent terminal after the trust question, so
+	// it starts once with the template's env instead of being restarted in front of the user.
+	if hasLocalWorkspaceTemplate(project) {
+		tabMeta[waveobj.MetaKey_TabProjectTemplate] = true
+		if agentCmd := strings.TrimSpace(project.AgentCmd); agentCmd != "" {
+			tabMeta[waveobj.MetaKey_TabProjectAgentCmd] = agentCmd
+		}
+		tab, err := createTabObj(ctx, workspaceId, name, tabMeta)
+		if err != nil {
+			return "", fmt.Errorf("error creating project tab: %w", err)
+		}
+		if err := SetActiveTab(ctx, workspaceId, tab.OID); err != nil {
+			return tab.OID, fmt.Errorf("error activating project tab: %w", err)
+		}
+		return tab.OID, nil
 	}
 	tab, err := createTabObj(ctx, workspaceId, name, tabMeta)
 	if err != nil {
