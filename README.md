@@ -59,6 +59,7 @@ Licenciado sob Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
 - **Sessões restauradas**: abas, layout e a pasta de cada terminal voltam quando você reabre o app.
 - **Aviso de atualização**: quando sai uma versão nova, o NyxTerm avisa (também em Settings > Check for Updates) e o botão "Update now" roda a atualização num terminal do próprio NyxTerm (Homebrew no macOS, apt/rpm no Linux). No Windows, "Quit and update" fecha o app, atualiza pelo scoop e abre de novo. O comando também aparece para copiar. A checagem lê a última versão direto da página de releases do GitHub, sem esbarrar no limite da API.
 - **Reiniciar depois de atualizar**: quando o Homebrew ou o apt instala a versão nova com o app aberto, o NyxTerm oferece "Restart now" e avisa se algum agente ainda está trabalhando ou esperando você.
+- **Novidades da versão**: na primeira vez que o NyxTerm abre depois de uma atualização, uma janela mostra o que mudou em cada versão desde a última que você usou (funciona offline). No menu do app, "What's New in NyxTerm" abre de novo.
 
 O NyxTerm não tem telemetria, IA embutida nem serviço em nuvem. A única conexão automática é a consulta à última versão publicada no GitHub, que pode ser desligada com `"autoupdate:enabled": false`. Todo o resto (SSH, Git, páginas web) só acontece quando você usa.
 

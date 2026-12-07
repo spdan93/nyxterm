@@ -2,6 +2,10 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.2.1] - 2026-12-07
+
+- What's new after an update: the first time NyxTerm opens after an update, a window lists what changed in every version since the one you used last. It works offline, and "What's New in NyxTerm" in the app menu opens it again.
+
 ## [0.2.0] - 2026-12-04
 
 - Workspace templates: a `.nyxterm/workspace.json` in a repository sets how the project opens: explorer, terminals with their commands and folders, open files, the agent and environment variables. Anyone who clones the repository and opens it in NyxTerm gets the same setup.
