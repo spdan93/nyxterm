@@ -97,6 +97,8 @@ declare global {
         restartAfterUpdate: () => void; // restart-after-update
         quitAndUpdate: () => void; // quit-and-update
         onMenuItemAbout: (callback: () => void) => void; // menu-item-about
+        getWhatsNewOnStartup: () => Promise<WhatsNewInfo>; // get-whats-new-on-startup
+        onShowWhatsNew: (callback: (info: WhatsNewInfo) => void) => void; // show-whats-new
         updateWindowControlsOverlay: (rect: Dimensions) => void; // update-window-controls-overlay
         onReinjectKey: (callback: (waveEvent: WaveKeyboardEvent) => void) => void; // reinject-key
         setWebviewFocus: (focusedId: number) => void; // webview-focus, focusedId is the getWebContentsId of the webview
@@ -360,6 +362,18 @@ declare global {
         updatemode?: "terminal" | "quit";
         updatecmd?: string;
         error?: string;
+    };
+
+    type WhatsNewEntry = {
+        version: string;
+        date: string;
+        body: string;
+    };
+
+    type WhatsNewInfo = {
+        currentversion: string;
+        entries: WhatsNewEntry[];
+        url: string;
     };
 
     // jotai doesn't export this type :/

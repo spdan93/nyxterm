@@ -58,6 +58,13 @@ function initGlobal(initOpts: GlobalInitOptions) {
     } catch (e) {
         console.log("failed to initialize onShowAppUpdate handler", e);
     }
+    try {
+        getApi().onShowWhatsNew((info) => {
+            modalsModel.pushModal("WhatsNewModal", { info });
+        });
+    } catch (e) {
+        console.log("failed to initialize onShowWhatsNew handler", e);
+    }
 }
 
 function initGlobalWaveEventSubs(initOpts: WaveInitOpts) {

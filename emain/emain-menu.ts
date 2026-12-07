@@ -18,6 +18,7 @@ import {
     WaveBrowserWindow,
 } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
+import { getWhatsNewForCurrentVersion } from "./whatsnew";
 
 type AppMenuCallbacks = {
     createNewWaveWindow: () => Promise<void>;
@@ -165,6 +166,12 @@ function makeAppMenuItems(webContents: electron.WebContents): Electron.MenuItemC
             label: "About NyxTerm",
             click: (_, window) => {
                 (getWindowWebContents(window) ?? webContents)?.send("menu-item-about");
+            },
+        },
+        {
+            label: "What's New in NyxTerm",
+            click: (_, window) => {
+                (getWindowWebContents(window) ?? webContents)?.send("show-whats-new", getWhatsNewForCurrentVersion());
             },
         },
         {

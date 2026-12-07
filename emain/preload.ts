@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld("api", {
     installAppUpdate: () => ipcRenderer.send("install-app-update"),
     checkForAppUpdate: () => ipcRenderer.invoke("check-for-app-update"),
     onShowAppUpdate: (callback) => ipcRenderer.on("show-app-update", (_event, info) => callback(info)),
+    getWhatsNewOnStartup: () => ipcRenderer.invoke("get-whats-new-on-startup"),
+    onShowWhatsNew: (callback) => ipcRenderer.on("show-whats-new", (_event, info) => callback(info)),
     restartAfterUpdate: () => ipcRenderer.send("restart-after-update"),
     quitAndUpdate: () => ipcRenderer.send("quit-and-update"),
     onMenuItemAbout: (callback) => ipcRenderer.on("menu-item-about", callback),

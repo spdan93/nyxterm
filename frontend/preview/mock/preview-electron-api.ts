@@ -34,6 +34,8 @@ const previewElectronApi: ElectronApi = {
     restartAfterUpdate: () => {},
     quitAndUpdate: () => {},
     onMenuItemAbout: (_callback: () => void) => {},
+    getWhatsNewOnStartup: () => Promise.resolve(null),
+    onShowWhatsNew: (_callback: (info: WhatsNewInfo) => void) => {},
     updateWindowControlsOverlay: (_rect: Dimensions) => {},
     onReinjectKey: (_callback: (waveEvent: WaveKeyboardEvent) => void) => {},
     setWebviewFocus: (_focusedId: number) => {},

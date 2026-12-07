@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { App } from "@/app/app";
+import { showWhatsNewOnStartup } from "@/app/modals/whatsnewmodal";
 import { loadBadges } from "@/app/store/badge";
 import { GlobalModel } from "@/app/store/global-model";
 import {
@@ -201,4 +202,7 @@ async function initWave(initOpts: WaveInitOpts) {
     await firstRenderPromise;
     console.log("NyxTerm First Render Done");
     getApi().setWindowInitStatus("wave-ready");
+    if (initOpts.primaryTabStartup) {
+        showWhatsNewOnStartup();
+    }
 }
