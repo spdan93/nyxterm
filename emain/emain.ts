@@ -21,9 +21,11 @@ import {
     setUserConfirmedQuit,
 } from "./emain-activity";
 import { initIpcHandlers } from "./emain-ipc";
-import { configureAllSessionPermissions } from "./emain-security";
 import { log } from "./emain-log";
 import { initMenuEventSubscriptions, makeAndSetAppMenu, makeDockTaskbar } from "./emain-menu";
+import { getIsWaveSrvDead, getWaveSrvProc, getWaveSrvReady, runWaveSrv } from "./emain-nyxtermsrv";
+import { flushPendingOpenPaths, getPathsFromArgv, queueOpenPaths } from "./emain-openpath";
+import { syncOsContextMenu } from "./emain-oscontextmenu";
 import {
     checkIfRunningUnderARM64Translation,
     getElectronAppBasePath,
@@ -34,8 +36,8 @@ import {
     unameArch,
     unamePlatform,
 } from "./emain-platform";
+import { configureAllSessionPermissions } from "./emain-security";
 import { ensureHotSpareTab, setMaxTabCacheSize, startIdleTabUnloader } from "./emain-tabview";
-import { getIsWaveSrvDead, getWaveSrvProc, getWaveSrvReady, runWaveSrv } from "./emain-nyxtermsrv";
 import {
     createBrowserWindow,
     createNewWaveWindow,
@@ -61,6 +63,13 @@ const waveDataDir = getWaveDataDir();
 const waveConfigDir = getWaveConfigDir();
 
 electron.nativeTheme.themeSource = "dark";
+
+// macOS hands over Finder's "Open with NyxTerm", Dock drops and `open -a NyxTerm <path>` through this event
+// (not argv), and can fire it before the app is ready, so it must be registered right away
+electronApp.on("open-file", (event, filePath) => {
+    event.preventDefault();
+    queueOpenPaths([filePath]);
+});
 
 console.log = log;
 console.log(
@@ -336,8 +345,14 @@ async function appMain() {
     }
     electronApp.on("second-instance", (_event, argv, workingDirectory) => {
         console.log("second-instance event, argv:", argv, "workingDirectory:", workingDirectory);
+        const paths = getPathsFromArgv(argv, workingDirectory);
+        if (paths.length > 0) {
+            queueOpenPaths(paths);
+            return;
+        }
         fireAndForget(createNewWaveWindow);
     });
+    queueOpenPaths(getPathsFromArgv(process.argv, process.cwd()));
     try {
         await runWaveSrv(handleWSEvent);
     } catch (e) {
@@ -372,6 +387,8 @@ async function appMain() {
     ensureHotSpareTab(fullConfig);
     startIdleTabUnloader();
     await relaunchBrowserWindows();
+    flushPendingOpenPaths();
+    syncOsContextMenu(fullConfig);
 
     makeAndSetAppMenu();
     makeDockTaskbar();

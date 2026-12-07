@@ -100,6 +100,7 @@ const (
 	MetaKey_TabProjectLayout                 = "tab:projectlayout"
 	MetaKey_TabProjectAgentCmd               = "tab:projectagentcmd"
 	MetaKey_TabProjectTemplate               = "tab:projecttemplate"
+	MetaKey_TabProjectOpenFile               = "tab:projectopenfile"
 
 	MetaKey_BgClear                          = "bg:*"
 	MetaKey_Bg                               = "bg"

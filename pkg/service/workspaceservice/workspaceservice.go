@@ -226,6 +226,31 @@ func (svc *WorkspaceService) CreateProjectTabForDir(workspaceId string, dir stri
 	return tabId, updates, nil
 }
 
+func (svc *WorkspaceService) CreateProjectTabForPath_Meta() tsgenmeta.MethodMeta {
+	return tsgenmeta.MethodMeta{
+		ArgNames:   []string{"workspaceId", "path"},
+		ReturnDesc: "tabId",
+	}
+}
+
+func (svc *WorkspaceService) CreateProjectTabForPath(workspaceId string, path string) (string, waveobj.UpdatesRtnType, error) {
+	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
+	defer cancelFn()
+	ctx = waveobj.ContextWithUpdates(ctx)
+	tabId, err := wcore.CreateProjectTabForPath(ctx, workspaceId, path)
+	if err != nil {
+		return "", nil, fmt.Errorf("error creating project tab: %w", err)
+	}
+	updates := waveobj.ContextGetUpdatesRtn(ctx)
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("WorkspaceService:CreateProjectTabForPath:SendUpdateEvents", recover())
+		}()
+		wps.Broker.SendUpdateEvents(updates)
+	}()
+	return tabId, updates, nil
+}
+
 func (svc *WorkspaceService) ListRecentProjects() []wcore.RecentProject {
 	return wcore.ListRecentProjects()
 }

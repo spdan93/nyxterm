@@ -45,11 +45,13 @@ type SettingsType struct {
 	AppShowOverlayBlockNums       *bool  `json:"app:showoverlayblocknums,omitempty"`
 	AppCtrlVPaste                 *bool  `json:"app:ctrlvpaste,omitempty"`
 	AppConfirmQuit                *bool  `json:"app:confirmquit,omitempty"`
-	AppDisableCtrlShiftArrows     bool   `json:"app:disablectrlshiftarrows,omitempty"`
-	AppDisableCtrlShiftDisplay    bool   `json:"app:disablectrlshiftdisplay,omitempty"`
-	AppFocusFollowsCursor         string `json:"app:focusfollowscursor,omitempty" jsonschema:"enum=off,enum=on,enum=term"`
-	AppTabBar                     string `json:"app:tabbar,omitempty" jsonschema:"enum=top,enum=left"`
-	AppTheme                      string `json:"app:theme,omitempty" jsonschema:"enum=dark,enum=light,enum=system"`
+	// AppContextMenu adds "Open with NyxTerm" to the right-click menu of the OS file manager (default on)
+	AppContextMenu             *bool  `json:"app:contextmenu,omitempty"`
+	AppDisableCtrlShiftArrows  bool   `json:"app:disablectrlshiftarrows,omitempty"`
+	AppDisableCtrlShiftDisplay bool   `json:"app:disablectrlshiftdisplay,omitempty"`
+	AppFocusFollowsCursor      string `json:"app:focusfollowscursor,omitempty" jsonschema:"enum=off,enum=on,enum=term"`
+	AppTabBar                  string `json:"app:tabbar,omitempty" jsonschema:"enum=top,enum=left"`
+	AppTheme                   string `json:"app:theme,omitempty" jsonschema:"enum=dark,enum=light,enum=system"`
 
 	TermClear                  bool     `json:"term:*,omitempty"`
 	TermFontSize               float64  `json:"term:fontsize,omitempty"`

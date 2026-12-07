@@ -26,6 +26,9 @@
         "app:confirmquit": {
           "type": "boolean"
         },
+        "app:contextmenu": {
+          "type": "boolean"
+        },
         "app:disablectrlshiftarrows": {
           "type": "boolean"
         },

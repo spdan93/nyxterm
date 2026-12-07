@@ -33,7 +33,7 @@ func CreateProjectTab(ctx context.Context, workspaceId string, projectKey string
 	if project.Dir == "" {
 		return "", fmt.Errorf("project %q has no dir", projectKey)
 	}
-	return createProjectTabFromConfig(ctx, workspaceId, project)
+	return createProjectTabFromConfig(ctx, workspaceId, project, "")
 }
 
 // CreateProjectTabForDir opens any folder (e.g. a recent project) with the project layout,
@@ -50,7 +50,34 @@ func CreateProjectTabForDir(ctx context.Context, workspaceId string, dir string,
 		Connection: connection,
 		AgentCmd:   wconfig.GetWatcher().GetFullConfig().Settings.ProjectDefaultAgent,
 	}
-	return createProjectTabFromConfig(ctx, workspaceId, project)
+	return createProjectTabFromConfig(ctx, workspaceId, project, "")
+}
+
+// CreateProjectTabForPath opens a local folder or file handed to the app by the OS ("Open with NyxTerm",
+// command line, Dock). A file opens its folder as the project, with the file in the editor.
+func CreateProjectTabForPath(ctx context.Context, workspaceId string, path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", fmt.Errorf("no path given")
+	}
+	absPath, err := filepath.Abs(wavebase.ExpandHomeDirSafe(path))
+	if err != nil {
+		return "", fmt.Errorf("invalid path %q: %w", path, err)
+	}
+	info, err := os.Stat(absPath)
+	if err != nil {
+		return "", fmt.Errorf("cannot open %q: %w", absPath, err)
+	}
+	dir := absPath
+	openFile := ""
+	if !info.IsDir() {
+		dir = filepath.Dir(absPath)
+		openFile = absPath
+	}
+	project := wconfig.ProjectConfigType{
+		Dir:      dir,
+		AgentCmd: wconfig.GetWatcher().GetFullConfig().Settings.ProjectDefaultAgent,
+	}
+	return createProjectTabFromConfig(ctx, workspaceId, project, openFile)
 }
 
 func hasLocalWorkspaceTemplate(project wconfig.ProjectConfigType) bool {
@@ -65,7 +92,7 @@ func hasLocalWorkspaceTemplate(project wconfig.ProjectConfigType) bool {
 // The tab starts with only the agent terminal; tab:projectlayout tells the tab's frontend to build the
 // rest of the project layout around it (explorer, auxiliary terminal, editor slot), reusing the same
 // code as the sidebar "explorer" button.
-func createProjectTabFromConfig(ctx context.Context, workspaceId string, project wconfig.ProjectConfigType) (string, error) {
+func createProjectTabFromConfig(ctx context.Context, workspaceId string, project wconfig.ProjectConfigType, openFile string) (string, error) {
 	name := project.Name
 	if name == "" {
 		name = TabNameFromDir(project.Dir, isLocalConnName(project.Connection))
@@ -73,6 +100,9 @@ func createProjectTabFromConfig(ctx context.Context, workspaceId string, project
 	tabMeta := waveobj.MetaMapType{waveobj.MetaKey_TabProjectLayout: true}
 	if isLocalConnName(project.Connection) {
 		tabMeta[waveobj.MetaKey_TabCwd] = project.Dir
+	}
+	if openFile != "" {
+		tabMeta[waveobj.MetaKey_TabProjectOpenFile] = openFile
 	}
 	// With a workspace template the frontend creates the agent terminal after the trust question, so
 	// it starts once with the template's env instead of being restarted in front of the user.

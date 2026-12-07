@@ -176,6 +176,11 @@ export class WorkspaceServiceType {
     }
 
     // @returns tabId (and object updates)
+    CreateProjectTabForPath(workspaceId: string, path: string): Promise<string> {
+        return callBackendService(this?.waveEnv, "workspace", "CreateProjectTabForPath", Array.from(arguments))
+    }
+
+    // @returns tabId (and object updates)
     CreateTab(workspaceId: string, tabName: string, activateTab: boolean): Promise<string> {
         return callBackendService(this?.waveEnv, "workspace", "CreateTab", Array.from(arguments))
     }

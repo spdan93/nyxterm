@@ -391,6 +391,22 @@ export const AppCommands: AppCommand[] = [
         run: () => fireAndForget(exportWorkspaceTemplate),
     },
     {
+        id: "project.oscontextmenu.on",
+        label: 'Add "Open with NyxTerm" to the system file manager menu',
+        category: "Projects",
+        icon: "square-plus",
+        description:
+            "Right-click a folder or file in Finder, Explorer or your Linux file manager to open it as a project here. On by default.",
+        run: () => fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { "app:contextmenu": true })),
+    },
+    {
+        id: "project.oscontextmenu.off",
+        label: 'Remove "Open with NyxTerm" from the system file manager menu',
+        category: "Projects",
+        icon: "square-minus",
+        run: () => fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { "app:contextmenu": false })),
+    },
+    {
         id: "project.save",
         label: "Save a project",
         category: "Projects",

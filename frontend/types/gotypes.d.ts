@@ -1079,6 +1079,7 @@ declare global {
         "tab:projectlayout"?: boolean;
         "tab:projectagentcmd"?: string;
         "tab:projecttemplate"?: boolean;
+        "tab:projectopenfile"?: string;
         "bg:*"?: boolean;
         bg?: string;
         "bg:opacity"?: number;
@@ -1304,6 +1305,7 @@ declare global {
         "app:showoverlayblocknums"?: boolean;
         "app:ctrlvpaste"?: boolean;
         "app:confirmquit"?: boolean;
+        "app:contextmenu"?: boolean;
         "app:disablectrlshiftarrows"?: boolean;
         "app:disablectrlshiftdisplay"?: boolean;
         "app:focusfollowscursor"?: string;

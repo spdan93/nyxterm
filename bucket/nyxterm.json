@@ -15,6 +15,11 @@
             "NyxTerm"
         ]
     ],
+    "uninstaller": {
+        "script": [
+            "'*', 'Directory', 'Directory\\Background' | ForEach-Object { Remove-Item -LiteralPath \"HKCU:\\Software\\Classes\\$_\\shell\\NyxTerm\" -Recurse -ErrorAction SilentlyContinue }"
+        ]
+    },
     "checkver": {
         "github": "https://github.com/spdan93/nyxterm"
     },

@@ -26,5 +26,6 @@ cask "nyxterm" do
     "~/Library/Caches/nyxterm",
     "~/Library/Preferences/com.nodyx.nyxterm.plist",
     "~/Library/Saved Application State/com.nodyx.nyxterm.savedState",
+    "~/Library/Services/NyxTerm.workflow",
   ]
 end

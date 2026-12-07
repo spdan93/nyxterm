@@ -3,6 +3,7 @@
     "app:tabbar": "top",
     "app:theme": "dark",
     "app:confirmquit": true,
+    "app:contextmenu": true,
     "term:showsplitbuttons": false,
     "app:disablectrlshiftarrows": false,
     "app:disablectrlshiftdisplay": false,
