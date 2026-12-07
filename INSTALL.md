@@ -161,6 +161,18 @@ Alguns antivírus corporativos podem bloquear executáveis não assinados; nesse
 
 Depois de instalado pelo `.deb` ou `.rpm`, o comando `nyxterm` fica disponível no terminal.
 
+## "Abrir com NyxTerm" no clique direito
+
+Ao abrir, o NyxTerm adiciona "Abrir com NyxTerm" ("Open with NyxTerm" com o sistema em inglês) ao menu de clique direito do gerenciador de arquivos, só para o seu usuário. Uma pasta abre como projeto numa aba nova; um arquivo abre a pasta dele como projeto, com o arquivo no editor. O mesmo vale para `nyxterm <pasta>` no terminal e para arrastar uma pasta até o ícone no Dock.
+
+| Sistema | Onde aparece |
+| ------- | ------------ |
+| macOS | Finder, direto no menu ou em "Ações Rápidas" (Quick Action em `~/Library/Services/NyxTerm.workflow`). Se não aparecer, ative em Ajustes do Sistema > Geral > Itens de Início e Extensões > Finder. |
+| Windows | Explorer, em arquivos, pastas e no fundo da pasta. No Windows 11 fica em "Mostrar mais opções". |
+| Linux | Dolphin e Nemo direto no menu; Nautilus e Caja no submenu "Scripts"; em qualquer gerenciador, em "Abrir com" para pastas (instalação por `.deb`/`.rpm`). |
+
+Para tirar do menu, rode na paleta de comandos `Remove "Open with NyxTerm" from the system file manager menu`, ou coloque `"app:contextmenu": false` no `settings.json`.
+
 ## Onde ficam os dados
 
 | Sistema | Configuração | Dados |

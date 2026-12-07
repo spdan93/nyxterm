@@ -75,6 +75,21 @@ const config = {
         entitlements: "build/entitlements.mac.plist",
         entitlementsInherit: "build/entitlements.mac.plist",
         extendInfo: {
+            // lets Finder's "Open With" and drops on the Dock icon hand folders and files to the app (emain-openpath.ts)
+            CFBundleDocumentTypes: [
+                {
+                    CFBundleTypeName: "Folder",
+                    CFBundleTypeRole: "Viewer",
+                    LSHandlerRank: "Alternate",
+                    LSItemContentTypes: ["public.folder"],
+                },
+                {
+                    CFBundleTypeName: "Document",
+                    CFBundleTypeRole: "Editor",
+                    LSHandlerRank: "Alternate",
+                    LSItemContentTypes: ["public.data"],
+                },
+            ],
             NSContactsUsageDescription: "A CLI application running in NyxTerm wants to use your contacts.",
             NSRemindersUsageDescription: "A CLI application running in NyxTerm wants to use your reminders.",
             NSLocationWhenInUseUsageDescription:
@@ -102,12 +117,18 @@ const config = {
                 Comment: pkg.description,
                 Keywords: "developer;terminal;emulator;",
                 Categories: "Development;Utility;",
+                // lists NyxTerm under "Open With" for folders in every file manager
+                MimeType: "inode/directory;",
             },
         },
         executableArgs: ["--enable-features", "UseOzonePlatform", "--ozone-platform-hint", "auto"], // Hint Electron to use Ozone abstraction layer for native Wayland support
     },
     deb: {
         afterInstall: "build/deb-postinstall.tpl",
+    },
+    nsis: {
+        // removes the "Open with NyxTerm" registry keys the app writes (emain-oscontextmenu.ts)
+        include: "build/installer.nsh",
     },
     win: {
         target: ["nsis", "msi", "zip"],

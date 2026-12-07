@@ -336,7 +336,12 @@ let pendingLayoutRunning = false;
 function clearPendingLayout(tabId: string) {
     return RpcApi.SetMetaCommand(TabRpcClient, {
         oref: WOS.makeORef("tab", tabId),
-        meta: { "tab:projectlayout": null, "tab:projectagentcmd": null, "tab:projecttemplate": null },
+        meta: {
+            "tab:projectlayout": null,
+            "tab:projectagentcmd": null,
+            "tab:projecttemplate": null,
+            "tab:projectopenfile": null,
+        },
     });
 }
 
@@ -351,6 +356,7 @@ export async function runPendingProjectLayout(tabId: string) {
         const tabMeta = globalStore.get(WOS.getWaveObjectAtom<Tab>(WOS.makeORef("tab", tabId)))?.meta;
         const agentCmd = tabMeta?.["tab:projectagentcmd"];
         const startsEmpty = !!tabMeta?.["tab:projecttemplate"];
+        const openFile = tabMeta?.["tab:projectopenfile"];
         // The backend already created the agent terminal, but the layout tree only gets it once the
         // queued layout actions run. Building the layout before that would make openProjectLayout create
         // a second terminal, so wait for every block the tab owns to be in the tree and loaded.
@@ -377,6 +383,10 @@ export async function runPendingProjectLayout(tabId: string) {
         }
         try {
             await openProjectLayout({ freshMainTerm: true, agentCmd });
+            if (!isBlank(openFile)) {
+                const groupId = await openEditorWindow();
+                await openInEditorGroup(groupId, { meta: { view: "preview", file: openFile } });
+            }
         } catch (e) {
             console.log("project layout: error building the layout", tabId, e);
             // a template project's tab starts empty; never leave it without a terminal

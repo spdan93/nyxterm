@@ -69,6 +69,7 @@ function makeCask(version, sums) {
     "~/Library/Caches/nyxterm",
     "~/Library/Preferences/com.nodyx.nyxterm.plist",
     "~/Library/Saved Application State/com.nodyx.nyxterm.savedState",
+    "~/Library/Services/NyxTerm.workflow",
   ]
 end
 `;
@@ -88,6 +89,13 @@ function makeScoop(version, sums) {
         license: "Apache-2.0",
         architecture: { "64bit": arch64 },
         shortcuts: [["NyxTerm.exe", "NyxTerm"]],
+        // the app writes "Open with NyxTerm" into the user's registry on start; an update also runs this,
+        // and the new version writes the keys back when it starts
+        uninstaller: {
+            script: [
+                "'*', 'Directory', 'Directory\\Background' | ForEach-Object { Remove-Item -LiteralPath \"HKCU:\\Software\\Classes\\$_\\shell\\NyxTerm\" -Recurse -ErrorAction SilentlyContinue }",
+            ],
+        },
         checkver: { github: `https://github.com/${Repo}` },
         autoupdate: {
             architecture: {
