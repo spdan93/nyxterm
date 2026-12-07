@@ -2,6 +2,11 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.2.2] - 2026-12-07
+
+- Open with NyxTerm: right-clicking a folder or file in Finder, Explorer or the Linux file managers shows "Open with NyxTerm" ("Abrir com NyxTerm" in Portuguese). A folder opens as a project in a new tab; a file opens its folder with the file in the editor. `nyxterm <folder>` and dropping a folder on the Dock icon work the same way. Turn it off with `"app:contextmenu": false` or from the command palette.
+- "Update now" closes Settings and any other window in front before it starts the update, so the terminal running it (and its confirmation prompt) is visible right away.
+
 ## [0.2.1] - 2026-12-07
 
 - What's new after an update: the first time NyxTerm opens after an update, a window lists what changed in every version since the one you used last. It works offline, and "What's New in NyxTerm" in the app menu opens it again.

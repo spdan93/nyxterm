@@ -50,6 +50,7 @@ Licenciado sob Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
 - **Command palette** (Cmd+P / Alt+P) para achar arquivos, projetos, abas e comandos, e **ajuda de atalhos** no ícone de interrogação.
 - **Temas Nodyx** claro e escuro (`app:theme`: dark, light ou system) e JetBrains Mono com ligaduras.
 - **Conexões SSH e WSL**: terminais remotos com o mesmo layout; o `wsh` é instalado automaticamente no host remoto (em `~/.nyxterm`).
+- **Abrir com NyxTerm** no clique direito do Finder, Explorer e gerenciadores de arquivos do Linux: uma pasta abre como projeto numa aba nova; um arquivo abre a pasta dele com o arquivo no editor. Veja [INSTALL.md](INSTALL.md).
 - **Workspaces** para separar projetos e contextos, e **comando `wsh`** para controlar a janela a partir do terminal.
 - **Leve com vários agentes**: abas paradas liberam memória e cada aba só processa a saída dos próprios terminais.
 
