@@ -3,9 +3,11 @@
 
 import { Modal } from "@/app/modals/modal";
 import { createBlock, getApi } from "@/app/store/global";
+import { globalStore } from "@/app/store/jotaiStore";
 import { modalsModel } from "@/app/store/modalmodel";
 import { AgentRow, AgentsEnv, loadAgentRows } from "@/app/view/agents/agents";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
+import { getLayoutModelForStaticTab } from "@/layout/index";
 import { PLATFORM, PlatformWindows } from "@/util/platformutil";
 import { fireAndForget } from "@/util/util";
 import { useEffect, useState } from "react";
@@ -95,6 +97,23 @@ const InstalledUpdate = ({ info }: UpdateModalProps) => {
     );
 };
 
+// Settings (and anything else floating) would cover the new terminal, hiding brew's [y/n] prompt
+async function clearOverlaysForUpdate() {
+    modalsModel.closeAllModals();
+    const layoutModel = getLayoutModelForStaticTab();
+    if (layoutModel == null) {
+        return;
+    }
+    const ephemeralNode = globalStore.get(layoutModel.ephemeralNode);
+    if (ephemeralNode != null) {
+        await layoutModel.closeNode(ephemeralNode.id);
+    }
+    const magnifiedNodeId = globalStore.get(layoutModel.magnifiedNodeIdAtom);
+    if (magnifiedNodeId != null) {
+        layoutModel.magnifyNodeToggle(magnifiedNodeId);
+    }
+}
+
 function startUpdateInTerminal(info: AppUpdateInfo) {
     // runonce: the restored layout after the restart must not run the upgrade again
     const blockDef: BlockDef = {
@@ -107,7 +126,10 @@ function startUpdateInTerminal(info: AppUpdateInfo) {
             "cmd:closeonexitdelay": 3000,
         },
     };
-    fireAndForget(() => createBlock(blockDef));
+    fireAndForget(async () => {
+        await clearOverlaysForUpdate();
+        await createBlock(blockDef);
+    });
 }
 
 const AvailableUpdate = ({ info }: UpdateModalProps) => {
@@ -152,8 +174,8 @@ const AvailableUpdate = ({ info }: UpdateModalProps) => {
         );
     }
     const onUpdate = () => {
-        modalsModel.popModal();
         if (quitMode) {
+            modalsModel.popModal();
             getApi().quitAndUpdate();
             return;
         }

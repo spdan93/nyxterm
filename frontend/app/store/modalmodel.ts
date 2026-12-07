@@ -25,6 +25,10 @@ class ModalsModel {
         }
     };
 
+    closeAllModals = () => {
+        globalStore.set(this.modalsAtom, []);
+    };
+
     hasOpenModals(): boolean {
         const modals = globalStore.get(this.modalsAtom);
         return modals.length > 0;
