@@ -6,7 +6,7 @@
     "productName": "NyxTerm",
     "description": "Terminal with project explorer, Git and dashboards for development teams",
     "license": "Apache-2.0",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "homepage": "https://github.com/spdan93/nyxterm",
     "build": {
         "appId": "com.nodyx.nyxterm"
