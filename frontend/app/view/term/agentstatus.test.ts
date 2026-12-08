@@ -100,14 +100,19 @@ describe("agent status", () => {
         expect(statuses()).toEqual(["working", "done", "waiting"]);
     });
 
-    it("exit codes map to done or error", () => {
-        const { tracker, statuses } = makeTracker();
+    it("a clean exit removes the agent, a failed one stays as error", () => {
+        const { tracker, statuses, writes } = makeTracker();
         tracker.commandStart("claude");
         tracker.commandDone(1);
         expect(statuses()).toEqual(["working", "error"]);
         tracker.commandStart("claude");
         tracker.commandDone(130);
-        expect(statuses()).toEqual(["working", "error", "working", "done"]);
+        expect(statuses()).toEqual(["working", "error", "working", null]);
+        expect(writes[writes.length - 1]["term:agentname"]).toBeNull();
+        tracker.commandStart("codex");
+        vi.advanceTimersByTime(4500);
+        tracker.commandDone(0);
+        expect(statuses().slice(-3)).toEqual(["working", "done", null]);
     });
 
     it("running another command clears a finished agent", () => {
@@ -126,6 +131,12 @@ describe("agent status", () => {
         const { tracker, statuses } = makeTracker();
         tracker.restore("claude", "working", false, 2);
         expect(statuses()).toEqual(["error"]);
+        const exited = makeTracker();
+        exited.tracker.restore("claude", "done", false, 0);
+        expect(exited.statuses()).toEqual([null]);
+        const failed = makeTracker();
+        failed.tracker.restore("claude", "error", false, 1);
+        expect(failed.statuses()).toEqual([]);
         const other = makeTracker();
         other.tracker.restore("claude", "waiting", true, null);
         expect(other.statuses()).toEqual([]);

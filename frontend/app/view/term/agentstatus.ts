@@ -27,7 +27,8 @@ const IdleReminderRe = /waiting for (your )?input/i;
 // Agents keep redrawing while a permission prompt is open (Claude Code animates it), so the prompt is
 // recognized on screen; checked at most this often while output flows.
 const ScreenCheckMs = 700;
-// Ctrl+C on an agent is how users usually leave it, which is not a failure.
+// Ctrl+C on an agent is how users usually leave it, which is not a failure. An agent that exits cleanly leaves
+// the agents panel; one that failed stays as an error until the next command in that terminal.
 const NonErrorExitCodes = [0, 130];
 
 // Permission and choice prompts of Claude Code ("Do you want to proceed?" / "❯ 1. Yes"), Codex ("Would you like
@@ -88,10 +89,12 @@ export class AgentStatusTracker {
             }
             return;
         }
-        if (status === "working" || status === "waiting") {
-            this.running = true;
-            this.commandDone(lastExitCode);
+        if (status === "error") {
+            return;
         }
+        // the agent exited while the tab was unloaded (or before exits cleared the panel)
+        this.running = true;
+        this.commandDone(lastExitCode);
     }
 
     commandStart(cmd: string) {
@@ -99,11 +102,7 @@ export class AgentStatusTracker {
         if (name == null) {
             this.running = false;
             this.clearIdleTimer();
-            if (this.agentName != null || this.status != null) {
-                this.agentName = null;
-                this.status = null;
-                this.writeMeta(makeAgentStatusMeta(null, null, null));
-            }
+            this.clear();
             return;
         }
         this.running = true;
@@ -122,7 +121,20 @@ export class AgentStatusTracker {
         this.running = false;
         this.clearIdleTimer();
         const isError = exitCode != null && !NonErrorExitCodes.includes(exitCode);
-        this.setStatus(isError ? "error" : "done");
+        if (isError) {
+            this.setStatus("error");
+            return;
+        }
+        this.clear();
+    }
+
+    clear() {
+        if (this.agentName == null && this.status == null) {
+            return;
+        }
+        this.agentName = null;
+        this.status = null;
+        this.writeMeta(makeAgentStatusMeta(null, null, null));
     }
 
     output() {
