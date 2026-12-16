@@ -957,8 +957,16 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
     useLayoutEffect(() => {
         return () => {
             const webview = model.webviewRef.current;
-            if (webview?.isDevToolsOpened()) {
-                webview.closeDevTools();
+            if (webview == null || !globalStore.get(model.domReady)) {
+                return;
+            }
+            // the webview can be detached (e.g. on Windows) before dom-ready, in which case these calls throw
+            try {
+                if (webview.isDevToolsOpened()) {
+                    webview.closeDevTools();
+                }
+            } catch (e) {
+                console.log("webview not ready on unmount, skipping closeDevTools", e);
             }
         };
     }, []);
@@ -1058,6 +1066,9 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
             }
         };
         const webviewFocus = () => {
+            if (!globalStore.get(model.domReady)) {
+                return;
+            }
             env.electron.setWebviewFocus(webview.getWebContentsId());
             model.nodeModel.focusNode();
         };
