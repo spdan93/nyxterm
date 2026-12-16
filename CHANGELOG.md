@@ -2,6 +2,10 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [0.2.4] - 2026-12-16
+
+- Windows: closing a web block before its page finished loading no longer shows "The WebView must be attached to the DOM" errors.
+
 ## [0.2.3] - 2026-12-08
 
 - Agents panel: an agent that exits (normally or with Ctrl+C) leaves the panel right away instead of staying listed as done. An agent that exits with an error stays as an error until the next command in that terminal.
