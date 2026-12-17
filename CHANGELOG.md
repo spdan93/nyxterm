@@ -2,6 +2,11 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [1.0.0] - 2026-12-17
+
+- First stable release.
+- Security: built with Go 1.26.12 and golang.org/x/net v0.64.0, which fix vulnerabilities in net/http and mime/multipart.
+
 ## [0.2.4] - 2026-12-16
 
 - Windows: closing a web block before its page finished loading no longer shows "The WebView must be attached to the DOM" errors.
