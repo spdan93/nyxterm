@@ -31,7 +31,13 @@ func submitTool(role string) string {
 	return Tool_SubmitOpinion
 }
 
-func nudgePrompt(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
+func nudgePrompt(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, gotTask bool) string {
+	if !gotTask {
+		return turnPrompt
+	}
+	if turn := getTurn(run, agent.Id); turn != nil && turn.Task == wshrpc.OfficeTask_Chat {
+		return "The user is still waiting for your answer. Call reply_user."
+	}
 	tool := submitTool(agent.Role)
 	if run.Stage == wshrpc.OfficeStage_Advising {
 		tool = Tool_SubmitOpinion
@@ -289,19 +295,26 @@ func makeSplitSection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string
 		"Stay out of the files of those tasks. If you have to change something they use, send a note.", strings.Join(mine, ", "), other.Name, other.Id, strings.Join(theirs, ", "))}
 }
 
+func makeWorkingList(run *wshrpc.OfficeRun, exceptId string) string {
+	var items []string
+	for _, turn := range run.Turns {
+		if agent := getAgent(run, turn.AgentId); agent.Id != exceptId {
+			items = append(items, fmt.Sprintf("%s (id %s), in %s", agent.Name, agent.Id, agentWorkDir(run, agent)))
+		}
+	}
+	if len(items) == 0 {
+		return ""
+	}
+	return "# Working now\n" + bulletList(items) + "\nTheir changes aren't committed. See them with git diff in the folder."
+}
+
 func makeLeadBrief(run *wshrpc.OfficeRun, turn *wshrpc.OfficeTurn, notes string) string {
 	sections := []string{"# Goal from the user\n" + run.Goal}
 	if run.Plan != nil {
 		sections = append(sections, fmt.Sprintf("# Plan\n%s\n%s", run.Plan.Summary, numberedList(run.Plan.Tasks)))
 	}
-	var items []string
-	for _, other := range run.Turns {
-		if agent := getAgent(run, other.AgentId); other != turn {
-			items = append(items, fmt.Sprintf("%s (id %s), in %s", agent.Name, agent.Id, agentWorkDir(run, agent)))
-		}
-	}
-	if len(items) > 0 {
-		sections = append(sections, "# Working now\n"+bulletList(items)+"\nTheir changes aren't committed. See them with git diff in the folder.")
+	if working := makeWorkingList(run, turn.AgentId); working != "" {
+		sections = append(sections, working)
 	}
 	sections = append(sections, "# Why you were called\n"+turn.Reason)
 	if notes != "" {
@@ -313,8 +326,13 @@ func makeLeadBrief(run *wshrpc.OfficeRun, turn *wshrpc.OfficeTurn, notes string)
 
 // makeBrief builds the current task from the run's state, so asking for it twice is harmless.
 func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
-	newNotes := takeNotes(run, agent.Id)
-	if turn := getTurn(run, agent.Id); turn != nil && turn.Task == wshrpc.OfficeTask_Lead {
+	turn := getTurn(run, agent.Id)
+	if turn != nil && turn.Task == wshrpc.OfficeTask_Chat {
+		return makeChatBrief(run, agent)
+	}
+	unanswered := takeMessages(run, agent.Id, true)
+	newNotes := strings.TrimSpace(takeNotes(run, agent.Id) + "\n\n" + unanswered)
+	if turn != nil && turn.Task == wshrpc.OfficeTask_Lead {
 		return makeLeadBrief(run, turn, newNotes)
 	}
 	sections := []string{"# Goal from the user\n" + run.Goal}

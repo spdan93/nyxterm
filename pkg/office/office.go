@@ -52,7 +52,8 @@ type agentRuntime struct {
 	seen     bool // the agent reported in since it was launched
 	nudges   int
 	turnSeq  int
-	launchId int  // tells apart the terminals an agent had
+	launchId int // tells apart the terminals an agent had
+	blockId  string
 	again    bool // its next turn is one that was cut short
 	relaunch bool // resuming needs a new terminal, because this one stopped reacting
 
@@ -163,6 +164,7 @@ func (rs *runState) markRestarted() {
 		agent.MemoryBytes = 0
 		agent.Helpers = 0
 	}
+	rs.run.Turns = slices.DeleteFunc(rs.run.Turns, func(turn *wshrpc.OfficeTurn) bool { return turn.Task != wshrpc.OfficeTask_Stage })
 	if isRunning(rs.run) {
 		rs.run.Interrupted = "NyxTerm was closed while this was running."
 	}
@@ -248,7 +250,10 @@ func (rs *runState) isBusy() bool {
 func (m *manager) checkFree(run *wshrpc.OfficeRun) error {
 	for _, rs := range m.allRuns() {
 		other := rs.snapshot()
-		if other.RunId == run.RunId || isFinishedStage(other.Stage) {
+		if other.RunId == run.RunId {
+			continue
+		}
+		if isFinishedStage(other.Stage) && (other.BlockId == run.BlockId || !rs.isBusy()) {
 			continue
 		}
 		if other.BlockId == run.BlockId && !other.Parked {
@@ -626,7 +631,7 @@ func handleBlockClose(event *wps.WaveEvent) {
 		return
 	}
 	if rs, agentId := mgr.findAgent(blockId); rs != nil {
-		rs.agentGone(agentId, true)
+		rs.agentGone(agentId, blockId, true)
 		return
 	}
 	for _, rs := range mgr.allRuns() {
@@ -649,6 +654,6 @@ func handleControllerStatus(event *wps.WaveEvent) {
 		return
 	}
 	if rs, agentId := mgr.findAgent(status.BlockId); rs != nil {
-		rs.agentGone(agentId, false)
+		rs.agentGone(agentId, status.BlockId, false)
 	}
 }

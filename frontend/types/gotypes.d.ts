@@ -1281,6 +1281,13 @@ declare global {
         from: string;
         text: string;
         kind?: string;
+        request?: string;
+    };
+
+    // wshrpc.OfficeMessage
+    type OfficeMessage = {
+        text: string;
+        seen?: boolean;
     };
 
     // wshrpc.OfficeModel
@@ -1313,6 +1320,7 @@ declare global {
         agentid: string;
         moment: string;
         attempt: number;
+        ts?: number;
         verdict: string;
         summary: string;
         notes?: string[];
@@ -1417,6 +1425,7 @@ declare global {
         maxactive: number;
         hire?: OfficeHire;
         notes?: OfficeNote[];
+        messages?: OfficeMessage[];
         leadcalls?: number;
         stagems?: number;
         checked?: boolean;

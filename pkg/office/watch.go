@@ -107,7 +107,7 @@ func findCodexError(output string) string {
 
 func (rs *runState) isWatched_nolock(turn *wshrpc.OfficeTurn) bool {
 	rt := rs.agents[turn.AgentId]
-	return rs.run.Interrupted == "" && isWorkingTurn(rs.run, turn) && rt.launched && rt.seen && !rt.pending &&
+	return (rs.run.Interrupted == "" || turn.Task == wshrpc.OfficeTask_Chat) && isWorkingTurn(rs.run, turn) && rt.launched && rt.seen && !rt.pending &&
 		getAgent(rs.run, turn.AgentId).Status == wshrpc.OfficeAgentStatus_Working
 }
 

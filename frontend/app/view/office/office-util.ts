@@ -155,11 +155,16 @@ function isWorkingTurn(run: OfficeRun, turn: OfficeTurn): boolean {
 }
 
 export function countWorking(run: OfficeRun): number {
-    return isBlank(run.interrupted) ? (run.turns ?? []).filter((turn) => isWorkingTurn(run, turn)).length : 0;
+    const turns = (run.turns ?? []).filter((turn) => turn.task !== "chat" && isWorkingTurn(run, turn));
+    return isBlank(run.interrupted) ? turns.length : 0;
+}
+
+export function isAnswering(run: OfficeRun, agent: OfficeAgent): boolean {
+    return agent != null && getTurn(run, agent.id)?.task === "chat";
 }
 
 export function isBusy(run: OfficeRun): boolean {
-    if (run == null || isFinished(run)) {
+    if (run == null) {
         return false;
     }
     return isWorking(run) || run.team.some((agent) => !isBlank(agent.status) && agent.status !== "offline");
@@ -251,6 +256,9 @@ export function getAgentPose(run: OfficeRun, agent: OfficeAgent): ScenePose {
         return "board";
     }
     const turn = getTurn(run, agent.id);
+    if (turn?.task === "chat") {
+        return "working";
+    }
     if (turn != null && !isFinished(run)) {
         if (!isBlank(run.interrupted) || !isBlank(turn.problem)) {
             return "halted";
@@ -308,6 +316,9 @@ export function getAgentBubble(run: OfficeRun, agent: OfficeAgent): { text: stri
     }
     if (agent.status === "needsyou") {
         return { text: "Open my terminal", ask: true };
+    }
+    if (isAnswering(run, agent)) {
+        return { text: "Answering you" };
     }
     if (agent.role === "planner" && run.stage === "planapproval") {
         return { text: "The plan is ready", ask: true };
@@ -397,6 +408,42 @@ export function getSpeakerName(run: OfficeRun, from: string): string {
         return "Office";
     }
     return run.team?.find((a) => a.id === from)?.name ?? from;
+}
+
+export type TeamNote = { ts: number; from: string; to: string; text: string };
+
+// What the agents told each other, oldest first.
+export function getTeamNotes(run: OfficeRun): TeamNote[] {
+    const notes = (run.notes ?? []).map(({ ts, from, to, text }) => ({ ts, from, to: getSpeakerName(run, to), text }));
+    const opinions = (run.opinions ?? []).flatMap((opinion) =>
+        (opinion.notes ?? []).map((text) => ({ ts: opinion.ts ?? 0, from: opinion.agentid, to: "everyone", text }))
+    );
+    return [...opinions, ...notes].sort((a, b) => a.ts - b.ts);
+}
+
+export type RequestAction = { label: string; action: string; hint?: string };
+
+// What the user can do now about something they asked for in the chat.
+export function getRequestAction(run: OfficeRun, index: number): RequestAction {
+    const { request } = run.log[index];
+    if (isBlank(request) || run.log.slice(index + 1).some((entry) => entry.from === "user" && entry.text === request)) {
+        return null;
+    }
+    switch (run.stage) {
+        case "planapproval":
+            return { label: "Change the plan", action: "reject" };
+        case "delivery":
+            return { label: "Send back for this", action: "reject" };
+        case "blocked":
+            return { label: "Try again with this", action: "continue" };
+        case "done":
+            return {
+                label: "New goal with this",
+                action: "newgoal",
+                hint: "A new goal starts from the last commit of your folder. Merge the delivered branch first if it builds on it.",
+            };
+    }
+    return null;
 }
 
 export function shellQuote(text: string): string {

@@ -6,7 +6,7 @@ import { staticTabActiveAtom } from "@/app/store/tabactive";
 import { cn, fireAndForget, formatRelativeTime, HiddenPaneClass, isBlank, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
-import type { OfficeTab, OfficeViewModel } from "./office-model";
+import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
 import { AccentButton, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
 import { TeamSection } from "./office-team";
 import {
@@ -25,12 +25,16 @@ import {
     getBoardTasks,
     getGoalState,
     getHeadline,
+    getLeader,
     getMonitorInfo,
+    getRequestAction,
     getSpeakerName,
     getStageStep,
     getStatusLabel,
     getStoppedTurn,
+    getTeamNotes,
     getTotalUsage,
+    isAnswering,
     isBusy,
     isFinished,
     isGoalFinished,
@@ -38,6 +42,7 @@ import {
     MomentLabels,
     shellQuote,
     StageSteps,
+    type TeamNote,
 } from "./office-util";
 import { OfficeScene, SceneHeight, SceneWidth, type ScenePosition } from "./officescene";
 import { drawMonitor, getScreenKind, MonitorHeight, MonitorWidth } from "./officescreens";
@@ -885,7 +890,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     const hasWork = run.stage === "planapproval" || run.stage === "delivery" || run.stage === "blocked";
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
-            <div className="max-h-40 overflow-y-auto whitespace-pre-wrap select-text">{ask.text}</div>
+            <div className="max-h-72 overflow-y-auto whitespace-pre-wrap select-text">{ask.text}</div>
             {hasWork && (
                 <button
                     className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
@@ -967,29 +972,151 @@ const Delivered = ({ run }: { run: OfficeRun }) => {
     );
 };
 
-const Log = ({ run }: { run: OfficeRun }) => {
-    const bottomRef = React.useRef<HTMLDivElement>(null);
-    const count = run.log?.length ?? 0;
-    React.useEffect(() => {
-        bottomRef.current?.scrollIntoView({ block: "nearest" });
-    }, [count, run.stage, run.questions?.length]);
+const Request = ({ model, run, index }: { model: OfficeViewModel; run: OfficeRun; index: number }) => {
+    const busy = jotai.useAtomValue(model.busyAtom);
+    const request = getRequestAction(run, index);
+    if (request == null) {
+        return null;
+    }
+    const text = run.log[index].request;
     return (
-        <div className="flex min-h-32 flex-1 flex-col gap-2 overflow-y-auto text-sm select-text" aria-label="Messages">
-            {(run.log ?? []).map((entry, idx) => (
+        <div className="mt-1 flex flex-col gap-1">
+            <button
+                className={cn(PlainButton, "self-start py-0.5 text-xs")}
+                title={text}
+                disabled={busy}
+                onClick={() =>
+                    request.action === "newgoal" ? model.startNewGoal(text) : model.act(request.action, { text })
+                }
+            >
+                {request.label}
+            </button>
+            {request.hint != null && <div className="text-xs text-muted">{request.hint}</div>}
+        </div>
+    );
+};
+
+const Log = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => (
+    <>
+        {(run.log ?? []).map((entry, idx) => (
+            <div key={idx} className={cn(entry.from === "user" && "rounded bg-hoverbg px-2 py-1")}>
+                <span className="font-medium text-accent-300">{getSpeakerName(run, entry.from)}</span>{" "}
+                <span
+                    className={cn(
+                        "whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]",
+                        entry.kind === "good" && "text-[#76c266]",
+                        entry.kind === "bad" && "text-warning"
+                    )}
+                >
+                    {entry.text}
+                </span>
+                <Request model={model} run={run} index={idx} />
+            </div>
+        ))}
+    </>
+);
+
+const TeamNotes = ({ notes, run }: { notes: TeamNote[]; run: OfficeRun }) => {
+    if (notes.length === 0) {
+        return <div className="text-muted">The agents haven&apos;t written to each other yet.</div>;
+    }
+    return (
+        <>
+            {notes.map((note, idx) => (
                 <div key={idx}>
-                    <span className="font-medium text-accent-300">{getSpeakerName(run, entry.from)}</span>{" "}
-                    <span
-                        className={cn(
-                            "whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]",
-                            entry.kind === "good" && "text-[#76c266]",
-                            entry.kind === "bad" && "text-warning"
-                        )}
-                    >
-                        {entry.text}
-                    </span>
+                    <span className="font-medium text-accent-300">{getSpeakerName(run, note.from)}</span>{" "}
+                    <span className="text-xs text-muted">to {note.to}</span>
+                    <div className="whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]">{note.text}</div>
                 </div>
             ))}
-            <div ref={bottomRef} />
+        </>
+    );
+};
+
+function getChatStatus(run: OfficeRun, leader: OfficeAgent): string {
+    if (!(run.messages?.length > 0)) {
+        return null;
+    }
+    if (isAnswering(run, leader)) {
+        return `${leader.name} is answering…`;
+    }
+    if (!isBlank(run.interrupted)) {
+        return `${leader.name} answers when you resume.`;
+    }
+    return `${leader.name} is busy with the work and answers along the way.`;
+}
+
+const ChatTabs: { key: ChatTab; label: string }[] = [
+    { key: "you", label: "With you" },
+    { key: "team", label: "Between agents" },
+];
+
+const Chat = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
+    const [tab, setTab] = jotai.useAtom(model.chatTabAtom);
+    const [message, setMessage] = jotai.useAtom(model.messageAtom);
+    const busy = jotai.useAtomValue(model.busyAtom);
+    const listRef = React.useRef<HTMLDivElement>(null);
+    const notes = getTeamNotes(run);
+    const leader = getLeader(run);
+    const status = getChatStatus(run, leader);
+    const count = tab === "you" ? (run.log?.length ?? 0) : notes.length;
+    React.useEffect(() => {
+        const list = listRef.current;
+        list.scrollTop = list.scrollHeight;
+    }, [count, tab, status, run.runid]);
+    return (
+        <div className="flex min-h-64 flex-1 flex-col gap-2">
+            <div className="flex shrink-0 gap-1 text-xs">
+                {ChatTabs.map((item) => (
+                    <button
+                        key={item.key}
+                        className={cn(
+                            "cursor-pointer rounded px-2 py-1",
+                            tab === item.key ? "bg-hoverbg text-primary" : "text-secondary hover:bg-hover"
+                        )}
+                        aria-pressed={tab === item.key}
+                        onClick={() => setTab(item.key)}
+                    >
+                        {item.label}
+                        {item.key === "team" && notes.length > 0 && ` (${notes.length})`}
+                    </button>
+                ))}
+            </div>
+            <div
+                ref={listRef}
+                className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-sm select-text"
+                aria-label="Messages"
+            >
+                {tab === "you" ? <Log model={model} run={run} /> : <TeamNotes notes={notes} run={run} />}
+                {tab === "you" && status != null && <div className="text-xs text-muted">{status}</div>}
+            </div>
+            {tab === "you" && leader != null && run.stage !== "cancelled" && (
+                <form
+                    className="flex shrink-0 items-end gap-1.5"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        model.sendMessage();
+                    }}
+                >
+                    <textarea
+                        className={cn(InputClass, "min-w-0 flex-1 resize-none")}
+                        rows={2}
+                        placeholder={`Write to the team. ${leader.name} answers.`}
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) {
+                                return;
+                            }
+                            e.preventDefault();
+                            model.sendMessage();
+                        }}
+                    />
+                    <button type="submit" className={PlainButton} disabled={busy || isBlank(message)}>
+                        Send
+                    </button>
+                </form>
+            )}
         </div>
     );
 };
@@ -1000,44 +1127,48 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
     const busy = jotai.useAtomValue(model.busyAtom);
     const agent = run.team.find((a) => a.id === selected) ?? run.team[0];
     return (
-        <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto border-t border-border p-3 @max-w600:flex-1 @w600:w-[300px] @w600:shrink-0 @w600:border-t-0 @w600:border-l">
-            <div className="flex items-center gap-2 text-sm font-medium">
-                <span className="min-w-0 flex-1">{getHeadline(run)}</span>
-                {run.autonomous && (
-                    <span
-                        className="shrink-0 rounded bg-warning/20 px-1.5 text-xs text-warning"
-                        title="The agents don't ask before running commands"
-                    >
-                        Autonomous
-                    </span>
-                )}
-            </div>
-            <Stages run={run} />
-            {getAsks(run).map((ask) => (
-                <AskCard key={`${run.runid}:${ask.key}`} model={model} run={run} ask={ask} />
-            ))}
-            <Delivered run={run} />
-            {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
-            <div className="flex items-center gap-2 text-xs text-secondary">
-                <Portrait look={getAgentLook(agent)} className="h-8 w-8" />
-                <div className="min-w-0 flex-1 truncate">
-                    <span className="text-sm text-primary">{agent.name}</span> · {getAgentTitle(agent)} ·{" "}
-                    {EngineLabels[agent.engine]} · {getStatusLabel(run, agent)}
+        <aside className="flex min-h-0 flex-col border-t border-border @max-w600:flex-1 @w600:w-[300px] @w600:shrink-0 @w600:border-t-0 @w600:border-l">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                    <span className="min-w-0 flex-1">{getHeadline(run)}</span>
+                    {run.autonomous && (
+                        <span
+                            className="shrink-0 rounded bg-warning/20 px-1.5 text-xs text-warning"
+                            title="The agents don't ask before running commands"
+                        >
+                            Autonomous
+                        </span>
+                    )}
                 </div>
-                {!isBlank(agent.blockid) && (
-                    <button
-                        className="cursor-pointer text-accent-300 hover:underline"
-                        onClick={() => model.openTerminal(agent.id)}
-                    >
-                        Terminal
-                    </button>
+                <Stages run={run} />
+                {getAsks(run).map((ask) => (
+                    <AskCard key={`${run.runid}:${ask.key}`} model={model} run={run} ask={ask} />
+                ))}
+                <Delivered run={run} />
+                {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
+                <div className="flex items-center gap-2 text-xs text-secondary">
+                    <Portrait look={getAgentLook(agent)} className="h-8 w-8" />
+                    <div className="min-w-0 flex-1 truncate">
+                        <span className="text-sm text-primary">{agent.name}</span> · {getAgentTitle(agent)} ·{" "}
+                        {EngineLabels[agent.engine]} · {getStatusLabel(run, agent)}
+                    </div>
+                    {!isBlank(agent.blockid) && (
+                        <button
+                            className="cursor-pointer text-accent-300 hover:underline"
+                            onClick={() => model.openTerminal(agent.id)}
+                        >
+                            Terminal
+                        </button>
+                    )}
+                </div>
+                {getAgentPose(run, agent) === "working" && (
+                    <div className="hidden shrink-0 @w600:flex">
+                        <AgentMonitor run={run} agent={agent} visible={visible} />
+                    </div>
                 )}
+                <Chat model={model} run={run} />
             </div>
-            <div className="hidden shrink-0 @w600:flex">
-                <AgentMonitor run={run} agent={agent} visible={visible} />
-            </div>
-            <Log run={run} />
-            <div className="flex flex-wrap gap-2">
+            <div className="flex shrink-0 flex-wrap gap-2 border-t border-border p-2 empty:hidden">
                 {isBusy(run) && (
                     <button
                         className={StopButton}

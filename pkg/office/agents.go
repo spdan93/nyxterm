@@ -123,6 +123,8 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	}, "statusLine": map[string]any{"type": "command", "command": shQuote(getWshPath()) + " office statusline"}}
 	mcp := map[string]any{"mcpServers": map[string]any{"office": map[string]any{
 		"type": "stdio", "command": getWshPath(), "args": makeMcpArgs(run, agent),
+		// the first message must wait for these tools, or the agent looks for a tool that isn't there yet
+		"alwaysLoad": true,
 	}}}
 	files := map[string]string{
 		"settings.json": jsonStr(settings),
@@ -286,6 +288,7 @@ func (rs *runState) launchAgent(launchId int, agentId string, prompt string) err
 			return nil, fmt.Errorf("the office has moved on")
 		}
 		getAgent(run, agentId).BlockId = block.OID
+		rs.agents[agentId].blockId = block.OID
 		return nil, nil
 	})
 	if err != nil {
@@ -515,7 +518,7 @@ func (rs *runState) agentStopped(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgen
 		return nil
 	}
 	turn := getTurn(run, agent.Id)
-	if turn != nil && turn.Task != wshrpc.OfficeTask_Stage && !turn.Waiting {
+	if turn != nil && turn.Task == wshrpc.OfficeTask_Lead && !turn.Waiting {
 		// the leader looked, and says something only when it is needed
 		eff := rs.endTurn(run, agent.Id)
 		return joinEffects(rs.rest(run, agent), eff)
@@ -523,7 +526,14 @@ func (rs *runState) agentStopped(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgen
 	if turn == nil || turn.Waiting {
 		return rs.rest(run, agent)
 	}
-	if turn.Problem != "" || run.Interrupted != "" {
+	if turn.Problem != "" || (run.Interrupted != "" && turn.Task == wshrpc.OfficeTask_Stage) {
+		agent.Status = wshrpc.OfficeAgentStatus_Idle
+		return nil
+	}
+	if rt.nudges >= maxNudges && turn.Task == wshrpc.OfficeTask_Chat {
+		run.Messages = nil
+		addLog(run, fromOffice, logBad, fmt.Sprintf("%s couldn't answer. Open the terminal to see why, or write again.", agent.Name))
+		removeTurn(run, agent.Id)
 		agent.Status = wshrpc.OfficeAgentStatus_Idle
 		return nil
 	}
@@ -534,7 +544,7 @@ func (rs *runState) agentStopped(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgen
 	}
 	rt.nudges++
 	rt.idle = false
-	return rs.typePrompt(run, agent.Id, nudgePrompt(run, agent))
+	return rs.typePrompt(run, agent.Id, nudgePrompt(run, agent, rt.gotTask))
 }
 
 // rest is for an agent with nothing to do. Most programs are closed, which frees their memory.
@@ -546,13 +556,14 @@ func (rs *runState) rest(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) effec
 	return nil
 }
 
-func (rs *runState) agentGone(agentId string, blockDeleted bool) {
+func (rs *runState) agentGone(agentId string, blockId string, blockDeleted bool) {
 	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		agent := getAgent(run, agentId)
 		if blockDeleted {
 			agent.BlockId = ""
 		}
-		if !rs.agents[agentId].launched {
+		// the end of a terminal that was closed on purpose can arrive when the agent already starts in a new one
+		if !rs.agents[agentId].launched || rs.agents[agentId].blockId != blockId {
 			return nil, nil
 		}
 		rt := *rs.agents[agentId]

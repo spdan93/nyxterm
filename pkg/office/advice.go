@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
@@ -248,7 +249,7 @@ func formatOpinion(run *wshrpc.OfficeRun, opinion *wshrpc.OfficeOpinion) string 
 
 func makeOpinion(run *wshrpc.OfficeRun, agentId string, args toolArgs) (*wshrpc.OfficeOpinion, error) {
 	opinion := &wshrpc.OfficeOpinion{
-		AgentId: agentId, Moment: run.Moment, Attempt: run.Attempt, Verdict: args.Verdict, Summary: args.Summary,
+		AgentId: agentId, Moment: run.Moment, Attempt: run.Attempt, Ts: time.Now().UnixMilli(), Verdict: args.Verdict, Summary: args.Summary,
 		Notes: cleanList(args.Notes), Issues: cleanList(args.Issues), Document: strings.TrimSpace(args.Document),
 	}
 	switch opinion.Verdict {

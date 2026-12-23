@@ -26,7 +26,7 @@ const (
 var officeFlagRole string
 var officeFlagLead bool
 
-var officeOptionalProps = []string{"issues", "notes", "document", "skip", "decision", "hiretasks", "hirereason"}
+var officeOptionalProps = []string{"issues", "notes", "document", "skip", "decision", "hiretasks", "hirereason", "needswork"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -133,6 +133,12 @@ func getOfficeTools(role string, isLead bool) []map[string]any {
 	if isLead || role == wshrpc.OfficeRole_Builder {
 		tools = append(tools, makeOfficeTool("send_note", "Send a short note to one teammate. It reaches them while they work.", false, map[string]any{
 			"to": str("The teammate's id"), "text": str("One fact, decision or question, in short English"),
+		}))
+	}
+	if isLead {
+		tools = append(tools, makeOfficeTool("reply_user", "Answer what the user wrote to the team in the chat.", false, map[string]any{
+			"text":      str("Your answer, in the user's language"),
+			"needswork": map[string]any{"type": "boolean", "description": "true when the user asks for something that has to be changed or built and nobody is working on it"},
 		}))
 	}
 	switch role {

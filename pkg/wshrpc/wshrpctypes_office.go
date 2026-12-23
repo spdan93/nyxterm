@@ -58,6 +58,7 @@ const (
 const (
 	OfficeTask_Stage = ""     // the work of the current stage
 	OfficeTask_Lead  = "lead" // the leader was called by something that happened, while the stage goes on
+	OfficeTask_Chat  = "chat" // the leader answers the user
 )
 
 const (
@@ -86,6 +87,7 @@ const (
 	OfficeAction_Answer   = "answer"
 	OfficeAction_Continue = "continue"
 	OfficeAction_Accept   = "accept" // takes the work as it is, although an agent still objects
+	OfficeAction_Chat     = "chat"   // a message to the team that decides nothing by itself
 	OfficeAction_Resume   = "resume"
 	OfficeAction_Cancel   = "cancel"
 	OfficeAction_Stop     = "stop"     // closes every agent now and keeps the goal where it is
@@ -314,11 +316,18 @@ type OfficeNote struct {
 	Read    bool   `json:"read,omitempty"`
 }
 
+// OfficeMessage is something the user wrote in the chat and that wasn't answered yet.
+type OfficeMessage struct {
+	Text string `json:"text"`
+	Seen bool   `json:"seen,omitempty"`
+}
+
 // OfficeOpinion is what a specialist hands in.
 type OfficeOpinion struct {
 	AgentId   string   `json:"agentid"`
 	Moment    string   `json:"moment"`
 	Attempt   int      `json:"attempt"`
+	Ts        int64    `json:"ts,omitempty"`
 	Verdict   string   `json:"verdict"`
 	Summary   string   `json:"summary"`         // for the user
 	Notes     []string `json:"notes,omitempty"` // for the other agents
@@ -352,6 +361,8 @@ type OfficeLogEntry struct {
 	From string `json:"from"` // agent id, "office" or "user"
 	Text string `json:"text"`
 	Kind string `json:"kind,omitempty"` // "", "good" or "bad"
+	// what the user asked for in the chat, when it takes a decision or a new goal
+	Request string `json:"request,omitempty"`
 }
 
 type OfficeRun struct {
@@ -384,6 +395,7 @@ type OfficeRun struct {
 	MaxActive   int                 `json:"maxactive"` // agents working at once
 	Hire        *OfficeHire         `json:"hire,omitempty"`
 	Notes       []*OfficeNote       `json:"notes,omitempty"`
+	Messages    []*OfficeMessage    `json:"messages,omitempty"` // of the user, waiting for an answer
 	LeadCalls   int                 `json:"leadcalls,omitempty"`
 	StageMs     int64               `json:"stagems,omitempty"` // activems when the stage started
 	Checked     bool                `json:"checked,omitempty"` // the leader already looked at this round for taking long

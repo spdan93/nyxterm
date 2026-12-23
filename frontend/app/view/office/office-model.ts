@@ -25,6 +25,8 @@ const CoreRoles = { planner: true, builder: true, reviewer: true };
 
 export type OfficeTab = "room" | "terminals" | "work";
 
+export type ChatTab = "you" | "team";
+
 export type OfficeForm = {
     dir: string;
     goal: string;
@@ -71,6 +73,8 @@ export class OfficeViewModel implements ViewModel {
     goalsAtom: jotai.PrimitiveAtom<OfficeGoal[]> = jotai.atom<OfficeGoal[]>([]);
     meterOpenAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
     tabAtom: jotai.PrimitiveAtom<OfficeTab> = jotai.atom<OfficeTab>("room");
+    chatTabAtom: jotai.PrimitiveAtom<ChatTab> = jotai.atom<ChatTab>("you");
+    messageAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     selectedAtom: jotai.PrimitiveAtom<string> = jotai.atom("planner");
     busyAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
     errorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
@@ -318,6 +322,26 @@ export class OfficeViewModel implements ViewModel {
                 onDone?.();
             })
         );
+    }
+
+    // The text stays in the box until it was taken, and what was typed in the meantime stays too.
+    sendMessage() {
+        const text = globalStore.get(this.messageAtom);
+        if (isBlank(text)) {
+            return;
+        }
+        this.act("chat", { text }, () => {
+            if (globalStore.get(this.messageAtom) === text) {
+                globalStore.set(this.messageAtom, "");
+            }
+        });
+    }
+
+    startNewGoal(goal: string) {
+        this.act("lobby", {}, () => {
+            this.setDir(globalStore.get(this.runAtom).dir);
+            this.updateForm({ goal });
+        });
     }
 
     // Doesn't wait for another request, because stopping must always work.

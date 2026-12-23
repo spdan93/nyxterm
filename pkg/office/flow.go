@@ -299,6 +299,14 @@ func (rs *runState) stopAll(run *wshrpc.OfficeRun, kind string, reason string) e
 		run.Interrupted = reason
 		run.Stopped = kind
 	}
+	dropChat(run)
+	return rs.stopAgents(run)
+}
+
+// endChat closes what is left open after the work ended.
+func (rs *runState) endChat(run *wshrpc.OfficeRun) effect {
+	run.Turns = nil
+	run.Messages = nil
 	return rs.stopAgents(run)
 }
 
@@ -306,7 +314,7 @@ func (rs *runState) stopAll(run *wshrpc.OfficeRun, kind string, reason string) e
 func (rs *runState) park(run *wshrpc.OfficeRun, reason string) effect {
 	run.Parked = true
 	if isFinishedStage(run.Stage) {
-		return nil
+		return rs.endChat(run)
 	}
 	return rs.stopAll(run, wshrpc.OfficeStopped_User, reason)
 }
@@ -322,7 +330,7 @@ func (rs *runState) withWorktree(eff effect) effect {
 			rs.interrupt(epoch, fmt.Sprintf("Couldn't bring back the files of this goal: %v", err))
 			return
 		}
-		if swapped && run.SetupCmd != "" && run.Stage != wshrpc.OfficeStage_Preparing && run.Stage != wshrpc.OfficeStage_Delivery {
+		if swapped && run.SetupCmd != "" && run.Stage != wshrpc.OfficeStage_Preparing && run.Stage != wshrpc.OfficeStage_Delivery && run.Stage != wshrpc.OfficeStage_Done {
 			if result := runUserCommand(ctx, workDir(run), run.SetupCmd, setupTimeout); !result.Passed {
 				rs.interrupt(epoch, fmt.Sprintf("The setup command (%s) failed:\n%s", run.SetupCmd, tailText(result.Output, 2000)))
 				return
@@ -380,6 +388,8 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Stop && !isFinishedStage(run.Stage):
 		addLog(run, fromUser, "", "Stop everything.")
 		return rs.stopAll(run, wshrpc.OfficeStopped_User, "You stopped the office. Everything is closed and the work so far is kept."), nil
+	case action == wshrpc.OfficeAction_Stop:
+		return rs.endChat(run), nil
 	case action == wshrpc.OfficeAction_Lobby:
 		return rs.park(run, "You stopped the office. Everything is closed and the work so far is kept."), nil
 	case action == wshrpc.OfficeAction_SetLimit:
@@ -391,8 +401,10 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
 		addLog(run, fromUser, logGood, "Plan approved.")
 		run.Attempt = 1
-		// on its own, because the rest may still fail to start
-		runEffect(rs.stopAgent(run, wshrpc.OfficeRole_Planner), rs.epoch)
+		if getTurn(run, wshrpc.OfficeRole_Planner) == nil {
+			// on its own, because the rest may still fail to start
+			runEffect(rs.stopAgent(run, wshrpc.OfficeRole_Planner), rs.epoch)
+		}
 		run.Feedback = text
 		return rs.enterAdvising(run, wshrpc.OfficeMoment_AfterPlan, specialistsFor(run, wshrpc.OfficeMoment_AfterPlan)), nil
 	case run.Stage == wshrpc.OfficeStage_Hiring && (action == wshrpc.OfficeAction_Approve || action == wshrpc.OfficeAction_Reject):
@@ -402,8 +414,10 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		rs.epoch++
 		addLog(run, fromUser, logGood, "Delivery approved.")
 		return rs.deliver, nil
-	case text == "" && (action == wshrpc.OfficeAction_Reject || action == wshrpc.OfficeAction_Answer):
+	case text == "" && (action == wshrpc.OfficeAction_Reject || action == wshrpc.OfficeAction_Answer || action == wshrpc.OfficeAction_Chat):
 		return nil, fmt.Errorf("write your message first")
+	case action == wshrpc.OfficeAction_Chat:
+		return rs.chat(run, text)
 	case action == wshrpc.OfficeAction_Reject && run.Stage == wshrpc.OfficeStage_PlanApproval:
 		addLog(run, fromUser, "", text)
 		return rs.enterPlanning(run, "The user wants the plan changed: "+text), nil
@@ -495,6 +509,7 @@ const (
 	Tool_SubmitOpinion = "submit_opinion"
 	Tool_AskUser       = "ask_user"
 	Tool_SendNote      = "send_note"
+	Tool_ReplyUser     = "reply_user"
 )
 
 const endTurnNote = " End your turn now; you'll get a message here if there is more to do."
@@ -513,6 +528,8 @@ type toolArgs struct {
 	Document string   `json:"document"`
 	To       string   `json:"to"`
 	Text     string   `json:"text"`
+	// the user asked for something that nobody can take now
+	NeedsWork bool `json:"needswork"`
 	// numbers of the plan's tasks for a second developer
 	HireTasks  []int  `json:"hiretasks"`
 	HireReason string `json:"hirereason"`
@@ -566,7 +583,7 @@ func CallTool(data wshrpc.CommandOfficeToolData) (string, error) {
 
 func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool string, args toolArgs) (string, effect, error) {
 	turn := getTurn(run, agentId)
-	isTurn := turn != nil && !turn.Waiting && run.Interrupted == ""
+	isTurn := turn != nil && !turn.Waiting && (run.Interrupted == "" || turn.Task == wshrpc.OfficeTask_Chat)
 	if tool == Tool_GetTask {
 		if !isTurn {
 			return "There is no task for you right now." + endTurnNote, nil, nil
@@ -581,6 +598,12 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 	if getQuestion(run, agentId) != nil {
 		return "", nil, fmt.Errorf("you are waiting for the user's answer, so this was not recorded. End your turn")
 	}
+	if tool == Tool_ReplyUser {
+		return rs.replyUser(run, agentId, args)
+	}
+	if tool == Tool_AskUser && turn.Task == wshrpc.OfficeTask_Chat {
+		return "", nil, fmt.Errorf("the user is in the chat, so ask with reply_user")
+	}
 	if tool == Tool_AskUser {
 		question := strings.TrimSpace(args.Question)
 		if question == "" {
@@ -594,8 +617,14 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 	if tool == Tool_SendNote {
 		return rs.sendNote(run, agentId, args)
 	}
+	if turn.Task == wshrpc.OfficeTask_Chat {
+		return "", nil, fmt.Errorf("you were only called to answer the user. Use reply_user")
+	}
 	if turn.Task != wshrpc.OfficeTask_Stage {
 		return "", nil, fmt.Errorf("you were only called to have a look. Use send_note if a teammate should know something, and then end your turn")
+	}
+	if len(run.Messages) > 0 && isLeader(run, agentId) {
+		return "Not recorded yet, because the user is waiting.\n\n" + takeMessages(run, agentId, true), nil, nil
 	}
 	if notes := takeNotes(run, agentId); notes != "" {
 		return "Not recorded yet, because there is news for you. Take it into account and then report again.\n\n" + notes, nil, nil
