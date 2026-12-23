@@ -37,6 +37,39 @@ jobs:
                   cache-dependency-path: go.sum
             - name: go test
               run: go test ./pkg/office/... ./cmd/wsh/...
+    # a whole goal in the built app, with the real Claude Code and Codex and made-up answers
+    office-app-windows:
+        if: github.event_name == 'workflow_dispatch'
+        runs-on: windows-latest
+        timeout-minutes: 40
+        steps:
+            - uses: actions/checkout@v6
+            - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+            - uses: actions/setup-go@v6
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: go.sum
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: ${{ env.NODE_VERSION }}
+                  cache: npm
+                  cache-dependency-path: package-lock.json
+            - run: npm ci --no-audit --no-fund
+            - uses: arduino/setup-task@b91d5d2c96a56797b48ac1e0e89220bf64044611 # v2.0.0
+              with:
+                  version: 3.x
+                  repo-token: ${{ secrets.GITHUB_TOKEN }}
+            - run: task build:backend:quickdev:windows build:wsh
+            - run: npx electron-vite build --mode development
+            - run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code @openai/codex
+            - run: npm install --no-save --no-audit --no-fund playwright-core
+            - run: node testdriver/office/run.mjs office-e2e
+              timeout-minutes: 12
+            - uses: actions/upload-artifact@v5
+              if: always()
+              with:
+                  name: office-windows
+                  path: office-e2e
     govulncheck:
         runs-on: ubuntu-latest
         steps:

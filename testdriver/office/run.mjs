@@ -1,0 +1,202 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+// Runs a whole goal in the Office of the built app, with the real Claude Code and Codex and made-up answers.
+// Needs both programs, playwright-core, "npx electron-vite build --mode development", and nyxtermsrv and wsh in
+// dist/bin. Usage: node testdriver/office/run.mjs [folder for the screenshots]
+
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { startMock } from "./mock.mjs";
+
+const require = createRequire(import.meta.url);
+const { _electron } = require(process.env.PLAYWRIGHT ?? "playwright-core");
+
+const Port = 8123;
+const Root = path.resolve(import.meta.dirname, "../..");
+const OutDir = path.resolve(process.argv[2] ?? "office-e2e");
+const Home = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "office e2e "));
+const Project = path.join(Home, "shop");
+
+function write(name, text) {
+    const file = path.join(Home, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+}
+
+function prepareHome() {
+    write(".claude.json", JSON.stringify({ hasCompletedOnboarding: true }));
+    const provider = `[model_providers.mock]\nname="mock"\nbase_url="http://127.0.0.1:${Port}/v1"\nwire_api="responses"\n`;
+    write(".codex/config.toml", `model="gpt-x"\nmodel_provider="mock"\n${provider}`);
+    write(".gitconfig", "[user]\n name=Dev\n email=dev@example.com\n[init]\n defaultBranch=main\n");
+    write("shop/package.json", JSON.stringify({ name: "shop", scripts: { test: "node --test" } }));
+    const check = 'require("fs").existsSync("./sum.js") && assert.strictEqual(require("./sum.js").sum(2, 2), 4)';
+    write("shop/sum.test.js", `const assert = require("assert");\nrequire("node:test")("sum", () => { ${check}; });\n`);
+    for (const args of [
+        ["init", "-q"],
+        ["add", "-A"],
+        ["commit", "-qm", "start"],
+    ]) {
+        execFileSync("git", args, { cwd: Project, env: makeEnv() });
+    }
+}
+
+function makeEnv() {
+    const env = {
+        ...process.env,
+        HOME: Home,
+        USERPROFILE: Home,
+        ANTHROPIC_BASE_URL: `http://127.0.0.1:${Port}`,
+        ANTHROPIC_AUTH_TOKEN: "x",
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        NO_PROXY: "127.0.0.1",
+        NYXTERM_NOCONFIRMQUIT: "1",
+        NYXTERM_DATA_HOME: path.join(Home, "data dir"),
+        NYXTERM_CONFIG_HOME: path.join(Home, "config"),
+    };
+    delete env.CLAUDECODE;
+    delete env.CLAUDE_CODE_ENTRYPOINT;
+    return env;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function getRun() {
+    const dir = path.join(Home, "data dir", "office", "runs");
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+        try {
+            return JSON.parse(fs.readFileSync(path.join(dir, name, "run.json"), "utf8"));
+        } catch {
+            // being written right now
+        }
+    }
+    return null;
+}
+
+async function waitFor(what, check, seconds) {
+    for (let i = 0; i < seconds * 2; i++) {
+        const run = getRun();
+        if (run != null && check(run)) {
+            console.log(`${what}: ${run.stage}`);
+            return;
+        }
+        await sleep(500);
+    }
+    throw new Error(`timeout waiting for ${what}`);
+}
+
+async function findOffice(app) {
+    for (let i = 0; i < 60; i++) {
+        for (const page of app.windows()) {
+            if (
+                (await page
+                    .locator("text=office")
+                    .count()
+                    .catch(() => 0)) > 0
+            ) {
+                return page;
+            }
+        }
+        await sleep(1000);
+    }
+    throw new Error("the app didn't open");
+}
+
+// Claude Code starts on "No", Codex on "Yes"
+async function trustFolder(agent) {
+    console.log(`${agent.name} asks to trust the folder`);
+    await page.getByRole("button", { name: "Terminals", exact: true }).click();
+    await page
+        .getByText(new RegExp(`^${agent.name} · `))
+        .first()
+        .click();
+    await sleep(1500);
+    await page.locator(".xterm-screen:visible").last().click();
+    await shoot(`trust-${agent.name}`);
+    if (agent.engine === "claude") {
+        await page.keyboard.press("ArrowDown");
+        await sleep(500);
+    }
+    await page.keyboard.press("Enter");
+    await sleep(1500);
+    await page.getByRole("button", { name: "Office", exact: true }).first().click();
+}
+
+prepareHome();
+fs.mkdirSync(OutDir, { recursive: true });
+const server = startMock(Port);
+const app = await _electron.launch({
+    executablePath: require("electron"),
+    args: ["--no-sandbox", Root],
+    cwd: Root,
+    env: makeEnv(),
+    timeout: 60000,
+});
+const appLog = fs.createWriteStream(path.join(OutDir, "app.log"));
+app.process().stdout.pipe(appLog);
+app.process().stderr.pipe(appLog);
+let page = null;
+let failed = false;
+const shoot = (name) => page?.screenshot({ path: path.join(OutDir, `${name}.png`) }).catch(() => {});
+try {
+    page = await findOffice(app);
+    const click = (name) => page.getByRole("button", { name, exact: true }).last().click({ timeout: 10000 });
+    for (const name of ["Skip", "Continue", "Got it", "Get Started"]) {
+        await click(name).catch(() => {});
+    }
+    await page.locator("text=office").first().click();
+    await sleep(3000);
+    await page.getByPlaceholder("/path/to/project").fill(Project);
+    await page.getByPlaceholder(/What should the team/).fill("Add a sum function");
+    await sleep(8000);
+    await shoot("form");
+    await click("Start");
+    let isAnswering = false;
+    const trust = setInterval(async () => {
+        const waiting = getRun()?.team.find((agent) => agent.status === "needsyou");
+        if (waiting == null || isAnswering) {
+            return;
+        }
+        isAnswering = true;
+        await trustFolder(waiting).catch((e) => console.log("trust", e.message));
+        await sleep(4000);
+        isAnswering = false;
+    }, 1000);
+    const isStuck = (run) => run.interrupted || run.turns?.some((turn) => turn.problem);
+    await waitFor("plan", (run) => run.stage === "planapproval" || isStuck(run), 150);
+    await shoot("plan");
+    await click("Approve plan");
+    await waitFor("building", (run) => run.stage === "building", 30);
+    await sleep(3000);
+    await waitFor("the developer", (run) => !isAnswering && run.team.every((agent) => agent.status !== "needsyou"), 60);
+    await click("Stop everything");
+    await sleep(3000);
+    await shoot("stopped");
+    await click("Resume");
+    await waitFor("delivery", (run) => run.stage === "delivery" || isStuck(run), 240);
+    await shoot("delivery");
+    await click("Approve delivery");
+    await waitFor("done", (run) => run.stage === "done", 60);
+    clearInterval(trust);
+    await shoot("done");
+} catch (e) {
+    failed = true;
+    console.log("FAILED", e.message);
+    await shoot("failed");
+    await page
+        ?.getByRole("button", { name: "Terminals", exact: true })
+        .click()
+        .catch(() => {});
+    await sleep(1500);
+    await shoot("failed-terminal");
+}
+for (const entry of getRun()?.log ?? []) {
+    console.log(`  ${entry.from}: ${entry.text.slice(0, 300)}`);
+}
+fs.writeFileSync(path.join(OutDir, "run.json"), JSON.stringify(getRun(), null, 2));
+await Promise.race([app.close().catch(() => {}), sleep(5000)]);
+server.close();
+process.exit(failed ? 1 : 0);
