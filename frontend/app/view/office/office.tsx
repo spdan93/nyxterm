@@ -573,7 +573,12 @@ const AgentMonitor = ({ run, agent, visible }: { run: OfficeRun; agent: OfficeAg
             return;
         }
         const info = getMonitorInfo(run, agent);
-        const draw = () => drawMonitor(canvasRef.current, info, frameRef.current);
+        const draw = () => {
+            // React removes the canvas a moment before it stops the timer
+            if (canvasRef.current != null) {
+                drawMonitor(canvasRef.current, info, frameRef.current);
+            }
+        };
         draw();
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         // the numbers of a dashboard only change with the run
