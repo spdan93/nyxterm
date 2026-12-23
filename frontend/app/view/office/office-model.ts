@@ -396,7 +396,13 @@ export class OfficeViewModel implements ViewModel {
 
     openTerminal(agentId: string) {
         globalStore.set(this.selectedAtom, agentId);
-        globalStore.set(this.tabAtom, "terminals");
+        this.openTab("terminals");
+    }
+
+    openTab(tab: OfficeTab) {
+        globalStore.set(this.tabAtom, tab);
+        // a terminal can't take the keyboard until it is drawn as visible
+        setTimeout(() => this.giveFocus(), 50);
     }
 
     getChildNodeModel(agentId: string, childId: string): BlockNodeModel {

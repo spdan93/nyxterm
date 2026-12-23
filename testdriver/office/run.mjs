@@ -17,6 +17,7 @@ const require = createRequire(import.meta.url);
 const { _electron } = require(process.env.PLAYWRIGHT ?? "playwright-core");
 
 const Port = 8123;
+const OfficeButton = 'text="office"';
 const Root = path.resolve(import.meta.dirname, "../..");
 const OutDir = path.resolve(process.argv[2] ?? "office-e2e");
 const Home = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "office e2e "));
@@ -100,7 +101,7 @@ async function findOffice(app) {
         for (const page of app.windows()) {
             if (
                 (await page
-                    .locator("text=office")
+                    .locator(OfficeButton)
                     .count()
                     .catch(() => 0)) > 0
             ) {
@@ -121,7 +122,6 @@ async function trustFolder(agent) {
         .first()
         .click();
     await sleep(1500);
-    await page.locator(".xterm-screen:visible").last().click();
     await shoot(`trust-${agent.name}`);
     if (agent.engine === "claude") {
         await page.keyboard.press("ArrowDown");
@@ -154,7 +154,7 @@ try {
     for (const name of ["Skip", "Continue", "Got it", "Get Started"]) {
         await click(name).catch(() => {});
     }
-    await page.locator("text=office").first().click();
+    await page.locator(OfficeButton).first().click();
     await sleep(3000);
     await page.getByPlaceholder("/path/to/project").fill(Project);
     await page.getByPlaceholder(/What should the team/).fill("Add a sum function");
@@ -180,9 +180,8 @@ try {
     await shoot("plan");
     await click("Approve plan");
     await waitFor("building", (run) => run.stage === "building", 30);
-    await sleep(3000);
     const hasStarted = (run) => run.team.some((agent) => agent.role === "builder" && agent.status === "working");
-    await waitFor("the developer", (run) => !isAnswering && hasStarted(run), 90);
+    await waitFor("the developer", (run) => hasStarted(run), 90);
     await click("Stop everything");
     await sleep(3000);
     await shoot("stopped");
@@ -203,6 +202,8 @@ try {
         .catch(() => {});
     await sleep(1500);
     await shoot("failed-terminal");
+    console.log("--- on the screen\n", await page?.innerText("body").catch(() => ""));
+    console.log("--- end of the app's log\n", fs.readFileSync(path.join(OutDir, "app.log"), "utf8").slice(-6000));
 }
 for (const entry of getRun()?.log ?? []) {
     console.log(`  ${entry.from}: ${entry.text.slice(0, 300)}`);

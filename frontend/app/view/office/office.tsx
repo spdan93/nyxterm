@@ -599,7 +599,7 @@ const AgentMonitor = ({ run, agent, visible }: { run: OfficeRun; agent: OfficeAg
 };
 
 const AgentTerminals = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
-    const [selected, setSelected] = jotai.useAtom(model.selectedAtom);
+    const selected = jotai.useAtomValue(model.selectedAtom);
     const current = run.team.find((agent) => agent.id === selected);
     return (
         <div className="flex h-full flex-col">
@@ -611,7 +611,7 @@ const AgentTerminals = ({ model, run }: { model: OfficeViewModel; run: OfficeRun
                             "cursor-pointer rounded px-2 py-1 text-xs",
                             selected === agent.id ? "bg-hoverbg text-primary" : "text-secondary hover:bg-hover"
                         )}
-                        onClick={() => setSelected(agent.id)}
+                        onClick={() => model.openTerminal(agent.id)}
                     >
                         {agent.name} · {getStatusLabel(run, agent)}
                     </button>
@@ -1288,7 +1288,7 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
 };
 
 const RunView = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
-    const [tab, setTab] = jotai.useAtom(model.tabAtom);
+    const tab = jotai.useAtomValue(model.tabAtom);
     const showForm = jotai.useAtomValue(model.showFormAtom);
     const paneClass = (key: OfficeTab) => cn("absolute inset-0", tab !== key && HiddenPaneClass);
     return (
@@ -1302,7 +1302,7 @@ const RunView = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                             tab === item.key ? "bg-hoverbg text-primary" : "text-secondary hover:bg-hover"
                         )}
                         aria-pressed={tab === item.key}
-                        onClick={() => setTab(item.key)}
+                        onClick={() => model.openTab(item.key)}
                     >
                         {t(item.label)}
                     </button>
