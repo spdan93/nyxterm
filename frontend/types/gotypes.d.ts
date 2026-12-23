@@ -355,12 +355,14 @@ declare global {
         runid: string;
         action: string;
         text?: string;
+        model?: string;
     };
 
     // wshrpc.CommandOfficeHookData
     type CommandOfficeHookData = {
         blockid: string;
         event: string;
+        text?: string;
     };
 
     // wshrpc.CommandOfficeProjectInfoData

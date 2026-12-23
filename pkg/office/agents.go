@@ -29,6 +29,7 @@ const (
 	Hook_Working    = "working"
 	Hook_Stop       = "stop"
 	Hook_Permission = "permission"
+	Hook_Failed     = "failed"
 )
 
 const (
@@ -98,6 +99,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		"PostToolUse":       hook(Hook_Working),
 		"PermissionRequest": hook(Hook_Permission),
 		"Stop":              hook(Hook_Stop),
+		"StopFailure":       hook(Hook_Failed),
 	}}
 	mcp := map[string]any{"mcpServers": map[string]any{"office": map[string]any{
 		"type": "stdio", "command": getWshPath(), "args": []string{"office", "mcp", "--role", agent.Role},
@@ -132,7 +134,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	args = append(args, "--allowedTools")
 	args = append(args, allowed...)
 	if agent.Model != "" {
-		args = append(args, "--model", agent.Model)
+		args = append(args, "--model", resolveModel(agent.Engine, agent.Model))
 	}
 	return append(args, "--", firstPrompt), nil
 }
@@ -151,7 +153,7 @@ func makeCodexArgs(agent *wshrpc.OfficeAgent) []string {
 		"-c", "notify=" + jsonStr([]string{getWshPath(), "office", "hook", Hook_Stop}),
 	}
 	if agent.Model != "" {
-		args = append(args, "--model", agent.Model)
+		args = append(args, "--model", resolveModel(agent.Engine, agent.Model))
 	}
 	return append(args, "--", firstPrompt)
 }
@@ -276,6 +278,7 @@ func (rs *runState) notifyAgent(run *wshrpc.OfficeRun, agentId string, prompt st
 	rt := rs.agents[agentId]
 	rt.turnSeq++
 	turnSeq := rt.turnSeq
+	rs.resetWatch(agentId)
 	if !rt.launched {
 		*rt = agentRuntime{launched: true, turnSeq: turnSeq}
 		agent.Status = wshrpc.OfficeAgentStatus_Starting
@@ -353,7 +356,7 @@ func HandleHook(data wshrpc.CommandOfficeHookData) error {
 		return nil
 	}
 	return rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-		return rs.handleHook(run, agentId, data.Event), nil
+		return rs.handleHook(run, agentId, data.Event, data.Text), nil
 	})
 }
 
@@ -365,7 +368,7 @@ func (rs *runState) hookChangesState(agentId string, event string) bool {
 	return event != Hook_Working || !rt.seen || rt.idle || getAgent(rs.run, agentId).Status != wshrpc.OfficeAgentStatus_Working
 }
 
-func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event string) effect {
+func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event string, text string) effect {
 	agent := getAgent(run, agentId)
 	rt := rs.agents[agentId]
 	if !rt.launched {
@@ -375,6 +378,7 @@ func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event stri
 	switch event {
 	case Hook_Working:
 		rt.idle = false
+		rs.agentRecovered(run, agentId)
 		if run.Question == nil || run.Question.AgentId != agentId {
 			agent.Status = wshrpc.OfficeAgentStatus_Working
 		}
@@ -383,6 +387,13 @@ func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event stri
 	case Hook_Stop:
 		rt.idle = true
 		return rs.agentStopped(run, agent, rt)
+	case Hook_Failed:
+		reason := fmt.Sprintf("%s had to stop.", agent.Name)
+		if text = firstLine(text, 300); text != "" {
+			reason = fmt.Sprintf("%s had to stop: %s", agent.Name, text)
+		}
+		rt.pending = false
+		rs.agentFailed(run, agentId, reason)
 	}
 	return nil
 }

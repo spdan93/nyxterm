@@ -43,6 +43,24 @@ const Field = ({ label, hint, children }: { label: string; hint?: string; childr
     </label>
 );
 
+const ModelInput = ({
+    engine,
+    value,
+    onChange,
+}: {
+    engine: string;
+    value: string;
+    onChange: (value: string) => void;
+}) => (
+    <input
+        className={InputClass}
+        placeholder={engine === "claude" ? "default, or e.g. Opus 5.6" : "default"}
+        spellCheck={false}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+    />
+);
+
 const TeamMemberForm = ({ model, agent, idx }: { model: OfficeViewModel; agent: OfficeAgent; idx: number }) => {
     const info = jotai.useAtomValue(model.infoAtom);
     return (
@@ -75,11 +93,10 @@ const TeamMemberForm = ({ model, agent, idx }: { model: OfficeViewModel; agent: 
                     </select>
                 </Field>
                 <Field label="Model">
-                    <input
-                        className={InputClass}
-                        placeholder="default"
+                    <ModelInput
+                        engine={agent.engine}
                         value={agent.model ?? ""}
-                        onChange={(e) => model.updateAgent(agent.id, { model: e.target.value })}
+                        onChange={(value) => model.updateAgent(agent.id, { model: value })}
                     />
                 </Field>
             </div>
@@ -497,11 +514,18 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
     const busy = jotai.useAtomValue(model.busyAtom);
     const setTab = jotai.useSetAtom(model.tabAtom);
     const [text, setText] = React.useState("");
+    const [newModel, setNewModel] = React.useState<string>(null);
     const ask = getAsk(run);
     if (ask == null) {
         return null;
     }
-    const send = (action: string) => model.act(action, text, () => setText(""));
+    const stoppedAgent = canResume(run) ? run.team.find((agent) => agent.id === run.turnagentid) : null;
+    const onSent = () => {
+        setText("");
+        setNewModel(null);
+    };
+    const send = (action: string) =>
+        model.act(action, text, onSent, stoppedAgent != null && newModel != null ? newModel : undefined);
     const hasWork = run.stage === "planapproval" || run.stage === "delivery" || run.stage === "blocked";
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
@@ -513,6 +537,23 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                 >
                     {run.stage === "planapproval" ? "Read the full plan" : "See the changes, tests and reviews"}
                 </button>
+            )}
+            {stoppedAgent != null && (
+                <>
+                    <button
+                        className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
+                        onClick={() => model.openTerminal(stoppedAgent.id)}
+                    >
+                        Open the terminal of {stoppedAgent.name}
+                    </button>
+                    <Field label={`Model of ${stoppedAgent.name}`}>
+                        <ModelInput
+                            engine={stoppedAgent.engine}
+                            value={newModel ?? stoppedAgent.model ?? ""}
+                            onChange={setNewModel}
+                        />
+                    </Field>
+                </>
             )}
             {ask.placeholder != null && (
                 <textarea

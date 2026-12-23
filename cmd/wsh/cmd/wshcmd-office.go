@@ -134,7 +134,7 @@ func handleOfficeMcpRequest(req *mcpRequest) (any, *mcpError) {
 		if version == "" {
 			version = officeMcpDefaultProtocol
 		}
-		sendOfficeHook("ready")
+		sendOfficeHook("ready", "")
 		return map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
@@ -171,14 +171,34 @@ func officeMcpRun(cmd *cobra.Command, args []string) error {
 	return scanner.Err()
 }
 
-func sendOfficeHook(event string) error {
+func sendOfficeHook(event string, text string) error {
 	return wshclient.OfficeHookCommand(RpcClient, wshrpc.CommandOfficeHookData{
-		BlockId: os.Getenv("NYXTERM_BLOCKID"), Event: event,
+		BlockId: os.Getenv("NYXTERM_BLOCKID"), Event: event, Text: text,
 	}, &wshrpc.RpcOpts{Timeout: officeRpcTimeoutMs})
 }
 
+// readFailureText gets the error that Claude Code showed from the JSON it sends to its StopFailure hook.
+func readFailureText() string {
+	var data struct {
+		LastAssistantMessage string `json:"last_assistant_message"`
+		ErrorDetails         string `json:"error_details"`
+		Error                string `json:"error"`
+	}
+	json.NewDecoder(os.Stdin).Decode(&data)
+	for _, text := range []string{data.LastAssistantMessage, data.ErrorDetails, data.Error} {
+		if text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
 func officeHookRun(cmd *cobra.Command, args []string) error {
-	if err := sendOfficeHook(args[0]); err != nil {
+	var text string
+	if args[0] == "failed" {
+		text = readFailureText()
+	}
+	if err := sendOfficeHook(args[0], text); err != nil {
 		return fmt.Errorf("reporting to the office: %w", err)
 	}
 	return nil

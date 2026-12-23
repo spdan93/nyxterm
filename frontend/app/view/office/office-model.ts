@@ -190,11 +190,11 @@ export class OfficeViewModel implements ViewModel {
         );
     }
 
-    act(action: string, text?: string, onDone?: () => void) {
+    act(action: string, text?: string, onDone?: () => void, model?: string) {
         fireAndForget(() =>
             this.runBusy(async () => {
                 const run = globalStore.get(this.runAtom);
-                this.setRun(await RpcApi.OfficeActionCommand(TabRpcClient, { runid: run.runid, action, text }));
+                this.setRun(await RpcApi.OfficeActionCommand(TabRpcClient, { runid: run.runid, action, text, model }));
                 onDone?.();
             })
         );

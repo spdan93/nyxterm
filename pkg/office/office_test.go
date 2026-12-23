@@ -93,10 +93,10 @@ func TestPlanNeedsTheUser(t *testing.T) {
 	if rs.run.Stage != wshrpc.OfficeStage_PlanApproval || rs.run.TurnAgentId != "" {
 		t.Fatalf("stage=%s turn=%s", rs.run.Stage, rs.run.TurnAgentId)
 	}
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Reject, " "); err == nil {
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Reject, " ", nil); err == nil {
 		t.Fatal("an empty rejection was accepted")
 	}
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Approve, ""); err != nil {
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Approve, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if rs.run.Stage != wshrpc.OfficeStage_Building || rs.run.TurnAgentId != wshrpc.OfficeRole_Builder {
@@ -116,7 +116,7 @@ func TestCorrectionRoundsAreLimited(t *testing.T) {
 	if rs.run.Stage != wshrpc.OfficeStage_Blocked {
 		t.Fatalf("expected blocked, got %s", rs.run.Stage)
 	}
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Continue, "use the other API"); err != nil {
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Continue, "use the other API", nil); err != nil {
 		t.Fatal(err)
 	}
 	if rs.run.Attempt != 1 || !strings.Contains(rs.run.Feedback, "use the other API") {
@@ -184,7 +184,7 @@ func TestRestartWaitsForTheUser(t *testing.T) {
 	if err := callTool(rs, wshrpc.OfficeRole_Builder, Tool_SubmitWork, toolArgs{Summary: "x"}); err == nil {
 		t.Fatal("an interrupted run accepted work")
 	}
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Resume, ""); err != nil {
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Resume, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if rs.run.Interrupted != "" || rs.run.TurnAgentId != wshrpc.OfficeRole_Builder {
@@ -200,5 +200,69 @@ func TestRunUserCommand(t *testing.T) {
 	}
 	if result := runUserCommand(context.Background(), dir, "sleep 30", 1e9); result.Passed || result.DurationMs > 10000 {
 		t.Fatalf("the timeout didn't stop the command: %+v", result)
+	}
+}
+
+func TestResolveModel(t *testing.T) {
+	for _, tc := range [][3]string{
+		{"claude", "Opus5.6", "claude-opus-5-6"},
+		{"claude", " Claude Opus 5.6 ", "claude-opus-5-6"},
+		{"claude", "claude-opus-5-6", "claude-opus-5-6"},
+		{"claude", "opus-5-6[1m]", "claude-opus-5-6[1m]"},
+		{"claude", "Sonnet 5", "claude-sonnet-5"},
+		{"claude", "Opus", "opus"},
+		{"claude", "claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001"},
+		{"claude", "My-Model", "My-Model"},
+		{"codex", "GPT 5.5", "gpt-5.5"},
+		{"codex", "gpt5.5 codex", "gpt-5.5-codex"},
+		{"codex", "Other", "Other"},
+	} {
+		if got := resolveModel(tc[0], tc[1]); got != tc[2] {
+			t.Errorf("%s %q: got %q, want %q", tc[0], tc[1], got, tc[2])
+		}
+	}
+}
+
+func TestAgentErrorPausesTheRun(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Planning)
+	setTurn(rs, wshrpc.OfficeRole_Planner)
+	rs.handleHook(rs.run, wshrpc.OfficeRole_Planner, Hook_Failed, "There's an issue with the selected model")
+	if !strings.Contains(rs.run.Interrupted, "selected model") {
+		t.Fatalf("interrupted=%q", rs.run.Interrupted)
+	}
+	rs.handleHook(rs.run, wshrpc.OfficeRole_Planner, Hook_Working, "")
+	if rs.run.Interrupted != "" {
+		t.Fatal("the run didn't continue after the user fixed it in the terminal")
+	}
+	rs.handleHook(rs.run, wshrpc.OfficeRole_Planner, Hook_Failed, "again")
+	model := "opus"
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Resume, "", &model); err != nil {
+		t.Fatal(err)
+	}
+	planner := getAgentByRole(rs.run, wshrpc.OfficeRole_Planner)
+	if rs.run.Interrupted != "" || planner.Model != "opus" || planner.Status != wshrpc.OfficeAgentStatus_Starting {
+		t.Fatalf("interrupted=%q planner=%+v", rs.run.Interrupted, planner)
+	}
+}
+
+func TestSilentAgentPausesTheRun(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Reviewing)
+	setTurn(rs, wshrpc.OfficeRole_Reviewer)
+	rs.handleHook(rs.run, wshrpc.OfficeRole_Reviewer, Hook_Working, "")
+	reviewer := getAgentByRole(rs.run, wshrpc.OfficeRole_Reviewer)
+	reviewer.BlockId = "term"
+	rs.agents[reviewer.Id].gotTask = true
+	for i := 1; i <= maxNoTaskChecks*2; i++ {
+		rs.checkStalled("term", int64(i))
+	}
+	if rs.run.Interrupted != "" {
+		t.Fatal("an agent with output was taken as stuck")
+	}
+	for i := 0; i < maxQuietChecks; i++ {
+		rs.checkStalled("term", 1000)
+	}
+	rs.checkStalled("term", 1000)
+	if rs.run.Interrupted == "" {
+		t.Fatal("a silent agent wasn't noticed")
 	}
 }

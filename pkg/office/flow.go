@@ -244,9 +244,19 @@ func (rs *runState) cancel(run *wshrpc.OfficeRun) (effect, error) {
 	}, nil
 }
 
-func (rs *runState) resume(run *wshrpc.OfficeRun) (effect, error) {
+func (rs *runState) resume(run *wshrpc.OfficeRun, model *string) (effect, error) {
 	if run.Interrupted == "" {
 		return nil, fmt.Errorf("nothing to resume")
+	}
+	if agent := getAgent(run, run.TurnAgentId); agent != nil {
+		rt := rs.agents[agent.Id]
+		if model != nil && strings.TrimSpace(*model) != agent.Model {
+			agent.Model = strings.TrimSpace(*model)
+			rt.relaunch = true
+		}
+		if rt.relaunch {
+			*rt = agentRuntime{turnSeq: rt.turnSeq}
+		}
 	}
 	switch run.Stage {
 	case wshrpc.OfficeStage_Preparing:
@@ -263,13 +273,13 @@ func (rs *runState) resume(run *wshrpc.OfficeRun) (effect, error) {
 	return nil, fmt.Errorf("can't resume from %s", run.Stage)
 }
 
-func (rs *runState) userAction(run *wshrpc.OfficeRun, action string, text string) (effect, error) {
+func (rs *runState) userAction(run *wshrpc.OfficeRun, action string, text string, model *string) (effect, error) {
 	text = strings.TrimSpace(text)
 	switch {
 	case action == wshrpc.OfficeAction_Cancel && !isFinishedStage(run.Stage):
 		return rs.cancel(run)
 	case action == wshrpc.OfficeAction_Resume:
-		return rs.resume(run)
+		return rs.resume(run, model)
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
 		addLog(run, fromUser, logGood, "Plan approved.")
 		run.Attempt = 1
@@ -317,12 +327,18 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 		return nil, fmt.Errorf("run not found")
 	}
 	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-		return rs.userAction(run, data.Action, data.Text)
+		return rs.userAction(run, data.Action, data.Text, data.Model)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return rs.snapshot(), nil
+	run := rs.snapshot()
+	if data.Model != nil {
+		if team, err := validateTeam(run.Team); err == nil {
+			saveTeam(team)
+		}
+	}
+	return run, nil
 }
 
 const (
@@ -370,6 +386,7 @@ func CallTool(data wshrpc.CommandOfficeToolData) (string, error) {
 	var reply string
 	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		rs.agentSeen(run, agentId)
+		rs.agentRecovered(run, agentId)
 		var eff effect
 		var err error
 		reply, eff, err = rs.handleTool(run, agentId, data.Tool, args)
@@ -385,6 +402,7 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 			return "There is no task for you right now." + endTurnNote, nil, nil
 		}
 		rs.agents[agentId].pending = false
+		rs.agents[agentId].gotTask = true
 		return makeBrief(run, getAgent(run, agentId)), nil, nil
 	}
 	if !isTurn {

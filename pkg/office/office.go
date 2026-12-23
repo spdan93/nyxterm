@@ -49,6 +49,12 @@ type agentRuntime struct {
 	seen     bool // the agent reported in since it was launched
 	nudges   int
 	turnSeq  int
+	relaunch bool // resuming needs a new terminal, because this one stopped reacting
+
+	outputTs     int64
+	quietChecks  int
+	noTaskChecks int
+	gotTask      bool
 }
 
 // effect is slow work started by a state change. It runs after the lock is released, and epoch tells it which
@@ -88,6 +94,7 @@ func Init() {
 	for _, event := range []string{wps.Event_BlockClose, wps.Event_ControllerStatus} {
 		wshclient.EventSubCommand(rpcClient, wps.SubscriptionRequest{Event: event, AllScopes: true}, nil)
 	}
+	go watchAgents()
 }
 
 func (m *manager) loadRuns() {

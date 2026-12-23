@@ -87,6 +87,8 @@ type CommandOfficeActionData struct {
 	RunId  string `json:"runid"`
 	Action string `json:"action"`
 	Text   string `json:"text,omitempty"`
+	// a new model for the agent on turn, used when resuming
+	Model *string `json:"model,omitempty"`
 }
 
 type CommandOfficeToolData struct {
@@ -98,6 +100,7 @@ type CommandOfficeToolData struct {
 type CommandOfficeHookData struct {
 	BlockId string `json:"blockid"`
 	Event   string `json:"event"`
+	Text    string `json:"text,omitempty"`
 }
 
 type OfficeAgent struct {
