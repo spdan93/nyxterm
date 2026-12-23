@@ -33,6 +33,7 @@ export type OfficeForm = {
     team: OfficeAgent[];
     autonomous: boolean;
     costlimit: number;
+    maxactive: number;
 };
 
 export class OfficeViewModel implements ViewModel {
@@ -63,6 +64,7 @@ export class OfficeViewModel implements ViewModel {
         team: [],
         autonomous: false,
         costlimit: 0,
+        maxactive: 0,
     });
     infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
     editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
@@ -166,8 +168,11 @@ export class OfficeViewModel implements ViewModel {
         if (run.parked) {
             fireAndForget(() => this.loadGoals());
         }
-        if (!isBlank(run.turnagentid) && prev?.turnagentid !== run.turnagentid) {
-            globalStore.set(this.selectedAtom, run.turnagentid);
+        const turns = run.turns ?? [];
+        const isOnTurn = turns.some((turn) => turn.agentid === globalStore.get(this.selectedAtom));
+        const newTurn = turns.find((turn) => !prev?.turns?.some((item) => item.agentid === turn.agentid));
+        if (newTurn != null && (!isOnTurn || prev?.stage !== run.stage)) {
+            globalStore.set(this.selectedAtom, newTurn.agentid);
         }
         if (prev?.testedtree !== run.testedtree || prev?.commit !== run.commit) {
             globalStore.set(this.diffAtom, null);
@@ -267,6 +272,7 @@ export class OfficeViewModel implements ViewModel {
             team: form.team.length > 0 ? form.team : info.team,
             autonomous: form.team.length > 0 ? form.autonomous : (info.autonomous ?? false),
             costlimit: form.team.length > 0 ? form.costlimit : info.costlimit,
+            maxactive: form.team.length > 0 ? form.maxactive : info.maxactive,
             testcmd: this.editedCmds.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
             setupcmd: this.editedCmds.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
         });

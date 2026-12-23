@@ -19,7 +19,13 @@ func makeTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
-	wavebase.DataHome_VarCache = t.TempDir()
+	dataDir, err := os.MkdirTemp("", "office-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// work in the background can still save something here when the test ends, which fails a t.TempDir
+	t.Cleanup(func() { os.RemoveAll(dataDir) })
+	wavebase.DataHome_VarCache = dataDir
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"}, {"config", "user.name", "Dev"}, {"config", "user.email", "dev@example.com"},
 		{"commit", "-q", "--allow-empty", "-m", "start"},
@@ -56,8 +62,39 @@ func callTool(rs *runState, agentId string, tool string, args toolArgs) error {
 	return err
 }
 
+func mustAct(t *testing.T, rs *runState, action string, text string) effect {
+	t.Helper()
+	eff := mustActLocked(t, rs, action, text)
+	if action == wshrpc.OfficeAction_Approve {
+		// the planner is closed on the side
+		rs.closing.Wait()
+	}
+	return eff
+}
+
+func mustActLocked(t *testing.T, rs *runState, action string, text string) effect {
+	t.Helper()
+	rs.lock.Lock()
+	defer rs.lock.Unlock()
+	eff, err := rs.userAction(rs.run, wshrpc.CommandOfficeActionData{Action: action, Text: text})
+	if err != nil {
+		t.Fatalf("%s: %v", action, err)
+	}
+	return eff
+}
+
+// onTurn returns the first agent that the stage waits for.
+func onTurn(run *wshrpc.OfficeRun) string {
+	for _, turn := range stageTurns(run) {
+		if !turn.Waiting {
+			return turn.AgentId
+		}
+	}
+	return ""
+}
+
 func setTurn(rs *runState, agentId string) {
-	rs.run.TurnAgentId = agentId
+	rs.run.Turns = []*wshrpc.OfficeTurn{{AgentId: agentId}}
 	rs.agents[agentId].launched = true
 }
 
@@ -90,17 +127,15 @@ func TestPlanNeedsTheUser(t *testing.T) {
 	if err := callTool(rs, wshrpc.OfficeRole_Planner, Tool_SubmitPlan, plan); err != nil {
 		t.Fatal(err)
 	}
-	if rs.run.Stage != wshrpc.OfficeStage_PlanApproval || rs.run.TurnAgentId != "" {
-		t.Fatalf("stage=%s turn=%s", rs.run.Stage, rs.run.TurnAgentId)
+	if rs.run.Stage != wshrpc.OfficeStage_PlanApproval || onTurn(rs.run) != "" {
+		t.Fatalf("stage=%s turn=%s", rs.run.Stage, onTurn(rs.run))
 	}
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Reject, " ", nil); err == nil {
+	if _, err := rs.userAction(rs.run, wshrpc.CommandOfficeActionData{Action: wshrpc.OfficeAction_Reject, Text: " "}); err == nil {
 		t.Fatal("an empty rejection was accepted")
 	}
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Approve, "", nil); err != nil {
-		t.Fatal(err)
-	}
-	if rs.run.Stage != wshrpc.OfficeStage_Building || rs.run.TurnAgentId != wshrpc.OfficeRole_Builder {
-		t.Fatalf("stage=%s turn=%s", rs.run.Stage, rs.run.TurnAgentId)
+	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
+	if rs.run.Stage != wshrpc.OfficeStage_Building || onTurn(rs.run) != wshrpc.OfficeRole_Builder {
+		t.Fatalf("stage=%s turn=%s", rs.run.Stage, onTurn(rs.run))
 	}
 }
 
@@ -108,6 +143,17 @@ func TestCorrectionRoundsAreLimited(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Testing)
 	for round := 2; round <= maxAttempts; round++ {
 		rs.enterCorrection(rs.run, "The tests still fail", "log")
+		if round == maxAttempts {
+			if rs.run.Moment != wshrpc.OfficeMoment_Direction || onTurn(rs.run) != wshrpc.OfficeRole_Planner {
+				t.Fatalf("the leader wasn't called before the last round: %s", rs.run.Stage)
+			}
+			if err := callTool(rs, wshrpc.OfficeRole_Planner, Tool_SubmitOpinion, toolArgs{Verdict: wshrpc.OfficeVerdict_Ok, Summary: "Read the log"}); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(rs.run.Feedback, "Read the log") {
+				t.Fatalf("feedback=%q", rs.run.Feedback)
+			}
+		}
 		if rs.run.Stage != wshrpc.OfficeStage_Building || rs.run.Attempt != round {
 			t.Fatalf("round %d: stage=%s attempt=%d", round, rs.run.Stage, rs.run.Attempt)
 		}
@@ -116,7 +162,7 @@ func TestCorrectionRoundsAreLimited(t *testing.T) {
 	if rs.run.Stage != wshrpc.OfficeStage_Blocked {
 		t.Fatalf("expected blocked, got %s", rs.run.Stage)
 	}
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Continue, "use the other API", nil); err != nil {
+	if _, err := rs.userAction(rs.run, wshrpc.CommandOfficeActionData{Action: wshrpc.OfficeAction_Continue, Text: "use the other API"}); err != nil {
 		t.Fatal(err)
 	}
 	if rs.run.Attempt != 1 || !strings.Contains(rs.run.Feedback, "use the other API") {
@@ -184,11 +230,11 @@ func TestRestartWaitsForTheUser(t *testing.T) {
 	if err := callTool(rs, wshrpc.OfficeRole_Builder, Tool_SubmitWork, toolArgs{Summary: "x"}); err == nil {
 		t.Fatal("an interrupted run accepted work")
 	}
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Resume, "", nil); err != nil {
+	if _, err := rs.userAction(rs.run, wshrpc.CommandOfficeActionData{Action: wshrpc.OfficeAction_Resume, Text: ""}); err != nil {
 		t.Fatal(err)
 	}
-	if rs.run.Interrupted != "" || rs.run.TurnAgentId != wshrpc.OfficeRole_Builder {
-		t.Fatalf("interrupted=%q turn=%s", rs.run.Interrupted, rs.run.TurnAgentId)
+	if rs.run.Interrupted != "" || onTurn(rs.run) != wshrpc.OfficeRole_Builder {
+		t.Fatalf("interrupted=%q turn=%s", rs.run.Interrupted, onTurn(rs.run))
 	}
 }
 
@@ -237,7 +283,7 @@ func TestAgentErrorPausesTheRun(t *testing.T) {
 	}
 	rs.handleHook(rs.run, wshrpc.OfficeRole_Planner, Hook_Failed, "again")
 	model := "opus"
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Resume, "", &model); err != nil {
+	if _, err := rs.userAction(rs.run, wshrpc.CommandOfficeActionData{Action: wshrpc.OfficeAction_Resume, Model: &model}); err != nil {
 		t.Fatal(err)
 	}
 	planner := getAgentByRole(rs.run, wshrpc.OfficeRole_Planner)

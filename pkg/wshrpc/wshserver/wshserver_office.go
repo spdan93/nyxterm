@@ -50,6 +50,6 @@ func (ws *WshServer) OfficeToolCommand(ctx context.Context, data wshrpc.CommandO
 	return office.CallTool(data)
 }
 
-func (ws *WshServer) OfficeHookCommand(ctx context.Context, data wshrpc.CommandOfficeHookData) error {
+func (ws *WshServer) OfficeHookCommand(ctx context.Context, data wshrpc.CommandOfficeHookData) (string, error) {
 	return office.HandleHook(data)
 }

@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 
@@ -23,8 +24,9 @@ const (
 )
 
 var officeFlagRole string
+var officeFlagLead bool
 
-var officeOptionalProps = []string{"issues", "notes", "document", "skip", "decision"}
+var officeOptionalProps = []string{"issues", "notes", "document", "skip", "decision", "hiretasks", "hirereason"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -59,6 +61,7 @@ var officeStatusLineCmd = &cobra.Command{
 
 func init() {
 	officeMcpCmd.Flags().StringVar(&officeFlagRole, "role", "", "the agent's role")
+	officeMcpCmd.Flags().BoolVar(&officeFlagLead, "lead", false, "the agent leads the team")
 	officeCmd.AddCommand(officeMcpCmd, officeHookCmd, officeStatusLineCmd)
 	rootCmd.AddCommand(officeCmd)
 }
@@ -99,7 +102,7 @@ func makeOfficeTool(name string, description string, readOnly bool, props map[st
 	}
 }
 
-func getOfficeTools(role string) []map[string]any {
+func getOfficeTools(role string, isLead bool) []map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	list := func(desc string) map[string]any {
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
@@ -109,15 +112,43 @@ func getOfficeTools(role string) []map[string]any {
 		makeOfficeTool("ask_user", "Ask the user a question only they can answer. End your turn after calling it.", false,
 			map[string]any{"question": str("One clear question, with the options you see")}),
 	}
+	hireProps := map[string]any{
+		"hiretasks":  map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Only when a second developer pays off: the numbers of the plan's tasks for them"},
+		"hirereason": str("Why a second developer pays off, for the user"),
+	}
+	opinionProps := map[string]any{
+		"verdict": map[string]any{"type": "string", "enum": []string{wshrpc.OfficeVerdict_Ok, wshrpc.OfficeVerdict_Block, wshrpc.OfficeVerdict_Nothing},
+			"description": "ok to go on, block to hold the work back, nothing when the goal doesn't touch your subject"},
+		"summary":  str("For the user, in the language of the goal: your conclusion in one or two sentences"),
+		"notes":    list("For your teammates, in short English: one fact, decision or constraint each, naming the file"),
+		"issues":   list("Only with block: file, evidence and fix"),
+		"document": str("Only for something the user keeps, such as texts, a release note or deploy steps. Under one page"),
+	}
+	opinionTool := func() map[string]any {
+		if isLead && role != wshrpc.OfficeRole_Planner {
+			maps.Copy(opinionProps, hireProps)
+		}
+		return makeOfficeTool("submit_opinion", "Hand in your part.", false, opinionProps)
+	}
+	if isLead || role == wshrpc.OfficeRole_Builder {
+		tools = append(tools, makeOfficeTool("send_note", "Send a short note to one teammate. It reaches them while they work.", false, map[string]any{
+			"to": str("The teammate's id"), "text": str("One fact, decision or question, in short English"),
+		}))
+	}
 	switch role {
 	case wshrpc.OfficeRole_Planner:
-		tools = append(tools, makeOfficeTool("submit_plan", "Hand in the plan for the user to approve.", false, map[string]any{
+		planProps := map[string]any{
 			"summary":  str("What will be done and why, what is left out, and any risk"),
 			"tasks":    list("Tasks in order, each naming the files involved"),
 			"criteria": list("Acceptance criteria that can be checked"),
 			"skip":     list("Ids of the teammates with nothing to do in this goal. They won't be called"),
 			"decision": str("Only if the plan depends on a technical choice that is expensive to undo: the question for the CTO, with the options"),
-		}))
+		}
+		if isLead {
+			maps.Copy(planProps, hireProps)
+			tools = append(tools, opinionTool())
+		}
+		tools = append(tools, makeOfficeTool("submit_plan", "Hand in the plan for the user to approve.", false, planProps))
 	case wshrpc.OfficeRole_Builder:
 		tools = append(tools, makeOfficeTool("submit_work", "Report that the work is ready for testing and review.", false,
 			map[string]any{"summary": str("What you changed, and anything you could not do")}))
@@ -128,14 +159,7 @@ func getOfficeTools(role string) []map[string]any {
 			"issues":   list("What must be fixed: file, problem and fix. Required when not approved"),
 		}))
 	default:
-		tools = append(tools, makeOfficeTool("submit_opinion", "Hand in your part.", false, map[string]any{
-			"verdict": map[string]any{"type": "string", "enum": []string{wshrpc.OfficeVerdict_Ok, wshrpc.OfficeVerdict_Block, wshrpc.OfficeVerdict_Nothing},
-				"description": "ok to go on, block to hold the work back, nothing when the goal doesn't touch your subject"},
-			"summary":  str("For the user, in the language of the goal: your conclusion in one or two sentences"),
-			"notes":    list("For your teammates, in short English: one fact, decision or constraint each, naming the file"),
-			"issues":   list("Only with block: file, evidence and fix"),
-			"document": str("Only for something the user keeps, such as texts, a release note or deploy steps. Under one page"),
-		}))
+		tools = append(tools, opinionTool())
 	}
 	return tools
 }
@@ -166,7 +190,7 @@ func handleOfficeMcpRequest(req *mcpRequest) (any, *mcpError) {
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": getOfficeTools(officeFlagRole)}, nil
+		return map[string]any{"tools": getOfficeTools(officeFlagRole, officeFlagLead)}, nil
 	case "tools/call":
 		return callOfficeTool(req.Params.Name, req.Params.Arguments), nil
 	}
@@ -194,7 +218,7 @@ func officeMcpRun(cmd *cobra.Command, args []string) error {
 	return scanner.Err()
 }
 
-func sendOfficeHook(event string, text string) error {
+func sendOfficeHook(event string, text string) (string, error) {
 	return wshclient.OfficeHookCommand(RpcClient, wshrpc.CommandOfficeHookData{
 		BlockId: os.Getenv("NYXTERM_BLOCKID"), Event: event, Text: text,
 	}, &wshrpc.RpcOpts{Timeout: officeRpcTimeoutMs})
@@ -261,18 +285,46 @@ func officeStatusLineRun(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	return wshclient.OfficeHookCommand(RpcClient, wshrpc.CommandOfficeHookData{
+	_, err = wshclient.OfficeHookCommand(RpcClient, wshrpc.CommandOfficeHookData{
 		BlockId: os.Getenv("NYXTERM_BLOCKID"), Event: "usage", Text: string(data),
 	}, &wshrpc.RpcOpts{Timeout: officeStatusTimeoutMs})
+	return err
+}
+
+// makeHookOutput turns the office's answer into what Claude Code expects from a hook.
+func makeHookOutput(event string, reply string) map[string]any {
+	if reply == "" {
+		return nil
+	}
+	switch event {
+	case "tooluse":
+		return map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PostToolUse", "additionalContext": reply}}
+	case "helperask":
+		return map[string]any{"hookSpecificOutput": map[string]any{
+			"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reply,
+		}}
+	}
+	return nil
 }
 
 func officeHookRun(cmd *cobra.Command, args []string) error {
 	var text string
-	if args[0] == "failed" {
+	switch args[0] {
+	case "failed":
 		text = readFailureText()
+	case "helperstart", "helperstop":
+		var data struct {
+			AgentId string `json:"agent_id"`
+		}
+		json.NewDecoder(os.Stdin).Decode(&data)
+		text = data.AgentId
 	}
-	if err := sendOfficeHook(args[0], text); err != nil {
+	reply, err := sendOfficeHook(args[0], text)
+	if err != nil {
 		return fmt.Errorf("reporting to the office: %w", err)
+	}
+	if output := makeHookOutput(args[0], reply); output != nil {
+		return json.NewEncoder(os.Stdout).Encode(output)
 	}
 	return nil
 }

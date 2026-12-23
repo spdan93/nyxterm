@@ -5,6 +5,7 @@ package office
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
@@ -30,8 +31,12 @@ func submitTool(role string) string {
 	return Tool_SubmitOpinion
 }
 
-func nudgePrompt(role string) string {
-	return fmt.Sprintf("You stopped without reporting to the office. If you are done, call %s. If you need the user, call ask_user. Otherwise keep going.", submitTool(role))
+func nudgePrompt(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
+	tool := submitTool(agent.Role)
+	if run.Stage == wshrpc.OfficeStage_Advising {
+		tool = Tool_SubmitOpinion
+	}
+	return fmt.Sprintf("You stopped without reporting to the office. If you are done, call %s. If you need the user, call ask_user. Otherwise keep going.", tool)
 }
 
 const commonRules = `You are %s, the %s of a small software team working inside NyxTerm. The NyxTerm office gives you one task at a time and passes your results on.
@@ -68,6 +73,9 @@ func hasRole(run *wshrpc.OfficeRun, role string) bool {
 // makeCoverRules gives the work of a missing specialist to the ones who are there.
 func makeCoverRules(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	var rtn []string
+	if isLeader(run, agent.Id) {
+		rtn = append(rtn, "You lead the team while it works. The office only calls you when something happens. Look at that alone, and step in only when it saves time.")
+	}
 	switch agent.Role {
 	case wshrpc.OfficeRole_Planner:
 		if !hasRole(run, wshrpc.OfficeRole_Cpo) {
@@ -84,6 +92,11 @@ func makeCoverRules(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	case wshrpc.OfficeRole_Builder:
 		if !hasRole(run, wshrpc.OfficeRole_Architect) {
 			rtn = append(rtn, "There is no architect, so the design is yours. Say in the summary what you decided.")
+		}
+		rtn = append(rtn, fmt.Sprintf("You can use up to %d subagents at a time, for parts that don't depend on each other. You answer for what they do.", maxHelpers))
+		if leader := getLeader(run); leader != nil {
+			rtn = append(rtn, fmt.Sprintf("send_note reaches a teammate while they work: another developer when you change something they use, or %s (id %s) when the plan leaves you in doubt. "+
+				"Write short English, one fact each. Never use it to say thanks or to report progress.", leader.Name, leader.Id))
 		}
 	}
 	return rtn
@@ -135,6 +148,12 @@ func numberedList(items []string) string {
 	return strings.TrimSpace(sb.String())
 }
 
+const directionTask = "The work came back more than once and this is the last round. Find out why it keeps coming back, and say in the notes what the developer should do differently, in a few lines. Use verdict \"ok\"."
+
+const hireTask = `# A second developer
+If some tasks touch other files and don't wait for the rest, a second developer can do them at the same time, on a separate copy of the project. ` +
+	`It uses more tokens, so only ask when it clearly saves time. Put the numbers of those tasks in "hiretasks" and the reason, in the language of the goal, in "hirereason".`
+
 // What each specialist has to hand in, by moment.
 var roleTasks = map[string]map[string]string{
 	wshrpc.OfficeRole_Architect: {
@@ -157,7 +176,11 @@ var roleTasks = map[string]map[string]string{
 		wshrpc.OfficeMoment_BeforePlan: "List what the plan has to foresee so that this works in use: installation, configuration, existing data, monitoring, cost and a way back.",
 		wshrpc.OfficeMoment_Delivery:   "Write in the document the steps to put this into use and to go back. Block only if it can't be put into use safely.",
 	},
+	wshrpc.OfficeRole_Planner: {
+		wshrpc.OfficeMoment_Direction: directionTask,
+	},
 	wshrpc.OfficeRole_Manager: {
+		wshrpc.OfficeMoment_Direction: directionTask,
 		wshrpc.OfficeMoment_AfterPlan: "Put the tasks in working order for the developer: what comes first, what waits for what and where to be careful.",
 		wshrpc.OfficeMoment_Stuck:     "The work is stuck and the user has to decide. In the summary, say in plain words what is stuck, the options and the one you recommend.",
 	},
@@ -186,6 +209,8 @@ func reachesAgent(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, opinion *wsh
 		return beforeWork || opinion.Moment == wshrpc.OfficeMoment_AfterPlan
 	case agent.Role == wshrpc.OfficeRole_Reviewer:
 		return opinion.Moment == wshrpc.OfficeMoment_Decision || opinion.Moment == wshrpc.OfficeMoment_Ruling
+	case opinion.Moment == wshrpc.OfficeMoment_Direction:
+		return false
 	case run.Moment == wshrpc.OfficeMoment_Review || run.Moment == wshrpc.OfficeMoment_Delivery:
 		return opinion.AgentId == agent.Id || opinion.Moment == wshrpc.OfficeMoment_Ruling
 	}
@@ -233,7 +258,7 @@ func makeChangeSections(run *wshrpc.OfficeRun) []string {
 func makePlanSection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	title := "# Approved plan"
 	switch {
-	case agent.Role == wshrpc.OfficeRole_Planner:
+	case run.Stage == wshrpc.OfficeStage_Planning:
 		title = "# Your previous plan"
 	case run.Moment == wshrpc.OfficeMoment_Decision:
 		title = "# Proposed plan"
@@ -242,27 +267,97 @@ func makePlanSection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		numberedList(run.Plan.Tasks), bulletList(run.Plan.Criteria))
 }
 
+// makeSplitSection tells each developer which tasks are theirs.
+func makeSplitSection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
+	if run.Hire == nil || run.Hire.State != wshrpc.OfficeHire_Accepted || run.Stage != wshrpc.OfficeStage_Building {
+		return nil
+	}
+	mine, theirs := []string{}, []string{}
+	for idx := range run.Plan.Tasks {
+		number := fmt.Sprintf("%d", idx+1)
+		if slices.Contains(run.Hire.Tasks, idx+1) == isHired(run, agent.Id) {
+			mine = append(mine, number)
+		} else {
+			theirs = append(theirs, number)
+		}
+	}
+	other := getAgent(run, run.Hire.AgentId)
+	if isHired(run, agent.Id) {
+		other = getAgentByRole(run, wshrpc.OfficeRole_Builder)
+	}
+	return []string{fmt.Sprintf("# Your part\nDo only these tasks: %s. %s (id %s) does %s at the same time, on another copy of the project, and the office joins both copies afterwards. "+
+		"Stay out of the files of those tasks. If you have to change something they use, send a note.", strings.Join(mine, ", "), other.Name, other.Id, strings.Join(theirs, ", "))}
+}
+
+func makeLeadBrief(run *wshrpc.OfficeRun, turn *wshrpc.OfficeTurn, notes string) string {
+	sections := []string{"# Goal from the user\n" + run.Goal}
+	if run.Plan != nil {
+		sections = append(sections, fmt.Sprintf("# Plan\n%s\n%s", run.Plan.Summary, numberedList(run.Plan.Tasks)))
+	}
+	var items []string
+	for _, other := range run.Turns {
+		if agent := getAgent(run, other.AgentId); other != turn {
+			items = append(items, fmt.Sprintf("%s (id %s), in %s", agent.Name, agent.Id, agentWorkDir(run, agent)))
+		}
+	}
+	if len(items) > 0 {
+		sections = append(sections, "# Working now\n"+bulletList(items)+"\nTheir changes aren't committed. See them with git diff in the folder.")
+	}
+	sections = append(sections, "# Why you were called\n"+turn.Reason)
+	if notes != "" {
+		sections = append(sections, notes)
+	}
+	return strings.Join(append(sections, "# What to do now\nLook only at what this needs. If a teammate should know or change something, call send_note once, in short English. "+
+		"If all is well, say nothing. Then end your turn."), "\n\n")
+}
+
 // makeBrief builds the current task from the run's state, so asking for it twice is harmless.
 func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
+	newNotes := takeNotes(run, agent.Id)
+	if turn := getTurn(run, agent.Id); turn != nil && turn.Task == wshrpc.OfficeTask_Lead {
+		return makeLeadBrief(run, turn, newNotes)
+	}
 	sections := []string{"# Goal from the user\n" + run.Goal}
 	if run.Plan != nil {
 		sections = append(sections, makePlanSection(run, agent))
 	}
+	sections = append(sections, makeSplitSection(run, agent)...)
+	if newNotes != "" {
+		sections = append(sections, newNotes)
+	}
 	sections = append(sections, makeNotes(run, agent)...)
 	var do string
-	switch agent.Role {
-	case wshrpc.OfficeRole_Planner:
+	switch {
+	case run.Stage == wshrpc.OfficeStage_Advising:
+		if run.DiffStat != "" {
+			sections = append(sections, makeChangeSections(run)...)
+		}
+		if run.Moment == wshrpc.OfficeMoment_Decision {
+			sections = append(sections, "# The decision\n"+run.Plan.Decision)
+		}
+		if run.Moment == wshrpc.OfficeMoment_AfterPlan && isLeader(run, agent.Id) && canHire(run) {
+			sections = append(sections, hireTask)
+		}
+		do = roleTasks[agent.Role][run.Moment] + " Then call submit_opinion."
+	case run.Stage == wshrpc.OfficeStage_Merging:
+		sections = append(sections, "# Conflict\nThe office joined the work of both developers, and these files were changed by both. They have conflict marks (<<<<<<<, =======, >>>>>>>):\n"+
+			bulletList(run.Hire.Conflicts)+"\n\n# What the second developer reported\n"+run.Hire.Summary)
+		do = "Keep the intention of both sides, remove every mark and check that the result works. Then call submit_work and say how you solved it."
+	case agent.Role == wshrpc.OfficeRole_Planner:
 		if len(run.Tests) > 0 && !run.Tests[0].Passed {
 			sections = append(sections, fmt.Sprintf("# Tests before any change\n`%s` already fails. End of its output:\n%s", run.TestCmd, run.Tests[0].Output))
 		}
 		sections = append(sections, makeSkipList(run)...)
+		if isLeader(run, agent.Id) && run.MaxActive >= 2 {
+			sections = append(sections, hireTask)
+		}
 		do = "Study the project and call submit_plan."
-	case wshrpc.OfficeRole_Builder:
+	case agent.Role == wshrpc.OfficeRole_Builder:
 		if run.TestCmd != "" {
 			sections = append(sections, fmt.Sprintf("# Tests\nThe office will run `%s`. You can run it too.", run.TestCmd))
 		}
 		do = "Do the work, then call submit_work."
-	case wshrpc.OfficeRole_Reviewer:
+	case agent.Role == wshrpc.OfficeRole_Reviewer:
 		sections = append(sections, makeChangeSections(run)...)
 		if len(run.Reviews) > 0 {
 			last := run.Reviews[len(run.Reviews)-1]
@@ -273,14 +368,6 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 			sections = append(sections, text)
 		}
 		do = "Review the change, then call submit_review."
-	default:
-		if run.DiffStat != "" {
-			sections = append(sections, makeChangeSections(run)...)
-		}
-		if run.Moment == wshrpc.OfficeMoment_Decision {
-			sections = append(sections, "# The decision\n"+run.Plan.Decision)
-		}
-		do = roleTasks[agent.Role][run.Moment] + " Then call submit_opinion."
 	}
 	if run.Feedback != "" {
 		title := "# Read this first: what changed since your last turn\n"
@@ -289,6 +376,8 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 			title = "# The disagreement\n"
 		case wshrpc.OfficeMoment_Stuck:
 			title = "# Why it is stuck\n" + run.StuckReason + "\n"
+		case wshrpc.OfficeMoment_Direction:
+			title = "# Why it came back this time\n"
 		case wshrpc.OfficeMoment_BeforePlan, wshrpc.OfficeMoment_Decision, wshrpc.OfficeMoment_AfterPlan, wshrpc.OfficeMoment_Review, wshrpc.OfficeMoment_Delivery:
 			title = "# What the user said meanwhile\n"
 		}

@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/spdan93/nyxterm/pkg/blockcontroller"
-	"github.com/spdan93/nyxterm/pkg/panichandler"
 	"github.com/spdan93/nyxterm/pkg/util/shellutil"
 	"github.com/spdan93/nyxterm/pkg/wavebase"
 	"github.com/spdan93/nyxterm/pkg/waveobj"
@@ -32,7 +31,12 @@ const (
 	Hook_Stop       = "stop"
 	Hook_Permission = "permission"
 	Hook_Failed     = "failed"
-	Hook_Usage      = "usage" // carries an OfficeStatusLine
+	Hook_Usage      = "usage"   // carries an OfficeStatusLine
+	Hook_ToolUse    = "tooluse" // the answer reaches the agent, which is how notes arrive during the work
+	// about subagents. The answer to the first one is why it can't start, or empty.
+	Hook_HelperAsk   = "helperask"
+	Hook_HelperStart = "helperstart"
+	Hook_HelperStop  = "helperstop"
 )
 
 const (
@@ -92,20 +96,33 @@ func jsonStr(val any) string {
 	return string(data)
 }
 
+func makeMcpArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
+	args := []string{"office", "mcp", "--role", agent.Role}
+	if isLeader(run, agent.Id) {
+		args = append(args, "--lead")
+	}
+	return args
+}
+
 func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string, prompt string) ([]string, error) {
 	hook := func(event string) []map[string]any {
 		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": shQuote(getWshPath()) + " office hook " + event, "timeout": 10}}}}
 	}
+	helperAsk := hook(Hook_HelperAsk)
+	helperAsk[0]["matcher"] = "Agent|Task"
 	settings := map[string]any{"hooks": map[string]any{
 		"SessionStart":      hook(Hook_Ready),
 		"UserPromptSubmit":  hook(Hook_Working),
-		"PostToolUse":       hook(Hook_Working),
+		"PostToolUse":       hook(Hook_ToolUse),
 		"PermissionRequest": hook(Hook_Permission),
 		"Stop":              hook(Hook_Stop),
 		"StopFailure":       hook(Hook_Failed),
+		"PreToolUse":        helperAsk,
+		"SubagentStart":     hook(Hook_HelperStart),
+		"SubagentStop":      hook(Hook_HelperStop),
 	}, "statusLine": map[string]any{"type": "command", "command": shQuote(getWshPath()) + " office statusline"}}
 	mcp := map[string]any{"mcpServers": map[string]any{"office": map[string]any{
-		"type": "stdio", "command": getWshPath(), "args": []string{"office", "mcp", "--role", agent.Role},
+		"type": "stdio", "command": getWshPath(), "args": makeMcpArgs(run, agent),
 	}}}
 	files := map[string]string{
 		"settings.json": jsonStr(settings),
@@ -136,7 +153,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		}
 	} else {
 		args = append(args, permissions("default")...)
-		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit")
+		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit", "Agent", "Task")
 	}
 	for _, sub := range []string{"diff", "log", "show", "status"} {
 		allowed = append(allowed, fmt.Sprintf("Bash(git %s:*)", sub))
@@ -172,11 +189,16 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 	args = append(args,
 		"-c", "developer_instructions="+jsonStr(makeSystemPrompt(run, agent)+"\n\n"+codexMarker(run, agent)),
 		"-c", "mcp_servers.office.command="+jsonStr(getWshPath()),
-		"-c", "mcp_servers.office.args="+jsonStr([]string{"office", "mcp", "--role", agent.Role}),
+		"-c", "mcp_servers.office.args="+jsonStr(makeMcpArgs(run, agent)),
 		"-c", `mcp_servers.office.env_vars=["NYXTERM_JWT","NYXTERM_BLOCKID"]`,
 		"-c", `mcp_servers.office.default_tools_approval_mode="approve"`,
 		"-c", "notify="+jsonStr([]string{getWshPath(), "office", "hook", Hook_Stop}),
 	)
+	helpers := 1
+	if agent.Role == wshrpc.OfficeRole_Builder {
+		helpers = maxHelpers
+	}
+	args = append(args, "-c", fmt.Sprintf("agents.max_concurrent_threads_per_session=%d", helpers))
 	if agent.Model != "" {
 		args = append(args, "--model", resolveModel(agent.Engine, agent.Model))
 	}
@@ -208,7 +230,7 @@ func writeLaunchScript(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt 
 		quoted[idx] = shQuote(arg)
 	}
 	script := fmt.Sprintf("export NYXTERM_BLOCKID=%s\ncd %s || exit 1\nset -- %s\n",
-		shQuote(agent.BlockId), shQuote(workDir(run)), strings.Join(quoted[1:], " "))
+		shQuote(agent.BlockId), shQuote(agentWorkDir(run, agent)), strings.Join(quoted[1:], " "))
 	if agent.Engine == wshrpc.OfficeEngine_Codex {
 		// newer versions share one background server, which would start our MCP server with another terminal's identity
 		script += "if codex --help 2>/dev/null | grep -q -e --no-daemon; then set -- --no-daemon \"$@\"; fi\n"
@@ -228,18 +250,23 @@ func createAgentBlock(ctx context.Context, run *wshrpc.OfficeRun, agent *wshrpc.
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: blockcontroller.BlockController_Cmd,
 		waveobj.MetaKey_Cmd:        "exec " + strings.Join(shellArgs, " "),
-		waveobj.MetaKey_CmdCwd:     workDir(run),
+		waveobj.MetaKey_CmdCwd:     agentWorkDir(run, agent),
 		waveobj.MetaKey_CmdJwt:     true,
 		// opening the tab again must not start the agent again
 		waveobj.MetaKey_CmdRunOnce: true,
 	}})
 }
 
-func (rs *runState) launchAgent(epoch int, agentId string, prompt string) error {
+func (rs *runState) launchAgent(launchId int, agentId string, prompt string) error {
 	rs.closing.Wait()
+	run := rs.snapshot()
+	if isHired(run, agentId) {
+		if err := prepareSecondCopy(rs.getStageCtx(), run); err != nil {
+			return err
+		}
+	}
 	ctx, cancelFn := context.WithTimeout(context.Background(), dbTimeout)
 	defer cancelFn()
-	run := rs.snapshot()
 	agent := getAgent(run, agentId)
 	oldBlockId := agent.BlockId
 	ctx = waveobj.ContextWithUpdates(ctx)
@@ -254,7 +281,10 @@ func (rs *runState) launchAgent(epoch int, agentId string, prompt string) error 
 	if _, err := writeLaunchScript(run, agent, prompt); err != nil {
 		return err
 	}
-	err = rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+	err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		if rs.agents[agentId].launchId != launchId {
+			return nil, fmt.Errorf("the office has moved on")
+		}
 		getAgent(run, agentId).BlockId = block.OID
 		return nil, nil
 	})
@@ -309,20 +339,6 @@ func typeInTerminal(blockId string, text string) error {
 	return blockcontroller.SendInput(blockId, &blockcontroller.BlockInputUnion{InputData: []byte("\r")})
 }
 
-// giveTurn makes the agent responsible for the current stage and returns the work to let it know.
-func (rs *runState) giveTurn(run *wshrpc.OfficeRun, role string) effect {
-	return rs.giveTurnTo(run, getAgentByRole(run, role))
-}
-
-func (rs *runState) giveTurnTo(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) effect {
-	run.TurnAgentId = agent.Id
-	rs.agents[agent.Id].nudges = 0
-	if rs.resuming {
-		return rs.notifyAgent(run, agent.Id, resumePrompt)
-	}
-	return rs.notifyAgent(run, agent.Id, turnPrompt)
-}
-
 func (rs *runState) wakeAgent(run *wshrpc.OfficeRun, agentId string) effect {
 	return rs.notifyAgent(run, agentId, answerPrompt)
 }
@@ -334,28 +350,29 @@ func (rs *runState) notifyAgent(run *wshrpc.OfficeRun, agentId string, prompt st
 	turnSeq := rt.turnSeq
 	rs.resetWatch(agentId)
 	if !rt.launched {
-		*rt = agentRuntime{launched: true, turnSeq: turnSeq, launchTs: time.Now().UnixMilli(), resumed: hasConversation(agent)}
+		rs.launches++
+		launchId := rs.launches
+		*rt = agentRuntime{launched: true, launchId: launchId, turnSeq: turnSeq, launchTs: time.Now().UnixMilli(), resumed: hasConversation(agent)}
 		agent.Status = wshrpc.OfficeAgentStatus_Starting
 		agent.Says = ""
 		return func(epoch int) {
-			if err := rs.launchAgent(epoch, agentId, prompt); err != nil {
-				rs.interrupt(epoch, fmt.Sprintf("Couldn't open the terminal of %s: %v", agent.Name, err))
+			if err := rs.launchAgent(launchId, agentId, prompt); err != nil {
+				rs.launchFailed(launchId, agentId, fmt.Sprintf("Couldn't open the terminal of %s: %v", agent.Name, err))
 				return
 			}
 			time.Sleep(startupGrace)
-			rs.flagSilentStart(epoch, agentId)
+			rs.flagSilentStart(launchId, agentId)
 		}
 	}
 	agent.Status = wshrpc.OfficeAgentStatus_Working
 	if rt.idle {
 		rt.idle = false
-		blockId := agent.BlockId
-		return func(epoch int) { rs.typePrompt(epoch, blockId, agent.Name, prompt) }
+		return rs.typePrompt(run, agentId, prompt)
 	}
 	rt.pending = true
 	return func(epoch int) {
 		time.Sleep(pendingFallback)
-		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+		rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 			if !rt.pending || rt.turnSeq != turnSeq {
 				return nil, nil
 			}
@@ -364,10 +381,27 @@ func (rs *runState) notifyAgent(run *wshrpc.OfficeRun, agentId string, prompt st
 	}
 }
 
-func (rs *runState) typePrompt(epoch int, blockId string, agentName string, prompt string) {
-	rs.setOutputStart(blockId, getOutputState(blockId).size)
-	if err := typeInTerminal(blockId, prompt); err != nil {
-		rs.interrupt(epoch, fmt.Sprintf("Couldn't write to the terminal of %s: %v", agentName, err))
+// launchFailed puts an agent aside whose terminal didn't open or can't be written to.
+func (rs *runState) launchFailed(launchId int, agentId string, reason string) {
+	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		if rs.agents[agentId].launchId != launchId {
+			return nil, fmt.Errorf("the office has moved on")
+		}
+		rs.resetAgent(agentId)
+		eff := rs.agentFailed(run, agentId, reason)
+		getAgent(run, agentId).Status = wshrpc.OfficeAgentStatus_Offline
+		return eff, nil
+	})
+}
+
+func (rs *runState) typePrompt(run *wshrpc.OfficeRun, agentId string, prompt string) effect {
+	agent := getAgent(run, agentId)
+	blockId, name, launchId := agent.BlockId, agent.Name, rs.agents[agentId].launchId
+	return func(epoch int) {
+		rs.setOutputStart(blockId, getOutputState(blockId).size)
+		if err := typeInTerminal(blockId, prompt); err != nil {
+			rs.launchFailed(launchId, agentId, fmt.Sprintf("Couldn't write to the terminal of %s: %v", name, err))
+		}
 	}
 }
 
@@ -377,14 +411,13 @@ func (rs *runState) sendPending(run *wshrpc.OfficeRun, agentId string) effect {
 	rt.pending = false
 	rt.idle = false
 	agent.Status = wshrpc.OfficeAgentStatus_Working
-	blockId := agent.BlockId
-	return func(epoch int) { rs.typePrompt(epoch, blockId, agent.Name, turnPrompt) }
+	return rs.typePrompt(run, agentId, turnPrompt)
 }
 
-func (rs *runState) flagSilentStart(epoch int, agentId string) {
-	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
-		if rs.agents[agentId].seen {
-			return nil, nil
+func (rs *runState) flagSilentStart(launchId int, agentId string) {
+	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		if rs.agents[agentId].seen || rs.agents[agentId].launchId != launchId {
+			return nil, errNothingNew
 		}
 		agent := getAgent(run, agentId)
 		agent.Status = wshrpc.OfficeAgentStatus_NeedsYou
@@ -401,25 +434,40 @@ func (rs *runState) agentSeen(run *wshrpc.OfficeRun, agentId string) {
 	rt := rs.agents[agentId]
 	agent := getAgent(run, agentId)
 	rt.seen = true
-	if agent.Status == wshrpc.OfficeAgentStatus_Starting || (agent.Status == wshrpc.OfficeAgentStatus_NeedsYou && run.Question == nil) {
+	if agent.Status == wshrpc.OfficeAgentStatus_Starting || (agent.Status == wshrpc.OfficeAgentStatus_NeedsYou && getQuestion(run, agentId) == nil) {
 		agent.Status = wshrpc.OfficeAgentStatus_Working
 	}
 }
 
-func HandleHook(data wshrpc.CommandOfficeHookData) error {
+// HandleHook takes what a program reports about itself. For some events the answer goes back into the program.
+func HandleHook(data wshrpc.CommandOfficeHookData) (string, error) {
 	rs, agentId := mgr.findAgent(data.BlockId)
 	if rs == nil {
-		return fmt.Errorf("this terminal isn't part of an office")
+		return "", fmt.Errorf("this terminal isn't part of an office")
 	}
 	if data.Event == Hook_Usage {
-		return rs.handleStatusLine(agentId, data.Text)
+		return "", rs.handleStatusLine(agentId, data.Text)
 	}
 	if !rs.hookChangesState(agentId, data.Event) {
-		return nil
+		return "", nil
 	}
-	return rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+	var reply string
+	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		switch data.Event {
+		case Hook_ToolUse:
+			eff := rs.handleHook(run, agentId, Hook_Working, "")
+			reply = takeNotes(run, agentId)
+			return eff, nil
+		case Hook_HelperAsk:
+			reply = rs.askForHelper(run, agentId)
+			return nil, nil
+		case Hook_HelperStart, Hook_HelperStop:
+			rs.countHelper(run, agentId, data.Text, data.Event == Hook_HelperStart)
+			return nil, nil
+		}
 		return rs.handleHook(run, agentId, data.Event, data.Text), nil
 	})
+	return reply, err
 }
 
 // "working" arrives after every tool call; skipping the ones that say nothing new avoids a save and an event each.
@@ -427,7 +475,10 @@ func (rs *runState) hookChangesState(agentId string, event string) bool {
 	rs.lock.Lock()
 	defer rs.lock.Unlock()
 	rt := rs.agents[agentId]
-	return event != Hook_Working || !rt.seen || rt.idle || getAgent(rs.run, agentId).Status != wshrpc.OfficeAgentStatus_Working
+	if event == Hook_ToolUse && hasUnreadNotes(rs.run, agentId) {
+		return true
+	}
+	return (event != Hook_Working && event != Hook_ToolUse) || !rt.seen || rt.idle || getAgent(rs.run, agentId).Status != wshrpc.OfficeAgentStatus_Working
 }
 
 func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event string, text string) effect {
@@ -441,7 +492,7 @@ func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event stri
 	case Hook_Working:
 		rt.idle = false
 		rs.agentRecovered(run, agentId)
-		if run.Question == nil || run.Question.AgentId != agentId {
+		if getQuestion(run, agentId) == nil {
 			agent.Status = wshrpc.OfficeAgentStatus_Working
 		}
 	case Hook_Permission:
@@ -451,7 +502,7 @@ func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event stri
 		return rs.agentStopped(run, agent, rt)
 	case Hook_Failed:
 		rt.pending = false
-		rs.agentFailed(run, agentId, failureReason(agent, text))
+		return rs.agentFailed(run, agentId, failureReason(agent, text))
 	}
 	return nil
 }
@@ -460,14 +511,19 @@ func (rs *runState) agentStopped(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgen
 	if rt.pending {
 		return rs.sendPending(run, agent.Id)
 	}
-	if run.Question != nil && run.Question.AgentId == agent.Id {
+	if getQuestion(run, agent.Id) != nil {
 		return nil
 	}
-	if run.TurnAgentId != agent.Id && !isCore(agent.Role) {
-		// specialists start over the next time they are called, so there is no reason to keep them in memory
-		return rs.stopAgent(run, agent.Id)
+	turn := getTurn(run, agent.Id)
+	if turn != nil && turn.Task != wshrpc.OfficeTask_Stage && !turn.Waiting {
+		// the leader looked, and says something only when it is needed
+		eff := rs.endTurn(run, agent.Id)
+		return joinEffects(rs.rest(run, agent), eff)
 	}
-	if run.TurnAgentId != agent.Id || run.Interrupted != "" {
+	if turn == nil || turn.Waiting {
+		return rs.rest(run, agent)
+	}
+	if turn.Problem != "" || run.Interrupted != "" {
 		agent.Status = wshrpc.OfficeAgentStatus_Idle
 		return nil
 	}
@@ -478,8 +534,16 @@ func (rs *runState) agentStopped(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgen
 	}
 	rt.nudges++
 	rt.idle = false
-	blockId := agent.BlockId
-	return func(epoch int) { rs.typePrompt(epoch, blockId, agent.Name, nudgePrompt(agent.Role)) }
+	return rs.typePrompt(run, agent.Id, nudgePrompt(run, agent))
+}
+
+// rest is for an agent with nothing to do. Most programs are closed, which frees their memory.
+func (rs *runState) rest(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) effect {
+	if !keepsOpen(run, agent) {
+		return rs.stopAgent(run, agent.Id)
+	}
+	agent.Status = wshrpc.OfficeAgentStatus_Idle
+	return nil
 }
 
 func (rs *runState) agentGone(agentId string, blockDeleted bool) {
@@ -492,19 +556,19 @@ func (rs *runState) agentGone(agentId string, blockDeleted bool) {
 			return nil, nil
 		}
 		rt := *rs.agents[agentId]
-		*rs.agents[agentId] = agentRuntime{turnSeq: rt.turnSeq}
-		agent.Status = wshrpc.OfficeAgentStatus_Offline
+		rs.resetAgent(agentId)
 		agent.MemoryBytes = 0
+		agent.Helpers = 0
 		if rt.resumed && !rt.seen {
 			// the program couldn't open that conversation, so the next try starts a new one
 			forgetSession(agent)
 		}
-		if run.TurnAgentId == agentId && isRunning(run) {
-			rs.epoch++
-			run.Interrupted = fmt.Sprintf("The terminal of %s was closed.", agent.Name)
-			addLog(run, fromOffice, logBad, run.Interrupted)
+		var eff effect
+		if getQuestion(run, agentId) == nil {
+			eff = rs.agentFailed(run, agentId, fmt.Sprintf("The terminal of %s was closed.", agent.Name))
 		}
-		return func(epoch int) { killProcs(rt.procs) }, nil
+		agent.Status = wshrpc.OfficeAgentStatus_Offline
+		return joinEffects(func(epoch int) { killProcs(rt.procs) }, eff), nil
 	})
 }
 
@@ -520,9 +584,10 @@ func closeTerminal(blockId string, procs map[int32]int64) {
 func (rs *runState) stopAgent(run *wshrpc.OfficeRun, agentId string) effect {
 	agent := getAgent(run, agentId)
 	procs := rs.agents[agentId].procs
-	*rs.agents[agentId] = agentRuntime{turnSeq: rs.agents[agentId].turnSeq}
+	rs.resetAgent(agentId)
 	agent.Status = wshrpc.OfficeAgentStatus_Offline
 	agent.MemoryBytes = 0
+	agent.Helpers = 0
 	blockId := agent.BlockId
 	rs.closing.Add(1)
 	return func(epoch int) {
@@ -540,18 +605,5 @@ func (rs *runState) stopAgents(run *wshrpc.OfficeRun) effect {
 	for _, agent := range run.Team {
 		stops = append(stops, rs.stopAgent(run, agent.Id))
 	}
-	return func(epoch int) {
-		var wg sync.WaitGroup
-		for _, stop := range stops {
-			wg.Add(1)
-			go func() {
-				defer func() {
-					panichandler.PanicHandler("office:stopAgents", recover())
-				}()
-				defer wg.Done()
-				stop(epoch)
-			}()
-		}
-		wg.Wait()
-	}
+	return joinEffects(stops...)
 }

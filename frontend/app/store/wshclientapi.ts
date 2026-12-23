@@ -601,7 +601,7 @@ export class RpcApiType {
     }
 
     // command "officehook" [call]
-    OfficeHookCommand(client: WshClient, data: CommandOfficeHookData, opts?: RpcOpts): Promise<void> {
+    OfficeHookCommand(client: WshClient, data: CommandOfficeHookData, opts?: RpcOpts): Promise<string> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officehook", data, opts);
         return client.wshRpcCall("officehook", data, opts);
     }

@@ -597,9 +597,9 @@ func OfficeGoalsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) ([
 }
 
 // command "officehook", wshserver.OfficeHookCommand
-func OfficeHookCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeHookData, opts *wshrpc.RpcOpts) error {
-	_, err := sendRpcRequestCallHelper[any](w, "officehook", data, opts)
-	return err
+func OfficeHookCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeHookData, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "officehook", data, opts)
+	return resp, err
 }
 
 // command "officemodels", wshserver.OfficeModelsCommand

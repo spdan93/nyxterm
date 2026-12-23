@@ -77,19 +77,23 @@ func specialistsFor(run *wshrpc.OfficeRun, moment string) []string {
 	return rtn
 }
 
+// enterAdvising calls the specialists side by side.
 func (rs *runState) enterAdvising(run *wshrpc.OfficeRun, moment string, queue []string) effect {
 	if len(queue) == 0 {
 		return rs.leaveMoment(run, moment)
 	}
 	rs.setStage(run, wshrpc.OfficeStage_Advising)
 	run.Moment = moment
-	run.Queue = slices.Clone(queue)
-	agent := getAgent(run, queue[0])
-	if !rs.resuming && !rs.agents[agent.Id].launched && hasConversation(agent) {
-		// the task has everything they need, and reading the old conversation again costs more than starting over
-		forgetSession(agent)
+	var agents []*wshrpc.OfficeAgent
+	for _, agentId := range queue {
+		agent := getAgent(run, agentId)
+		if !rs.agents[agentId].launched && hasConversation(agent) {
+			// the task has everything they need, and reading the old conversation again costs more than starting over
+			forgetSession(agent)
+		}
+		agents = append(agents, agent)
 	}
-	return rs.giveTurnTo(run, agent)
+	return rs.giveTurns(run, agents...)
 }
 
 func (rs *runState) leaveMoment(run *wshrpc.OfficeRun, moment string) effect {
@@ -104,7 +108,10 @@ func (rs *runState) leaveMoment(run *wshrpc.OfficeRun, moment string) effect {
 		rs.setStage(run, wshrpc.OfficeStage_PlanApproval)
 		return nil
 	case wshrpc.OfficeMoment_AfterPlan:
-		return rs.enterBuilding(run, run.Feedback)
+		return rs.enterWork(run)
+	case wshrpc.OfficeMoment_Direction:
+		last := run.Opinions[len(run.Opinions)-1]
+		return rs.enterBuilding(run, run.Feedback+"\n\nDirection for this last round:\n"+formatOpinion(run, last))
 	case wshrpc.OfficeMoment_Review, wshrpc.OfficeMoment_Delivery:
 		return rs.weighObjections(run, moment)
 	case wshrpc.OfficeMoment_Ruling:
@@ -282,6 +289,9 @@ func (rs *runState) submitOpinion(run *wshrpc.OfficeRun, agentId string, args to
 	if err != nil {
 		return "", nil, err
 	}
+	if err := askForHire(run, agentId, args); err != nil {
+		return "", nil, err
+	}
 	run.Opinions = append(run.Opinions, opinion)
 	kind := ""
 	if slices.Contains(blockingMoments, run.Moment) && opinion.Verdict != wshrpc.OfficeVerdict_Nothing {
@@ -291,5 +301,9 @@ func (rs *runState) submitOpinion(run *wshrpc.OfficeRun, agentId string, args to
 		}
 	}
 	addLog(run, agentId, kind, opinion.Summary)
-	return "Received." + endTurnNote, rs.enterAdvising(run, run.Moment, run.Queue[1:]), nil
+	eff := rs.endTurn(run, agentId)
+	if len(stageTurns(run)) > 0 {
+		return "Received." + endTurnNote, eff, nil
+	}
+	return "Received." + endTurnNote, joinEffects(eff, rs.leaveMoment(run, run.Moment)), nil
 }

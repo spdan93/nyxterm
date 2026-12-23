@@ -11,7 +11,9 @@ const (
 	OfficeStage_Planning     = "planning"
 	OfficeStage_Advising     = "advising" // a specialist is on turn; the run's moment says what for
 	OfficeStage_PlanApproval = "planapproval"
+	OfficeStage_Hiring       = "hiring" // the user decides about a second developer
 	OfficeStage_Building     = "building"
+	OfficeStage_Merging      = "merging" // the work of the second developer joins the rest
 	OfficeStage_Testing      = "testing"
 	OfficeStage_Reviewing    = "reviewing"
 	OfficeStage_Delivery     = "delivery"
@@ -43,12 +45,26 @@ const (
 	OfficeMoment_Delivery   = "delivery"
 	OfficeMoment_Ruling     = "ruling" // two agents disagreed twice
 	OfficeMoment_Stuck      = "stuck"
+	OfficeMoment_Direction  = "direction" // the leader looks at the work before the last correction round
 )
 
 const (
 	OfficeVerdict_Ok      = "ok"
 	OfficeVerdict_Block   = "block"
 	OfficeVerdict_Nothing = "nothing" // the goal doesn't touch this specialist's subject
+)
+
+// what an agent on turn is there for
+const (
+	OfficeTask_Stage = ""     // the work of the current stage
+	OfficeTask_Lead  = "lead" // the leader was called by something that happened, while the stage goes on
+)
+
+const (
+	OfficeHire_Asked    = "asked"
+	OfficeHire_Accepted = "accepted"
+	OfficeHire_Declined = "declined"
+	OfficeHire_Merged   = "merged"
 )
 
 const (
@@ -74,7 +90,7 @@ const (
 	OfficeAction_Cancel   = "cancel"
 	OfficeAction_Stop     = "stop"     // closes every agent now and keeps the goal where it is
 	OfficeAction_Lobby    = "lobby"    // stops, and puts the goal away so that the office is free
-	OfficeAction_SetLimit = "setlimit" // only changes the cost limit
+	OfficeAction_SetLimit = "setlimit" // only changes the cost limit or how many agents work at once
 )
 
 const (
@@ -93,7 +109,7 @@ type WshRpcOfficeInterface interface {
 	OfficeOpenGoalCommand(ctx context.Context, data CommandOfficeOpenGoalData) (*OfficeRun, error)
 	OfficeDiffCommand(ctx context.Context, runId string) (string, error)
 	OfficeToolCommand(ctx context.Context, data CommandOfficeToolData) (string, error)
-	OfficeHookCommand(ctx context.Context, data CommandOfficeHookData) error
+	OfficeHookCommand(ctx context.Context, data CommandOfficeHookData) (string, error)
 }
 
 type CommandOfficeProjectInfoData struct {
@@ -117,6 +133,8 @@ type OfficeProjectInfo struct {
 	// the user's last choice
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit"`
+	MaxActive  int     `json:"maxactive"`  // 0 for automatic
+	AutoActive int     `json:"autoactive"` // what automatic means on this computer
 	Error      string  `json:"error,omitempty"`
 }
 
@@ -168,15 +186,18 @@ type CommandOfficeStartData struct {
 	// lets the agents run anything without asking for permission
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
+	MaxActive  int     `json:"maxactive,omitempty"` // agents working at once, 0 for automatic
 }
 
 type CommandOfficeActionData struct {
-	RunId  string `json:"runid"`
-	Action string `json:"action"`
-	Text   string `json:"text,omitempty"`
-	// a new model for the agent on turn, used when resuming
+	RunId   string `json:"runid"`
+	Action  string `json:"action"`
+	Text    string `json:"text,omitempty"`
+	AgentId string `json:"agentid,omitempty"` // whose question is being answered
+	// a new model for the agent that stopped, used when resuming
 	Model     *string  `json:"model,omitempty"`
 	CostLimit *float64 `json:"costlimit,omitempty"`
+	MaxActive *int     `json:"maxactive,omitempty"`
 }
 
 type CommandOfficeToolData struct {
@@ -243,6 +264,7 @@ type OfficeAgent struct {
 	BlockId string   `json:"blockid,omitempty"`
 	Status  string   `json:"status,omitempty"`
 	Says    string   `json:"says,omitempty"`
+	Helpers int      `json:"helpers,omitempty"` // subagents at work right now
 	// the program's own id for the conversation, and the file it keeps it in
 	SessionId    string       `json:"sessionid,omitempty"`
 	Transcript   string       `json:"transcript,omitempty"`
@@ -258,6 +280,38 @@ type OfficePlan struct {
 	Criteria []string `json:"criteria"`
 	Skip     []string `json:"skip,omitempty"`     // ids of the teammates with nothing to do in this goal
 	Decision string   `json:"decision,omitempty"` // a question for the CTO
+}
+
+// OfficeTurn is an agent with something to do now. Several can be on turn at the same time.
+type OfficeTurn struct {
+	AgentId string `json:"agentid"`
+	Task    string `json:"task,omitempty"`
+	Waiting bool   `json:"waiting,omitempty"` // for a free place, because too many are working
+	Problem string `json:"problem,omitempty"` // why this agent stopped, empty while it works
+	Reason  string `json:"reason,omitempty"`  // what the leader was called for
+}
+
+// OfficeHire is the second developer, who takes some of the plan's tasks and works on another copy of the project.
+type OfficeHire struct {
+	AskedBy   string   `json:"askedby"`
+	Reason    string   `json:"reason"`
+	Tasks     []int    `json:"tasks"` // numbers of the plan's tasks, starting at 1
+	State     string   `json:"state"`
+	AgentId   string   `json:"agentid,omitempty"`
+	Worktree  string   `json:"worktree,omitempty"`
+	Branch    string   `json:"branch,omitempty"`
+	Summary   string   `json:"summary,omitempty"`
+	Conflicts []string `json:"conflicts,omitempty"` // files where both copies changed the same lines
+}
+
+// OfficeNote is a short message between two agents.
+type OfficeNote struct {
+	Ts      int64  `json:"ts"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Text    string `json:"text"`
+	Attempt int    `json:"attempt"`
+	Read    bool   `json:"read,omitempty"`
 }
 
 // OfficeOpinion is what a specialist hands in.
@@ -314,7 +368,6 @@ type OfficeRun struct {
 	Blocked     string              `json:"blocked,omitempty"`
 	CanAccept   bool                `json:"canaccept,omitempty"` // blocked by an opinion and not by the tests
 	Moment      string              `json:"moment,omitempty"`
-	Queue       []string            `json:"queue,omitempty"` // specialists still to be heard, starting with the one on turn
 	Opinions    []*OfficeOpinion    `json:"opinions,omitempty"`
 	CycleStart  int                 `json:"cyclestart,omitempty"` // the first opinion about the current version of the request
 	StuckReason string              `json:"stuckreason,omitempty"`
@@ -327,13 +380,19 @@ type OfficeRun struct {
 	TestedTree  string              `json:"testedtree,omitempty"`
 	Team        []*OfficeAgent      `json:"team"`
 	Autonomous  bool                `json:"autonomous,omitempty"`
-	TurnAgentId string              `json:"turnagentid,omitempty"`
+	Turns       []*OfficeTurn       `json:"turns,omitempty"`
+	MaxActive   int                 `json:"maxactive"` // agents working at once
+	Hire        *OfficeHire         `json:"hire,omitempty"`
+	Notes       []*OfficeNote       `json:"notes,omitempty"`
+	LeadCalls   int                 `json:"leadcalls,omitempty"`
+	StageMs     int64               `json:"stagems,omitempty"` // activems when the stage started
+	Checked     bool                `json:"checked,omitempty"` // the leader already looked at this round for taking long
 	Feedback    string              `json:"feedback,omitempty"`
 	Plan        *OfficePlan         `json:"plan,omitempty"`
 	WorkSummary string              `json:"worksummary,omitempty"`
 	Tests       []*OfficeTestResult `json:"tests,omitempty"`
 	Reviews     []*OfficeReview     `json:"reviews,omitempty"`
-	Question    *OfficeQuestion     `json:"question,omitempty"`
+	Questions   []*OfficeQuestion   `json:"questions,omitempty"`
 	DiffStat    string              `json:"diffstat,omitempty"`
 	Commit      string              `json:"commit,omitempty"`
 	Log         []*OfficeLogEntry   `json:"log,omitempty"`

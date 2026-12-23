@@ -355,8 +355,10 @@ declare global {
         runid: string;
         action: string;
         text?: string;
+        agentid?: string;
         model?: string;
         costlimit?: number;
+        maxactive?: number;
     };
 
     // wshrpc.CommandOfficeHookData
@@ -394,6 +396,7 @@ declare global {
         team: OfficeAgent[];
         autonomous?: boolean;
         costlimit?: number;
+        maxactive?: number;
     };
 
     // wshrpc.CommandOfficeToolData
@@ -1231,6 +1234,7 @@ declare global {
         blockid?: string;
         status?: string;
         says?: string;
+        helpers?: number;
         sessionid?: string;
         transcript?: string;
         usage?: OfficeUsage;
@@ -1258,6 +1262,19 @@ declare global {
         updatedts: number;
     };
 
+    // wshrpc.OfficeHire
+    type OfficeHire = {
+        askedby: string;
+        reason: string;
+        tasks: number[];
+        state: string;
+        agentid?: string;
+        worktree?: string;
+        branch?: string;
+        summary?: string;
+        conflicts?: string[];
+    };
+
     // wshrpc.OfficeLogEntry
     type OfficeLogEntry = {
         ts: number;
@@ -1279,6 +1296,16 @@ declare global {
     type OfficeModels = {
         updatedts?: number;
         engines: {[key: string]: OfficeEngineModels};
+    };
+
+    // wshrpc.OfficeNote
+    type OfficeNote = {
+        ts: number;
+        from: string;
+        to: string;
+        text: string;
+        attempt: number;
+        read?: boolean;
     };
 
     // wshrpc.OfficeOpinion
@@ -1339,6 +1366,8 @@ declare global {
         profiles: OfficeProfile[];
         autonomous?: boolean;
         costlimit: number;
+        maxactive: number;
+        autoactive: number;
         error?: string;
     };
 
@@ -1372,7 +1401,6 @@ declare global {
         blocked?: string;
         canaccept?: boolean;
         moment?: string;
-        queue?: string[];
         opinions?: OfficeOpinion[];
         cyclestart?: number;
         stuckreason?: string;
@@ -1385,13 +1413,19 @@ declare global {
         testedtree?: string;
         team: OfficeAgent[];
         autonomous?: boolean;
-        turnagentid?: string;
+        turns?: OfficeTurn[];
+        maxactive: number;
+        hire?: OfficeHire;
+        notes?: OfficeNote[];
+        leadcalls?: number;
+        stagems?: number;
+        checked?: boolean;
         feedback?: string;
         plan?: OfficePlan;
         worksummary?: string;
         tests?: OfficeTestResult[];
         reviews?: OfficeReview[];
-        question?: OfficeQuestion;
+        questions?: OfficeQuestion[];
         diffstat?: string;
         commit?: string;
         log?: OfficeLogEntry[];
@@ -1412,6 +1446,15 @@ declare global {
         passed: boolean;
         output?: string;
         durationms: number;
+    };
+
+    // wshrpc.OfficeTurn
+    type OfficeTurn = {
+        agentid: string;
+        task?: string;
+        waiting?: boolean;
+        problem?: string;
+        reason?: string;
     };
 
     // wshrpc.OfficeUsage

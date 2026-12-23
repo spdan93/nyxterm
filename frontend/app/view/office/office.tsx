@@ -12,6 +12,7 @@ import { TeamSection } from "./office-team";
 import {
     canResume,
     countTokens,
+    countWorking,
     EngineLabels,
     formatCost,
     formatDuration,
@@ -28,6 +29,7 @@ import {
     getSpeakerName,
     getStageStep,
     getStatusLabel,
+    getStoppedTurn,
     getTotalUsage,
     isBusy,
     isFinished,
@@ -98,6 +100,31 @@ const LimitInput = ({ value, onChange }: { value: number; onChange: (value: numb
     );
 };
 
+const MaxActiveAgents = 8;
+
+const ActivePicker = ({
+    value,
+    onChange,
+    auto,
+}: {
+    value: number;
+    onChange: (value: number) => void;
+    auto?: number;
+}) => (
+    <select
+        className={cn(InputClass, "w-auto cursor-pointer")}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+    >
+        {auto != null && <option value={0}>Automatic ({auto} on this computer)</option>}
+        {Array.from({ length: MaxActiveAgents }, (_, i) => (
+            <option key={i} value={i + 1}>
+                {i + 1}
+            </option>
+        ))}
+    </select>
+);
+
 const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
     const goals = jotai.useAtomValue(model.goalsAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
@@ -158,6 +185,9 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                 <span>{formatTokens(countTokens(usage))} tokens</span>
                 <span>{formatDuration(run.activems)}</span>
                 <span>{formatMemory(memory)}</span>
+                <span title="Agents working now, and how many can work at the same time">
+                    {countWorking(run)} of {run.maxactive} working
+                </span>
                 {run.limits?.map((item) => (
                     <span key={item.engine + item.window} className={cn(item.usedpct >= 80 && "text-warning")}>
                         {EngineLabels[item.engine]} {item.window} {Math.round(item.usedpct)}%
@@ -196,6 +226,15 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                         what counts.
                         {usage.noprice && " Some tokens come from a model without a known price, so they aren't in it."}
                     </div>
+                    {!isFinished(run) && (
+                        <label className="flex items-center gap-2">
+                            <span className="shrink-0">Agents working at the same time</span>
+                            <ActivePicker
+                                value={run.maxactive}
+                                onChange={(maxactive) => model.act("setlimit", { maxactive })}
+                            />
+                        </label>
+                    )}
                     {!isFinished(run) && (
                         <form
                             className="flex items-center gap-2"
@@ -297,6 +336,18 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
             </label>
             <div className="max-w-80">
                 <Field
+                    label="Agents working at the same time"
+                    hint="More of them finish sooner and use more memory. The others wait for a free place."
+                >
+                    <ActivePicker
+                        value={form.maxactive}
+                        auto={info?.autoactive ?? 0}
+                        onChange={(maxactive) => model.updateForm({ maxactive })}
+                    />
+                </Field>
+            </div>
+            <div className="max-w-80">
+                <Field
                     label="Cost limit for this goal in US$ (optional)"
                     hint="Leave it empty to work without a limit. With one, the office stops and asks you when what the API would charge gets there."
                 >
@@ -325,7 +376,7 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
     const tagRefs = React.useRef<Record<string, HTMLButtonElement>>({});
     const sceneRef = React.useRef<OfficeScene>(null);
-    const prevTurnRef = React.useRef<string>(run.turnagentid);
+    const prevTurnsRef = React.useRef<string[]>(null);
     const tabActive = jotai.useAtomValue(staticTabActiveAtom);
     const [selected, setSelected] = jotai.useAtom(model.selectedAtom);
     const [chat, setChat] = React.useState<{ id: string; text: string }>(null);
@@ -357,16 +408,21 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
                 look: getAgentLook(agent),
                 screen: getScreenKind(agent.role),
                 pose: getAgentPose(run, agent),
+                helpers: agent.helpers,
+                isNew: agent.id === run.hire?.agentid,
             })),
             getBoardTasks(run),
             canResume(run)
         );
-        const prevTurn = prevTurnRef.current;
-        if (!isBlank(run.turnagentid) && run.turnagentid !== prevTurn) {
-            if (!isBlank(prevTurn)) {
-                scene.visit(prevTurn, run.turnagentid);
+        const turns = (run.turns ?? []).map((turn) => turn.agentid);
+        if (turns.length > 0) {
+            const prevTurns = prevTurnsRef.current ?? turns;
+            const finished = prevTurns.find((id) => !turns.includes(id));
+            const started = turns.find((id) => !prevTurns.includes(id));
+            if (finished != null && started != null) {
+                scene.visit(finished, started);
             }
-            prevTurnRef.current = run.turnagentid;
+            prevTurnsRef.current = turns;
         }
     }, [run]);
     React.useEffect(() => {
@@ -726,6 +782,8 @@ const Stages = ({ run }: { run: OfficeRun }) => {
 };
 
 type AskProps = {
+    key: string;
+    agentId?: string;
     text: React.ReactNode;
     placeholder?: string;
     main?: { label: string; action: string; needsText?: boolean };
@@ -733,16 +791,14 @@ type AskProps = {
     needsLimit?: boolean;
 };
 
-function getAsk(run: OfficeRun): AskProps {
-    if (canResume(run)) {
-        const overLimit = run.costlimit > 0 && getTotalUsage(run).costusd >= run.costlimit;
-        return { text: run.interrupted, main: { label: "Resume", action: "resume" }, needsLimit: overLimit };
-    }
-    if (run.question != null) {
+function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
+    if (run.stage === "hiring") {
+        const tasks = run.hire.tasks.map((number) => `${number}. ${run.plan?.tasks?.[number - 1] ?? ""}`).join("\n");
         return {
-            text: run.question.text,
-            placeholder: "Your answer",
-            main: { label: "Answer", action: "answer", needsText: true },
+            text: `${getSpeakerName(run, run.hire.askedby)} wants a second developer to work at the same time, on a separate copy of the project.\n\n${run.hire.reason}\n\nFor the second developer:\n${tasks}`,
+            placeholder: "Something the developers should know (optional)",
+            main: { label: "Bring the second developer", action: "approve" },
+            other: { label: "Go on without", action: "reject" },
         };
     }
     if (run.stage === "planapproval") {
@@ -773,17 +829,43 @@ function getAsk(run: OfficeRun): AskProps {
     return null;
 }
 
-const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
+// Several agents can wait for the user at the same time, each with a card.
+function getAsks(run: OfficeRun): AskProps[] {
+    if (!isBlank(run.interrupted) && canResume(run)) {
+        return [getResumeAsk(run, run.interrupted)];
+    }
+    const asks: AskProps[] = (run.questions ?? []).map((question) => ({
+        key: `question:${question.agentid}:${question.text}`,
+        agentId: question.agentid,
+        text: `${getSpeakerName(run, question.agentid)}: ${question.text}`,
+        placeholder: "Your answer",
+        main: { label: "Answer", action: "answer", needsText: true },
+    }));
+    if (canResume(run)) {
+        asks.push(getResumeAsk(run, getStoppedTurn(run).problem));
+    }
+    const stageAsk = getStageAsk(run);
+    return stageAsk == null ? asks : [...asks, { ...stageAsk, key: run.stage }];
+}
+
+function getResumeAsk(run: OfficeRun, text: string): AskProps {
+    const overLimit = run.costlimit > 0 && getTotalUsage(run).costusd >= run.costlimit;
+    return {
+        key: "resume",
+        agentId: getStoppedTurn(run)?.agentid ?? run.turns?.[0]?.agentid,
+        text,
+        main: { label: "Resume", action: "resume" },
+        needsLimit: overLimit,
+    };
+}
+
+const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; ask: AskProps }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
     const setTab = jotai.useSetAtom(model.tabAtom);
     const [text, setText] = React.useState("");
     const [newModel, setNewModel] = React.useState<string>(null);
     const [newLimit, setNewLimit] = React.useState<number>(null);
-    const ask = getAsk(run);
-    if (ask == null) {
-        return null;
-    }
-    const stoppedAgent = canResume(run) ? run.team.find((agent) => agent.id === run.turnagentid) : null;
+    const stoppedAgent = ask.main?.action === "resume" ? run.team.find((agent) => agent.id === ask.agentId) : null;
     const onSent = () => {
         setText("");
         setNewModel(null);
@@ -794,6 +876,7 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
             action,
             {
                 text,
+                agentid: ask.agentId,
                 model: stoppedAgent != null && newModel != null ? newModel : undefined,
                 costlimit: ask.needsLimit ? limit : undefined,
             },
@@ -889,7 +972,7 @@ const Log = ({ run }: { run: OfficeRun }) => {
     const count = run.log?.length ?? 0;
     React.useEffect(() => {
         bottomRef.current?.scrollIntoView({ block: "nearest" });
-    }, [count, run.stage, run.question]);
+    }, [count, run.stage, run.questions?.length]);
     return (
         <div className="flex min-h-32 flex-1 flex-col gap-2 overflow-y-auto text-sm select-text" aria-label="Messages">
             {(run.log ?? []).map((entry, idx) => (
@@ -930,7 +1013,9 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                 )}
             </div>
             <Stages run={run} />
-            <AskCard key={`${run.runid}:${run.stage}:${run.question?.text ?? ""}`} model={model} run={run} />
+            {getAsks(run).map((ask) => (
+                <AskCard key={`${run.runid}:${ask.key}`} model={model} run={run} ask={ask} />
+            ))}
             <Delivered run={run} />
             {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
             <div className="flex items-center gap-2 text-xs text-secondary">

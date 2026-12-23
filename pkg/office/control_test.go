@@ -29,17 +29,6 @@ func useRuns(t *testing.T, runs ...*runState) {
 	t.Cleanup(func() { mgr = old })
 }
 
-func mustAct(t *testing.T, rs *runState, action string, text string) effect {
-	t.Helper()
-	rs.lock.Lock()
-	defer rs.lock.Unlock()
-	eff, err := rs.userAction(rs.run, action, text, nil)
-	if err != nil {
-		t.Fatalf("%s: %v", action, err)
-	}
-	return eff
-}
-
 func TestStopAndResumeKeepThePlace(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Building)
 	setTurn(rs, wshrpc.OfficeRole_Builder)
@@ -73,8 +62,8 @@ func TestStopKeepsAPendingQuestion(t *testing.T) {
 	}
 	mustAct(t, rs, wshrpc.OfficeAction_Stop, "")
 	rs.markRestarted()
-	if rs.run.Question == nil || rs.run.Interrupted != "" {
-		t.Fatalf("question=%v interrupted=%q", rs.run.Question, rs.run.Interrupted)
+	if len(rs.run.Questions) == 0 || rs.run.Interrupted != "" {
+		t.Fatalf("question=%v interrupted=%q", rs.run.Questions, rs.run.Interrupted)
 	}
 	mustAct(t, rs, wshrpc.OfficeAction_Answer, "The first")
 	if !rs.agents[wshrpc.OfficeRole_Planner].launched || !strings.Contains(rs.run.Feedback, "The first") {
@@ -174,7 +163,7 @@ func TestCostLimitStopsTheOffice(t *testing.T) {
 		t.Fatal("the limit didn't stop the office")
 	}
 	rs.closing.Wait()
-	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Resume, "", nil); err == nil {
+	if _, err := rs.userAction(rs.run, wshrpc.CommandOfficeActionData{Action: wshrpc.OfficeAction_Resume, Text: ""}); err == nil {
 		t.Fatal("resumed over the limit")
 	}
 	rs.run.CostLimit = 2

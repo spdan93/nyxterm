@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -51,6 +52,8 @@ type agentRuntime struct {
 	seen     bool // the agent reported in since it was launched
 	nudges   int
 	turnSeq  int
+	launchId int  // tells apart the terminals an agent had
+	again    bool // its next turn is one that was cut short
 	relaunch bool // resuming needs a new terminal, because this one stopped reacting
 
 	outputStart  int64 // where the current turn starts in the terminal's output, or -1 for "from now on"
@@ -62,6 +65,9 @@ type agentRuntime struct {
 	resumed  bool            // continues an earlier conversation
 	launchTs int64           // ms
 	procs    map[int32]int64 // every process seen under this terminal, with its start time
+
+	helpers      map[string]bool // subagents at work
+	helperStarts []time.Time     // subagents that were allowed and didn't start yet
 }
 
 // effect is slow work started by a state change. It runs after the lock is released, and epoch tells it which
@@ -76,7 +82,7 @@ type runState struct {
 	// cancelled when the stage changes, which kills commands the old stage left running
 	stageCtx    context.Context
 	stageCancel context.CancelFunc
-	resuming    bool
+	launches    int
 	// terminals that are being closed
 	closing sync.WaitGroup
 
@@ -129,6 +135,9 @@ func (m *manager) loadRuns() {
 			log.Printf("[office] skipping invalid run file %s: %v\n", fileName, err)
 			continue
 		}
+		if run.MaxActive == 0 {
+			run.MaxActive = autoActive()
+		}
 		if run.OpenedTs == 0 {
 			run.OpenedTs = run.CreatedTs
 		}
@@ -152,6 +161,7 @@ func (rs *runState) markRestarted() {
 		agent.Status = wshrpc.OfficeAgentStatus_Offline
 		agent.Says = ""
 		agent.MemoryBytes = 0
+		agent.Helpers = 0
 	}
 	if isRunning(rs.run) {
 		rs.run.Interrupted = "NyxTerm was closed while this was running."
@@ -161,15 +171,21 @@ func (rs *runState) markRestarted() {
 func isRunningStage(stage string) bool {
 	switch stage {
 	case wshrpc.OfficeStage_Preparing, wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_Building,
-		wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Reviewing, wshrpc.OfficeStage_Advising:
+		wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Reviewing, wshrpc.OfficeStage_Advising, wshrpc.OfficeStage_Merging:
 		return true
 	}
 	return false
 }
 
-// isRunning is about the work moving on by itself. A run that waits for an answer isn't running.
+// isRunning is about the work moving on by itself. A run where everyone waits for an answer isn't running.
 func isRunning(run *wshrpc.OfficeRun) bool {
-	return isRunningStage(run.Stage) && run.Interrupted == "" && run.Question == nil
+	if !isRunningStage(run.Stage) || run.Interrupted != "" {
+		return false
+	}
+	turns := stageTurns(run)
+	return len(turns) == 0 || slices.ContainsFunc(turns, func(turn *wshrpc.OfficeTurn) bool {
+		return turn.Waiting || isWorkingTurn(run, turn)
+	})
 }
 
 func isFinishedStage(stage string) bool {
@@ -332,13 +348,17 @@ func (rs *runState) update(epoch int, fn func(run *wshrpc.OfficeRun) (effect, er
 	if err != nil || eff == nil {
 		return err
 	}
+	runEffect(eff, newEpoch)
+	return nil
+}
+
+func runEffect(eff effect, epoch int) {
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("office:effect", recover())
 		}()
-		eff(newEpoch)
+		eff(epoch)
 	}()
-	return nil
 }
 
 func getAgent(run *wshrpc.OfficeRun, agentId string) *wshrpc.OfficeAgent {
@@ -381,6 +401,7 @@ func firstLine(text string, maxLen int) string {
 type officePrefs struct {
 	Autonomous bool    `json:"autonomous"`
 	CostLimit  float64 `json:"costlimit"`
+	MaxActive  int     `json:"maxactive"`
 }
 
 func loadPrefs() officePrefs {
@@ -415,7 +436,8 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	prefs := loadPrefs()
-	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), Autonomous: prefs.Autonomous, CostLimit: prefs.CostLimit}
+	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), Autonomous: prefs.Autonomous, CostLimit: prefs.CostLimit,
+		MaxActive: prefs.MaxActive, AutoActive: autoActive()}
 	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(dir))
 	if err != nil || !filepath.IsAbs(dir) {
 		rtn.Error = "Enter the full path of a project folder."
@@ -460,6 +482,10 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if data.CostLimit < 0 {
 		return nil, fmt.Errorf("the cost limit can't be negative")
 	}
+	maxActive, err := cleanMaxActive(data.MaxActive)
+	if err != nil {
+		return nil, err
+	}
 	roster, err := cleanRoster(data.Team)
 	if err != nil {
 		return nil, err
@@ -494,7 +520,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch, BaseCommit: baseCommit,
-		Team: team, Autonomous: data.Autonomous, CostLimit: data.CostLimit, CreatedTs: now, OpenedTs: now,
+		Team: team, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, CreatedTs: now, OpenedTs: now,
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
@@ -504,7 +530,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		return nil, err
 	}
 	saveRoster(roster)
-	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous, CostLimit: data.CostLimit})
+	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: data.MaxActive})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}
@@ -537,7 +563,7 @@ func ListGoals(blockId string) []*wshrpc.OfficeGoal {
 			}
 		}
 		rtn = append(rtn, &wshrpc.OfficeGoal{
-			RunId: run.RunId, Goal: firstLine(run.Goal, 200), Dir: run.Dir, Stage: run.Stage, HasQuestion: run.Question != nil,
+			RunId: run.RunId, Goal: firstLine(run.Goal, 200), Dir: run.Dir, Stage: run.Stage, HasQuestion: len(run.Questions) > 0,
 			CostUsd: totalUsage(run).CostUsd, UpdatedTs: run.UpdatedTs,
 		})
 	}

@@ -21,6 +21,7 @@ export const MomentLabels: Record<string, string> = {
     delivery: "At delivery",
     ruling: "Settling a disagreement",
     stuck: "When the work got stuck",
+    direction: "Before the last round",
 };
 
 const MomentHeadlines: Record<string, string> = {
@@ -31,6 +32,7 @@ const MomentHeadlines: Record<string, string> = {
     delivery: "is checking the delivery",
     ruling: "is settling a disagreement",
     stuck: "is looking at the options",
+    direction: "is looking at why the work came back",
 };
 
 const MomentSteps: Record<string, string> = {
@@ -41,6 +43,7 @@ const MomentSteps: Record<string, string> = {
     delivery: "deliver",
     ruling: "review",
     stuck: "review",
+    direction: "build",
 };
 
 export type TeamPreset = { label: string; hint: string; roles: string[] };
@@ -69,7 +72,7 @@ export function getAgentTitle(agent: OfficeAgent): string {
 }
 
 export function getAgentLook(agent: OfficeAgent): string {
-    return agent.role === "custom" ? (agent.look ?? "") : agent.role;
+    return !isBlank(agent.look) || agent.role === "custom" ? (agent.look ?? "") : agent.role;
 }
 
 // How many times agents are called in a goal where nothing has to be corrected.
@@ -106,7 +109,7 @@ export type StageStep = { key: string; label: string; stages: string[] };
 
 export const StageSteps: StageStep[] = [
     { key: "plan", label: "Plan", stages: ["preparing", "planning", "planapproval"] },
-    { key: "build", label: "Build", stages: ["building"] },
+    { key: "build", label: "Build", stages: ["hiring", "building", "merging"] },
     { key: "test", label: "Test", stages: ["testing"] },
     { key: "review", label: "Review", stages: ["reviewing"] },
     { key: "deliver", label: "Deliver", stages: ["delivery", "done"] },
@@ -119,18 +122,40 @@ export function getStageStep(run: OfficeRun): string {
     return StageSteps.find((step) => step.stages.includes(run.stage))?.key;
 }
 
-const RunningStages = ["preparing", "planning", "advising", "building", "testing", "reviewing"];
+const RunningStages = ["preparing", "planning", "advising", "building", "merging", "testing", "reviewing"];
 
 export function isFinished(run: OfficeRun): boolean {
     return run == null || run.stage === "done" || run.stage === "cancelled";
 }
 
 export function canResume(run: OfficeRun): boolean {
-    return run != null && !isBlank(run.interrupted) && RunningStages.includes(run.stage);
+    return (
+        run != null && RunningStages.includes(run.stage) && (!isBlank(run.interrupted) || getStoppedTurn(run) != null)
+    );
 }
 
 export function isWorking(run: OfficeRun): boolean {
-    return RunningStages.includes(run.stage) && isBlank(run.interrupted) && run.question == null;
+    if (!RunningStages.includes(run.stage) || !isBlank(run.interrupted)) {
+        return false;
+    }
+    const turns = (run.turns ?? []).filter((turn) => isBlank(turn.task));
+    return turns.length === 0 || turns.some((turn) => turn.waiting || isWorkingTurn(run, turn));
+}
+
+export function getTurn(run: OfficeRun, agentId: string): OfficeTurn {
+    return run.turns?.find((turn) => turn.agentid === agentId);
+}
+
+export function getStoppedTurn(run: OfficeRun): OfficeTurn {
+    return run.turns?.find((turn) => !isBlank(turn.problem));
+}
+
+function isWorkingTurn(run: OfficeRun, turn: OfficeTurn): boolean {
+    return !turn.waiting && isBlank(turn.problem) && !run.questions?.some((item) => item.agentid === turn.agentid);
+}
+
+export function countWorking(run: OfficeRun): number {
+    return isBlank(run.interrupted) ? (run.turns ?? []).filter((turn) => isWorkingTurn(run, turn)).length : 0;
 }
 
 export function isBusy(run: OfficeRun): boolean {
@@ -190,6 +215,7 @@ const GoalStateLabels: Record<string, string> = {
     planapproval: "Plan waiting for you",
     delivery: "Work waiting for you",
     blocked: "Waiting for your decision",
+    hiring: "Second developer waiting for your ok",
     done: "Delivered",
     cancelled: "Ended",
 };
@@ -203,12 +229,15 @@ export function isGoalFinished(goal: OfficeGoal): boolean {
 }
 
 function hasQuestion(run: OfficeRun, agent: OfficeAgent): boolean {
-    return run.question?.agentid === agent.id && isBlank(run.interrupted);
+    return isBlank(run.interrupted) && (run.questions?.some((item) => item.agentid === agent.id) ?? false);
 }
 
 export function getStatusLabel(run: OfficeRun, agent: OfficeAgent): string {
     if (hasQuestion(run, agent)) {
         return StatusLabels.needsyou;
+    }
+    if (isBlank(run.interrupted) && getTurn(run, agent.id)?.waiting) {
+        return "Waiting for a place";
     }
     return StatusLabels[agent.status] ?? "Resting";
 }
@@ -217,13 +246,18 @@ export function getAgentPose(run: OfficeRun, agent: OfficeAgent): ScenePose {
     if (hasQuestion(run, agent) || agent.status === "needsyou") {
         return "needsyou";
     }
-    if (agent.role === "planner" && run.stage === "planapproval") {
+    const isLeader = agent.id === getLeader(run)?.id;
+    if ((agent.role === "planner" && run.stage === "planapproval") || (isLeader && run.stage === "hiring")) {
         return "board";
     }
-    if (run.turnagentid === agent.id && RunningStages.includes(run.stage)) {
-        return isBlank(run.interrupted) ? "working" : "halted";
+    const turn = getTurn(run, agent.id);
+    if (turn != null && !isFinished(run)) {
+        if (!isBlank(run.interrupted) || !isBlank(turn.problem)) {
+            return "halted";
+        }
+        return turn.waiting ? "queued" : "working";
     }
-    const watches = agent.id === getLeader(run)?.id && ["building", "testing", "reviewing"].includes(run.stage);
+    const watches = isLeader && ["building", "merging", "testing", "reviewing"].includes(run.stage);
     return watches && isWorking(run) ? "board" : "resting";
 }
 
@@ -278,6 +312,9 @@ export function getAgentBubble(run: OfficeRun, agent: OfficeAgent): { text: stri
     if (agent.role === "planner" && run.stage === "planapproval") {
         return { text: "The plan is ready", ask: true };
     }
+    if (run.stage === "hiring" && run.hire?.askedby === agent.id) {
+        return { text: "Can we bring one more developer?", ask: true };
+    }
     if (agent.role === "reviewer" && run.stage === "delivery") {
         return { text: "Checked and approved" };
     }
@@ -288,7 +325,12 @@ export function getBoardTasks(run: OfficeRun): SceneTask[] {
     const count = run?.plan?.tasks?.length ?? 0;
     let state: SceneTask = "todo";
     const checking = run?.stage === "advising" && getStageStep(run) !== "plan" && run.moment !== "afterplan";
-    if (checking || run?.stage === "building" || run?.stage === "testing" || run?.stage === "reviewing") {
+    if (
+        checking ||
+        ["building", "merging"].includes(run?.stage) ||
+        run?.stage === "testing" ||
+        run?.stage === "reviewing"
+    ) {
         state = "doing";
     } else if (run?.stage === "delivery" || run?.stage === "done") {
         state = "done";
@@ -296,29 +338,45 @@ export function getBoardTasks(run: OfficeRun): SceneTask[] {
     return Array.from({ length: count }, () => state);
 }
 
+function joinNames(names: string[]): string {
+    return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 export function getHeadline(run: OfficeRun): string {
-    const agent = run.team?.find((a) => a.id === run.turnagentid);
-    if (canResume(run)) {
+    const names = (run.turns ?? [])
+        .filter((turn) => isBlank(turn.task) && !turn.waiting)
+        .map((turn) => getSpeakerName(run, turn.agentid));
+    const describe = (missing: string, action: string) => {
+        const text = names.length === 0 ? missing : joinNames(names);
+        return `${text} ${names.length > 1 ? action.replace(/^is /, "are ") : action}`;
+    };
+    if (canResume(run) && !isWorking(run)) {
         return run.stopped === "user" ? "The office is stopped" : "The office paused";
     }
-    if (run.question != null) {
+    if (run.questions?.length > 0 && !isWorking(run)) {
         return "The team has a question for you";
     }
     switch (run.stage) {
         case "preparing":
             return "Preparing a separate copy of the project";
         case "planning":
-            return `${agent?.name ?? "The planner"} is planning`;
+            return describe("The planner", "is planning");
         case "advising":
-            return `${agent?.name ?? "A specialist"} ${MomentHeadlines[run.moment]}`;
+            return describe("A specialist", MomentHeadlines[run.moment]);
         case "planapproval":
             return "The plan needs your approval";
+        case "hiring":
+            return "The team wants a second developer";
         case "building":
-            return `${agent?.name ?? "The developer"} is building (round ${run.attempt} of ${run.maxattempts})`;
+            return describe("The developer", `is building (round ${run.attempt} of ${run.maxattempts})`);
+        case "merging":
+            return names.length > 0
+                ? describe("", "is joining the work of both developers")
+                : "Joining the work of both developers";
         case "testing":
             return "Running the tests";
         case "reviewing":
-            return `${agent?.name ?? "The reviewer"} is reviewing`;
+            return describe("The reviewer", "is reviewing");
         case "delivery":
             return "The work needs your approval";
         case "blocked":

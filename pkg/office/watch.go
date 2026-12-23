@@ -38,8 +38,9 @@ func watchAgents() {
 					procs = makeProcTable()
 				}
 				rs.updateMeter(procs)
+				rs.checkProgress()
 			}
-			if blockId := rs.watchedBlock(); blockId != "" {
+			for _, blockId := range rs.watchedBlocks() {
 				rs.checkStalled(blockId, getOutputState(blockId))
 			}
 		}
@@ -104,27 +105,32 @@ func findCodexError(output string) string {
 	return text
 }
 
-func (rs *runState) watchedAgent_nolock() *wshrpc.OfficeAgent {
-	run := rs.run
-	if run.TurnAgentId == "" || run.Interrupted != "" || run.Question != nil {
-		return nil
-	}
-	agent := getAgent(run, run.TurnAgentId)
-	rt := rs.agents[agent.Id]
-	if !rt.launched || !rt.seen || rt.pending || agent.Status != wshrpc.OfficeAgentStatus_Working {
-		return nil
-	}
-	return agent
+func (rs *runState) isWatched_nolock(turn *wshrpc.OfficeTurn) bool {
+	rt := rs.agents[turn.AgentId]
+	return rs.run.Interrupted == "" && isWorkingTurn(rs.run, turn) && rt.launched && rt.seen && !rt.pending &&
+		getAgent(rs.run, turn.AgentId).Status == wshrpc.OfficeAgentStatus_Working
 }
 
-func (rs *runState) watchedBlock() string {
+// watchedAgent_nolock returns the agent of a terminal, if it should be working now.
+func (rs *runState) watchedAgent_nolock(blockId string) *wshrpc.OfficeAgent {
+	for _, turn := range rs.run.Turns {
+		if agent := getAgent(rs.run, turn.AgentId); agent.BlockId == blockId && rs.isWatched_nolock(turn) {
+			return agent
+		}
+	}
+	return nil
+}
+
+func (rs *runState) watchedBlocks() []string {
 	rs.lock.Lock()
 	defer rs.lock.Unlock()
-	agent := rs.watchedAgent_nolock()
-	if agent == nil {
-		return ""
+	var rtn []string
+	for _, turn := range rs.run.Turns {
+		if rs.isWatched_nolock(turn) {
+			rtn = append(rtn, getAgent(rs.run, turn.AgentId).BlockId)
+		}
 	}
-	return agent.BlockId
+	return rtn
 }
 
 func (rs *runState) setOutputStart(blockId string, start int64) {
@@ -141,8 +147,8 @@ func (rs *runState) setOutputStart(blockId string, start int64) {
 func (rs *runState) getErrorStart(blockId string, output outputState) int64 {
 	rs.lock.Lock()
 	defer rs.lock.Unlock()
-	agent := rs.watchedAgent_nolock()
-	if agent == nil || agent.BlockId != blockId || agent.Engine != wshrpc.OfficeEngine_Codex {
+	agent := rs.watchedAgent_nolock(blockId)
+	if agent == nil || agent.Engine != wshrpc.OfficeEngine_Codex {
 		return -1
 	}
 	rt := rs.agents[agent.Id]
@@ -160,8 +166,8 @@ func (rs *runState) getErrorStart(blockId string, output outputState) int64 {
 func (rs *runState) countChecks(blockId string, outputTs int64) string {
 	rs.lock.Lock()
 	defer rs.lock.Unlock()
-	agent := rs.watchedAgent_nolock()
-	if agent == nil || agent.BlockId != blockId {
+	agent := rs.watchedAgent_nolock(blockId)
+	if agent == nil {
 		return ""
 	}
 	rt := rs.agents[agent.Id]
@@ -192,16 +198,15 @@ func (rs *runState) checkStalled(blockId string, output outputState) {
 		return
 	}
 	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-		agent := rs.watchedAgent_nolock()
-		if agent == nil || agent.BlockId != blockId {
+		agent := rs.watchedAgent_nolock(blockId)
+		if agent == nil {
 			return nil, fmt.Errorf("the office has moved on")
 		}
 		if !stalled {
 			reason = failureReason(agent, reason)
 		}
 		rs.agents[agent.Id].relaunch = stalled
-		rs.agentFailed(run, agent.Id, reason)
-		return nil, nil
+		return rs.agentFailed(run, agent.Id, reason), nil
 	})
 }
 
@@ -217,33 +222,4 @@ func failureReason(agent *wshrpc.OfficeAgent, text string) string {
 		return fmt.Sprintf("%s had to stop: %s", agent.Name, text)
 	}
 	return fmt.Sprintf("%s had to stop.", agent.Name)
-}
-
-// agentFailed pauses the work of the agent on turn, so that the user sees the reason and can resume.
-func (rs *runState) agentFailed(run *wshrpc.OfficeRun, agentId string, reason string) {
-	agent := getAgent(run, agentId)
-	rs.agents[agentId].idle = true
-	if run.TurnAgentId != agentId || run.Interrupted != "" {
-		agent.Status = wshrpc.OfficeAgentStatus_Idle
-		return
-	}
-	rs.epoch++
-	agent.Status = wshrpc.OfficeAgentStatus_NeedsYou
-	run.Interrupted = reason
-	addLog(run, fromOffice, logBad, reason)
-}
-
-// agentRecovered continues the run when the agent on turn works again without Resume, because the user fixed it in
-// the terminal or because it was only slow.
-func (rs *runState) agentRecovered(run *wshrpc.OfficeRun, agentId string) {
-	rt := rs.agents[agentId]
-	if run.Interrupted == "" || run.TurnAgentId != agentId || !rt.launched {
-		return
-	}
-	run.Interrupted = ""
-	run.Stopped = ""
-	rt.relaunch = false
-	rt.outputStart = -1
-	rs.resetWatch(agentId)
-	addLog(run, fromOffice, "", fmt.Sprintf("%s is working again.", getAgent(run, agentId).Name))
 }

@@ -49,7 +49,7 @@ func playGoal(t *testing.T, rs *runState, answers map[string][]toolArgs) []strin
 			run.TestedTree, run.DiffStat = "tree", "a.txt | 1 +"
 			rs.enterReviewing(run)
 		}
-		id := run.TurnAgentId
+		id := onTurn(run)
 		if id == "" {
 			return turns
 		}
@@ -211,7 +211,7 @@ func TestTheReviewerCanBeOverruled(t *testing.T) {
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
 	fix := toolArgs{Verdict: wshrpc.OfficeVerdict_Block, Summary: "Rename it.", Issues: []string{"a.txt"}}
 	expectTurns(t, playGoal(t, rs, map[string][]toolArgs{"reviewer": {reject, reject, reject}, "cto": {fix}}),
-		"manager builder reviewer builder reviewer cto builder reviewer manager")
+		"manager builder reviewer builder reviewer cto manager builder reviewer manager")
 	expectStage(t, rs, wshrpc.OfficeStage_Blocked)
 }
 
@@ -245,8 +245,8 @@ func TestResumeKeepsTheQueue(t *testing.T) {
 	getAgent(rs.run, "designer").SessionId = "0b9c1f0e-0000-4000-8000-000000000000"
 	mustAct(t, rs, wshrpc.OfficeAction_Stop, "")
 	mustAct(t, rs, wshrpc.OfficeAction_Resume, "")
-	if rs.run.TurnAgentId != "designer" || getAgent(rs.run, "designer").SessionId == "" {
-		t.Fatalf("turn=%s", rs.run.TurnAgentId)
+	if onTurn(rs.run) != "designer" || getAgent(rs.run, "designer").SessionId == "" {
+		t.Fatalf("turn=%s", onTurn(rs.run))
 	}
 	expectTurns(t, playGoal(t, rs, nil), "designer planner")
 }

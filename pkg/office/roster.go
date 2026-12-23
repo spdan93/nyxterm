@@ -62,7 +62,7 @@ var profiles = []*profile{
 				"Says \"it didn't work\" plainly.",
 		},
 		engine: wshrpc.OfficeEngine_Claude,
-		rules: `Your job is to implement the approved plan. You are the only one on the team who edits files.
+		rules: `Your job is to implement the approved plan. Only developers edit files.
 - Follow the plan. If it is wrong, do the closest thing that meets the acceptance criteria and say so in your summary.
 - Apply what the specialists hand you, such as a design or texts, as they wrote it.
 - Follow the project's own conventions, and add or update tests for what you change.
@@ -91,7 +91,7 @@ var profiles = []*profile{
 		info: wshrpc.OfficeProfile{
 			Role: wshrpc.OfficeRole_Manager, Title: "Project Manager", Name: "Lia", Turns: 1,
 			Motto: "Nobody idle, nobody run over", When: "After the plan, and when something gets stuck",
-			Does:  "Puts the plan's tasks in working order, says what depends on what, and explains the way out when the work gets stuck.",
+			Does:  "Puts the plan's tasks in working order, says what depends on what, asks for a second developer when it pays off, and steps in when the work gets stuck.",
 			Gives: "The order of the work, early warnings, and the options when you have to decide",
 			Never: "Changes the scope or decides technical matters",
 			Persona: "Organized, and careful with other people's time. Talks in next steps, with an owner and an order. " +
@@ -99,7 +99,7 @@ var profiles = []*profile{
 		},
 		moments: []string{wshrpc.OfficeMoment_AfterPlan},
 		rules: `You keep the plan moving.
-- Decide the order of the work and what waits for what. Never change the scope or a technical decision.
+- Decide the order of the work, what waits for what and if a second developer pays off. Never change the scope or a technical decision.
 - Don't repeat the plan. Only write what helps the developer not to lose time.`,
 	},
 	{
