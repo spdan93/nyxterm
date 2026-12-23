@@ -13,7 +13,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -475,9 +474,6 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 }
 
 func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.OfficeRun, error) {
-	if runtime.GOOS == "windows" {
-		return nil, fmt.Errorf("the office pilot runs on macOS and Linux only")
-	}
 	if data.BlockId == "" || data.TabId == "" {
 		return nil, fmt.Errorf("blockid and tabid are required")
 	}

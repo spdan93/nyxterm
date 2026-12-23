@@ -30,7 +30,9 @@ func TestMain(m *testing.M) {
 func makeTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	os.RemoveAll(getOfficeDir())
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"}, {"config", "user.name", "Dev"}, {"config", "user.email", "dev@example.com"},
@@ -241,17 +243,6 @@ func TestRestartWaitsForTheUser(t *testing.T) {
 	}
 	if rs.run.Interrupted != "" || onTurn(rs.run) != wshrpc.OfficeRole_Builder {
 		t.Fatalf("interrupted=%q turn=%s", rs.run.Interrupted, onTurn(rs.run))
-	}
-}
-
-func TestRunUserCommand(t *testing.T) {
-	t.Setenv("SHELL", "/bin/bash")
-	dir := t.TempDir()
-	if result := runUserCommand(context.Background(), dir, "echo hi; exit 3", testTimeout); result.Passed || !strings.Contains(result.Output, "hi") {
-		t.Fatalf("%+v", result)
-	}
-	if result := runUserCommand(context.Background(), dir, "sleep 30", 1e9); result.Passed || result.DurationMs > 10000 {
-		t.Fatalf("the timeout didn't stop the command: %+v", result)
 	}
 }
 

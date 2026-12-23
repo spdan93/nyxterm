@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
@@ -59,12 +60,14 @@ func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentD
 	if effort := agentEffort(run, agent); effort != "" {
 		build["variant"] = effort
 	}
-	pluginUrl := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(agentDir, opencodePluginName))}
+	// a path on Windows starts with a letter, which would be read as the host
+	pluginPath := "/" + strings.TrimPrefix(filepath.ToSlash(filepath.Join(agentDir, opencodePluginName)), "/")
+	pluginUrl := url.URL{Scheme: "file", Path: pluginPath}
 	return jsonStr(map[string]any{
 		"autoupdate":    false,
 		"share":         "disabled",
 		"default_agent": "build",
-		"instructions":  []string{filepath.Join(agentDir, "prompt.md")},
+		"instructions":  []string{filepath.ToSlash(filepath.Join(agentDir, "prompt.md"))},
 		"plugin":        []string{pluginUrl.String()},
 		// a title for the conversation would be one more request
 		"agent": map[string]any{"build": build, "title": map[string]any{"disable": true}},

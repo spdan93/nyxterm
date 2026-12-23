@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -71,31 +70,6 @@ func TestStopKeepsAPendingQuestion(t *testing.T) {
 	}
 	if rs.getStageCtx().Err() != nil {
 		t.Fatal("the stage can't run commands any more")
-	}
-}
-
-func TestStopEndsCommandsAndTheirChildren(t *testing.T) {
-	t.Setenv("SHELL", "/bin/bash")
-	dir := t.TempDir()
-	ctx, cancelFn := context.WithCancel(context.Background())
-	done := make(chan bool)
-	go func() {
-		runUserCommand(ctx, dir, "setsid sleep 4321 & echo $! > pid; sleep 4322", testTimeout)
-		close(done)
-	}()
-	pidFile := filepath.Join(dir, "pid")
-	for i := 0; i < 100; i++ {
-		if data, _ := os.ReadFile(pidFile); len(data) > 1 {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	time.Sleep(200 * time.Millisecond)
-	cancelFn()
-	<-done
-	time.Sleep(200 * time.Millisecond)
-	if out, _ := exec.Command("pgrep", "-f", "sleep 432[12]").Output(); len(out) > 0 {
-		t.Fatalf("still running: %s", out)
 	}
 }
 

@@ -10,14 +10,15 @@ import (
 	"log"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/spdan93/nyxterm/pkg/blockcontroller"
+	"github.com/spdan93/nyxterm/pkg/office/officelaunch"
 	"github.com/spdan93/nyxterm/pkg/util/shellutil"
 	"github.com/spdan93/nyxterm/pkg/wavebase"
 	"github.com/spdan93/nyxterm/pkg/waveobj"
@@ -39,6 +40,8 @@ const (
 	Hook_HelperStart = "helperstart"
 	Hook_HelperStop  = "helperstop"
 )
+
+const launchScriptName = "launch.sh"
 
 const (
 	// agents draw a full-screen UI, and Enter sent together with the text can be taken as part of a paste
@@ -72,11 +75,7 @@ func findEngines(ctx context.Context) map[string]bool {
 	defer cancelFn()
 	rtn := make(map[string]bool)
 	for _, engine := range officeEngines {
-		args := userShellArgs("command -v " + engine)
-		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-		cmd.WaitDelay = time.Second
-		setupProcessGroup(cmd)
-		rtn[engine] = cmd.Run() == nil
+		rtn[engine] = hasProgram(ctx, engine)
 	}
 	// a program that is missing may be installed at any moment, so only a full set is worth remembering for long
 	if ctx.Err() == nil && !slices.ContainsFunc(officeEngines, func(engine string) bool { return !rtn[engine] }) {
@@ -87,11 +86,23 @@ func findEngines(ctx context.Context) map[string]bool {
 }
 
 func getWshPath() string {
-	return filepath.Join(wavebase.GetWaveDataDir(), shellutil.WaveHomeBinDir, "wsh")
+	name := "wsh"
+	if runtime.GOOS == "windows" {
+		name = "wsh.exe"
+	}
+	return filepath.Join(wavebase.GetWaveDataDir(), shellutil.WaveHomeBinDir, name)
 }
 
 func shQuote(text string) string {
 	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}
+
+func shJoin(args []string) string {
+	quoted := make([]string, len(args))
+	for idx, arg := range args {
+		quoted[idx] = shQuote(arg)
+	}
+	return strings.Join(quoted, " ")
 }
 
 // jsonStr is also a valid TOML basic string, which is what codex -c takes.
@@ -110,7 +121,7 @@ func makeMcpArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 
 func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string, prompt string) ([]string, error) {
 	hook := func(event string) []map[string]any {
-		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": shQuote(getWshPath()) + " office hook " + event, "timeout": 10}}}}
+		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": getHookProgram() + " office hook " + event, "timeout": 10}}}}
 	}
 	helperAsk := hook(Hook_HelperAsk)
 	helperAsk[0]["matcher"] = "Agent|Task"
@@ -124,7 +135,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		"PreToolUse":        helperAsk,
 		"SubagentStart":     hook(Hook_HelperStart),
 		"SubagentStop":      hook(Hook_HelperStop),
-	}, "statusLine": map[string]any{"type": "command", "command": shQuote(getWshPath()) + " office statusline"}}
+	}, "statusLine": map[string]any{"type": "command", "command": getHookProgram() + " office statusline"}}
 	mcp := map[string]any{"mcpServers": map[string]any{"office": map[string]any{
 		"type": "stdio", "command": getWshPath(), "args": makeMcpArgs(run, agent),
 		// the first message must wait for these tools, or the agent looks for a tool that isn't there yet
@@ -155,7 +166,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	if agent.Role == wshrpc.OfficeRole_Builder {
 		args = append(args, permissions("acceptEdits")...)
 		if run.TestCmd != "" {
-			allowed = append(allowed, fmt.Sprintf("Bash(%s)", run.TestCmd))
+			allowed = append(allowed, allowCommand(run.TestCmd)...)
 		}
 	} else {
 		args = append(args, permissions("default")...)
@@ -163,7 +174,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	}
 	args = append(args, "--tools", strings.Join(claudeTools(agent), ","))
 	for _, sub := range []string{"diff", "log", "show", "status"} {
-		allowed = append(allowed, fmt.Sprintf("Bash(git %s:*)", sub))
+		allowed = append(allowed, allowCommand(fmt.Sprintf("git %s:*", sub))...)
 	}
 	args = append(args, "--allowedTools")
 	args = append(args, allowed...)
@@ -179,10 +190,26 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	return append(args, "--", prompt), nil
 }
 
+// Claude Code on Windows runs commands in PowerShell, in Git Bash or in both.
+func claudeShellTools() []string {
+	if runtime.GOOS == "windows" {
+		return []string{"Bash", "PowerShell"}
+	}
+	return []string{"Bash"}
+}
+
+func allowCommand(rule string) []string {
+	var rtn []string
+	for _, tool := range claudeShellTools() {
+		rtn = append(rtn, fmt.Sprintf("%s(%s)", tool, rule))
+	}
+	return rtn
+}
+
 // claudeTools are the ones that each role needs. The full set is several times larger, and is read again with every
 // request.
 func claudeTools(agent *wshrpc.OfficeAgent) []string {
-	rtn := []string{"Bash", "Read", "WebSearch", "WebFetch"}
+	rtn := append(claudeShellTools(), "Read", "WebSearch", "WebFetch")
 	if agent.Role == wshrpc.OfficeRole_Builder {
 		rtn = append(rtn, "Edit", "Write", "NotebookEdit", "Agent")
 	}
@@ -232,10 +259,15 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 	return append(args, prompt)
 }
 
-func writeLaunchScript(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt string) (string, error) {
-	agentDir := filepath.Join(getRunDir(run.RunId), agent.Id)
+func getAgentDir(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
+	return filepath.Join(getRunDir(run.RunId), agent.Id)
+}
+
+// writeLaunchFile saves how to start the agent: a script for sh, or a list of arguments on Windows.
+func writeLaunchFile(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt string) error {
+	agentDir := getAgentDir(run, agent)
 	if err := os.MkdirAll(agentDir, 0700); err != nil {
-		return "", err
+		return err
 	}
 	var args []string
 	var err error
@@ -248,41 +280,56 @@ func writeLaunchScript(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt 
 		args = makeCodexArgs(run, agent, prompt)
 	}
 	if err != nil {
-		return "", err
+		return err
 	}
-	quoted := make([]string, len(args))
-	for idx, arg := range args {
-		quoted[idx] = shQuote(arg)
+	env := map[string]string{"NYXTERM_BLOCKID": agent.BlockId}
+	if agent.Engine == wshrpc.OfficeEngine_OpenCode {
+		env["OPENCODE_CONFIG_CONTENT"] = makeOpencodeConfig(run, agent, agentDir)
 	}
-	script := fmt.Sprintf("export NYXTERM_BLOCKID=%s\ncd %s || exit 1\nset -- %s\n",
-		shQuote(agent.BlockId), shQuote(agentWorkDir(run, agent)), strings.Join(quoted[1:], " "))
+	if runtime.GOOS == "windows" {
+		return officelaunch.WriteSpec(agentDir, officelaunch.Spec{Dir: agentWorkDir(run, agent), Args: args, Env: env})
+	}
+	script := ""
+	for name, value := range env {
+		script += fmt.Sprintf("export %s=%s\n", name, shQuote(value))
+	}
+	script += fmt.Sprintf("cd %s || exit 1\nset -- %s\n", shQuote(agentWorkDir(run, agent)), shJoin(args[1:]))
 	if agent.Engine == wshrpc.OfficeEngine_Codex {
 		// newer versions share one background server, which would start our MCP server with another terminal's identity
 		script += "if codex --help 2>/dev/null | grep -q -e --no-daemon; then set -- --no-daemon \"$@\"; fi\n"
 	}
-	if agent.Engine == wshrpc.OfficeEngine_OpenCode {
-		script += "export OPENCODE_CONFIG_CONTENT=" + shQuote(makeOpencodeConfig(run, agent, agentDir)) + "\n"
+	script += "exec " + args[0] + " \"$@\"\n"
+	return os.WriteFile(filepath.Join(agentDir, launchScriptName), []byte(script), 0600)
+}
+
+func psQuote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", "''") + "'"
+}
+
+func makeTerminalMeta(agentDir string) waveobj.MetaMapType {
+	if runtime.GOOS == "windows" {
+		return waveobj.MetaMapType{
+			waveobj.MetaKey_Cmd: fmt.Sprintf("& %s office launch %s; exit $LASTEXITCODE", psQuote(getWshPath()), psQuote(agentDir)),
+			// the user may have chosen another shell for terminals
+			waveobj.MetaKey_TermLocalShellPath: shellutil.DetectLocalShellPath(),
+			waveobj.MetaKey_TermLocalShellOpts: []string{"-NoLogo", "-NoProfile"},
+		}
 	}
-	script += "exec " + quoted[0] + " \"$@\"\n"
-	scriptPath := filepath.Join(agentDir, "launch.sh")
-	return scriptPath, os.WriteFile(scriptPath, []byte(script), 0600)
+	args := []string{shellutil.DetectLocalShellPath(), "-lic", "exec sh " + shQuote(filepath.Join(agentDir, launchScriptName))}
+	return waveobj.MetaMapType{waveobj.MetaKey_Cmd: "exec " + shJoin(args)}
 }
 
 func createAgentBlock(ctx context.Context, run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) (*waveobj.Block, error) {
-	scriptPath := filepath.Join(getRunDir(run.RunId), agent.Id, "launch.sh")
-	shellArgs := userShellArgs("exec sh " + shQuote(scriptPath))
-	for idx, arg := range shellArgs {
-		shellArgs[idx] = shQuote(arg)
-	}
-	return wcore.CreateSubBlock(ctx, run.BlockId, &waveobj.BlockDef{Meta: waveobj.MetaMapType{
+	meta := waveobj.MetaMapType{
 		waveobj.MetaKey_View:       "term",
 		waveobj.MetaKey_Controller: blockcontroller.BlockController_Cmd,
-		waveobj.MetaKey_Cmd:        "exec " + strings.Join(shellArgs, " "),
 		waveobj.MetaKey_CmdCwd:     agentWorkDir(run, agent),
 		waveobj.MetaKey_CmdJwt:     true,
 		// opening the tab again must not start the agent again
 		waveobj.MetaKey_CmdRunOnce: true,
-	}})
+	}
+	maps.Copy(meta, makeTerminalMeta(getAgentDir(run, agent)))
+	return wcore.CreateSubBlock(ctx, run.BlockId, &waveobj.BlockDef{Meta: meta})
 }
 
 func (rs *runState) launchAgent(launchId int, agentId string, prompt string) error {
@@ -306,7 +353,7 @@ func (rs *runState) launchAgent(launchId int, agentId string, prompt string) err
 	if !hasConversation(agent) {
 		prompt = firstPrompt
 	}
-	if _, err := writeLaunchScript(run, agent, prompt); err != nil {
+	if err := writeLaunchFile(run, agent, prompt); err != nil {
 		return err
 	}
 	err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {

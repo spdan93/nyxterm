@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,7 +28,7 @@ const (
 // modelSource asks a program for its models over the protocol that editors use to embed it. No prompt is sent, so
 // it uses no tokens.
 type modelSource struct {
-	cmd      string
+	args     []string
 	requests []string
 	// parse returns nil for lines that aren't the answer
 	parse func(line []byte) (*wshrpc.OfficeEngineModels, error)
@@ -39,13 +38,13 @@ type modelSource struct {
 
 var modelSources = map[string]modelSource{
 	wshrpc.OfficeEngine_Claude: {
-		cmd: "exec claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config" +
-			` --no-session-persistence --settings '{"disableAllHooks":true}'`,
+		args: []string{"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
+			"--no-session-persistence", "--settings", `{"disableAllHooks":true}`},
 		requests: []string{`{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}`},
 		parse:    parseClaudeModels,
 	},
 	wshrpc.OfficeEngine_Codex: {
-		cmd: "exec codex app-server",
+		args: []string{"codex", "app-server"},
 		requests: []string{
 			`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"nyxterm","version":"1"}}}`,
 			`{"method":"initialized"}`,
@@ -53,7 +52,7 @@ var modelSources = map[string]modelSource{
 		},
 		parse: parseCodexModels,
 	},
-	wshrpc.OfficeEngine_OpenCode: {cmd: "exec opencode models --verbose", parseAll: parseOpencodeModels},
+	wshrpc.OfficeEngine_OpenCode: {args: []string{"opencode", "models", "--verbose"}, parseAll: parseOpencodeModels},
 }
 
 var modelsLock sync.Mutex
@@ -144,8 +143,10 @@ func parseCodexModels(line []byte) (*wshrpc.OfficeEngineModels, error) {
 func queryModels(ctx context.Context, source modelSource) (*wshrpc.OfficeEngineModels, error) {
 	ctx, cancelFn := context.WithTimeout(ctx, modelListTimeout)
 	defer cancelFn()
-	args := userShellArgs(source.cmd)
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd, err := makeProgramCmd(ctx, source.args)
+	if err != nil {
+		return nil, err
+	}
 	cmd.Dir = getOfficeDir()
 	cmd.WaitDelay = time.Second
 	setupProcessGroup(cmd)

@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spdan93/nyxterm/pkg/util/shellutil"
 	"github.com/spdan93/nyxterm/pkg/wavebase"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
@@ -85,17 +84,10 @@ func (tb *tailBuffer) text() string {
 	return tailText(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")), maxOutputTail)
 }
 
-// The app doesn't inherit the PATH set up in the user's rc files (nvm, homebrew, ...), so commands go through
-// an interactive login shell, the same way they would run in a terminal.
-func userShellArgs(cmdStr string) []string {
-	return []string{shellutil.DetectLocalShellPath(), "-lic", cmdStr}
-}
-
 func runUserCommand(ctx context.Context, dir string, cmdStr string, timeout time.Duration) *wshrpc.OfficeTestResult {
 	ctx, cancelFn := context.WithTimeout(ctx, timeout)
 	defer cancelFn()
-	args := userShellArgs(cmdStr)
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd := makeShellCmd(ctx, cmdStr)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "CI=1", "TERM=dumb")
 	output := &tailBuffer{}

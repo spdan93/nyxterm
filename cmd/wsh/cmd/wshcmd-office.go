@@ -6,11 +6,15 @@ package cmd
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
+	"os/signal"
 	"slices"
 
+	"github.com/spdan93/nyxterm/pkg/office/officelaunch"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
 	"github.com/spf13/cobra"
@@ -59,11 +63,39 @@ var officeStatusLineCmd = &cobra.Command{
 	PreRunE: preRunSetupRpcClient,
 }
 
+// Doesn't talk to NyxTerm: it only turns into the program of the agent.
+var officeLaunchCmd = &cobra.Command{
+	Use:   "launch [folder]",
+	Short: "Start an agent with the arguments that its office wrote",
+	Args:  cobra.ExactArgs(1),
+	RunE:  officeLaunchRun,
+}
+
 func init() {
 	officeMcpCmd.Flags().StringVar(&officeFlagRole, "role", "", "the agent's role")
 	officeMcpCmd.Flags().BoolVar(&officeFlagLead, "lead", false, "the agent leads the team")
-	officeCmd.AddCommand(officeMcpCmd, officeHookCmd, officeStatusLineCmd)
+	officeCmd.AddCommand(officeMcpCmd, officeHookCmd, officeStatusLineCmd, officeLaunchCmd)
 	rootCmd.AddCommand(officeCmd)
+}
+
+func officeLaunchRun(cmd *cobra.Command, args []string) error {
+	spec, err := officelaunch.ReadSpec(args[0])
+	if err != nil {
+		return err
+	}
+	program, err := spec.MakeCmd()
+	if err != nil {
+		return err
+	}
+	// ctrl-c reaches everything in the terminal, and is for the agent
+	signal.Ignore(os.Interrupt)
+	err = program.Run()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		WshExitCode = exitErr.ExitCode()
+		return nil
+	}
+	return err
 }
 
 type mcpRequest struct {
