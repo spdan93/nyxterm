@@ -1,0 +1,204 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package office
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+)
+
+func makeTestRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	wavebase.DataHome_VarCache = t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"}, {"config", "user.name", "Dev"}, {"config", "user.email", "dev@example.com"},
+		{"commit", "-q", "--allow-empty", "-m", "start"},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	return dir
+}
+
+func makeTestRun(t *testing.T, stage string) *runState {
+	t.Helper()
+	dir := makeTestRepo(t)
+	team, err := validateTeam(defaultTeam())
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := gitLine(context.Background(), dir, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &wshrpc.OfficeRun{RunId: "test", BlockId: "office", Dir: dir, Goal: "Do it", Stage: stage, Attempt: 1, MaxAttempts: maxAttempts,
+		Team: team, Worktree: worktreePath(dir), Branch: "office/do-it-1", BaseCommit: base}
+	if err := prepareWorktree(context.Background(), run); err != nil {
+		t.Fatal(err)
+	}
+	return makeRunState(run)
+}
+
+func callTool(rs *runState, agentId string, tool string, args toolArgs) error {
+	_, _, err := rs.handleTool(rs.run, agentId, tool, args)
+	return err
+}
+
+func setTurn(rs *runState, agentId string) {
+	rs.run.TurnAgentId = agentId
+	rs.agents[agentId].launched = true
+}
+
+func TestOnlyTheAgentOnTurnCanReport(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Reviewing)
+	setTurn(rs, wshrpc.OfficeRole_Reviewer)
+	approved := true
+	args := toolArgs{Summary: "fine", Approved: &approved}
+	if err := callTool(rs, wshrpc.OfficeRole_Builder, Tool_SubmitReview, args); err == nil {
+		t.Fatal("the builder approved its own work")
+	}
+	if err := callTool(rs, wshrpc.OfficeRole_Reviewer, Tool_SubmitWork, args); err == nil {
+		t.Fatal("submit_work was accepted during the review")
+	}
+	if err := callTool(rs, wshrpc.OfficeRole_Reviewer, Tool_SubmitReview, args); err != nil {
+		t.Fatal(err)
+	}
+	if err := callTool(rs, wshrpc.OfficeRole_Reviewer, Tool_SubmitReview, args); err == nil {
+		t.Fatal("a second review was accepted")
+	}
+}
+
+func TestPlanNeedsTheUser(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Planning)
+	setTurn(rs, wshrpc.OfficeRole_Planner)
+	if err := callTool(rs, wshrpc.OfficeRole_Planner, Tool_SubmitPlan, toolArgs{Summary: "plan"}); err == nil {
+		t.Fatal("a plan without tasks was accepted")
+	}
+	plan := toolArgs{Summary: "plan", Tasks: []string{"a"}, Criteria: []string{"b"}}
+	if err := callTool(rs, wshrpc.OfficeRole_Planner, Tool_SubmitPlan, plan); err != nil {
+		t.Fatal(err)
+	}
+	if rs.run.Stage != wshrpc.OfficeStage_PlanApproval || rs.run.TurnAgentId != "" {
+		t.Fatalf("stage=%s turn=%s", rs.run.Stage, rs.run.TurnAgentId)
+	}
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Reject, " "); err == nil {
+		t.Fatal("an empty rejection was accepted")
+	}
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Approve, ""); err != nil {
+		t.Fatal(err)
+	}
+	if rs.run.Stage != wshrpc.OfficeStage_Building || rs.run.TurnAgentId != wshrpc.OfficeRole_Builder {
+		t.Fatalf("stage=%s turn=%s", rs.run.Stage, rs.run.TurnAgentId)
+	}
+}
+
+func TestCorrectionRoundsAreLimited(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Testing)
+	for round := 2; round <= maxAttempts; round++ {
+		rs.enterCorrection(rs.run, "The tests still fail", "log")
+		if rs.run.Stage != wshrpc.OfficeStage_Building || rs.run.Attempt != round {
+			t.Fatalf("round %d: stage=%s attempt=%d", round, rs.run.Stage, rs.run.Attempt)
+		}
+	}
+	rs.enterCorrection(rs.run, "The tests still fail", "log")
+	if rs.run.Stage != wshrpc.OfficeStage_Blocked {
+		t.Fatalf("expected blocked, got %s", rs.run.Stage)
+	}
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Continue, "use the other API"); err != nil {
+		t.Fatal(err)
+	}
+	if rs.run.Attempt != 1 || !strings.Contains(rs.run.Feedback, "use the other API") {
+		t.Fatalf("attempt=%d feedback=%q", rs.run.Attempt, rs.run.Feedback)
+	}
+}
+
+func TestDeliveryRetestsWhenFilesChanged(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Delivery)
+	ctx := context.Background()
+	file := filepath.Join(rs.run.Worktree, "a.txt")
+	os.WriteFile(file, []byte("one\n"), 0600)
+	tree, err := snapshotTree(ctx, rs.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs.run.TestedTree = tree
+	os.WriteFile(file, []byte("two\n"), 0600)
+	if newTree, _ := snapshotTree(ctx, rs.run); newTree == tree {
+		t.Fatal("the change was not noticed")
+	}
+	os.WriteFile(file, []byte("one\n"), 0600)
+	rs.deliver(rs.epoch)
+	run := rs.snapshot()
+	if run.Stage != wshrpc.OfficeStage_Done || run.Commit == run.BaseCommit {
+		t.Fatalf("stage=%s interrupted=%s", run.Stage, run.Interrupted)
+	}
+	if status, _ := gitLine(ctx, run.Dir, "status", "--porcelain"); status != "" {
+		t.Fatalf("the user's own folder was touched: %s", status)
+	}
+	if head, _ := gitLine(ctx, run.Dir, "rev-parse", "main"); head != run.BaseCommit {
+		t.Fatal("main moved")
+	}
+}
+
+func TestWorktreeWithLeftoversIsNotDiscarded(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Building)
+	file := filepath.Join(rs.run.Worktree, "left.txt")
+	os.WriteFile(file, []byte("work"), 0600)
+	next := cloneRun(rs.run)
+	next.Branch = "office/next-2"
+	if err := prepareWorktree(context.Background(), next); err == nil {
+		t.Fatal("expected an error")
+	}
+	eff, err := rs.cancel(rs.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eff(rs.epoch)
+	if rs.run.Commit == rs.run.BaseCommit || rs.run.Commit == "" {
+		t.Fatal("the unfinished work was not saved")
+	}
+	if err := prepareWorktree(context.Background(), next); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestartWaitsForTheUser(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Building)
+	setTurn(rs, wshrpc.OfficeRole_Builder)
+	rs.markRestarted()
+	if rs.run.Interrupted == "" {
+		t.Fatal("a running stage must be marked as interrupted")
+	}
+	if err := callTool(rs, wshrpc.OfficeRole_Builder, Tool_SubmitWork, toolArgs{Summary: "x"}); err == nil {
+		t.Fatal("an interrupted run accepted work")
+	}
+	if _, err := rs.userAction(rs.run, wshrpc.OfficeAction_Resume, ""); err != nil {
+		t.Fatal(err)
+	}
+	if rs.run.Interrupted != "" || rs.run.TurnAgentId != wshrpc.OfficeRole_Builder {
+		t.Fatalf("interrupted=%q turn=%s", rs.run.Interrupted, rs.run.TurnAgentId)
+	}
+}
+
+func TestRunUserCommand(t *testing.T) {
+	t.Setenv("SHELL", "/bin/bash")
+	dir := t.TempDir()
+	if result := runUserCommand(context.Background(), dir, "echo hi; exit 3", testTimeout); result.Passed || !strings.Contains(result.Output, "hi") {
+		t.Fatalf("%+v", result)
+	}
+	if result := runUserCommand(context.Background(), dir, "sleep 30", 1e9); result.Passed || result.DurationMs > 10000 {
+		t.Fatalf("the timeout didn't stop the command: %+v", result)
+	}
+}

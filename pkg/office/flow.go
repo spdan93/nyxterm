@@ -1,0 +1,441 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package office
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+)
+
+const (
+	testTimeout  = 20 * time.Minute
+	setupTimeout = 20 * time.Minute
+)
+
+func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
+	rs.epoch++
+	if rs.stageCancel != nil {
+		rs.stageCancel()
+	}
+	rs.stageCtx, rs.stageCancel = context.WithCancel(context.Background())
+	run.Stage = stage
+	run.Interrupted = ""
+	run.Blocked = ""
+	run.Question = nil
+	run.TurnAgentId = ""
+}
+
+func workDir(run *wshrpc.OfficeRun) string {
+	return filepath.Join(run.Worktree, filepath.FromSlash(run.SubDir))
+}
+
+// interrupt stops the current stage because something outside the workflow broke (git, a closed terminal). The
+// user can resume it.
+func (rs *runState) interrupt(epoch int, reason string) {
+	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+		rs.epoch++
+		run.Interrupted = reason
+		addLog(run, fromOffice, logBad, reason)
+		return nil, nil
+	})
+}
+
+func (rs *runState) enterPreparing(run *wshrpc.OfficeRun) effect {
+	rs.setStage(run, wshrpc.OfficeStage_Preparing)
+	return rs.prepare
+}
+
+func (rs *runState) prepare(epoch int) {
+	run := rs.snapshot()
+	ctx := rs.getStageCtx()
+	if err := prepareWorktree(ctx, run); err != nil {
+		rs.interrupt(epoch, fmt.Sprintf("Couldn't create the separate copy of the project: %v", err))
+		return
+	}
+	if run.SetupCmd != "" {
+		result := runUserCommand(ctx, workDir(run), run.SetupCmd, setupTimeout)
+		if !result.Passed {
+			rs.interrupt(epoch, fmt.Sprintf("The setup command (%s) failed:\n%s", run.SetupCmd, tailText(result.Output, 2000)))
+			return
+		}
+	}
+	var baseline *wshrpc.OfficeTestResult
+	if run.TestCmd != "" {
+		baseline = runUserCommand(ctx, workDir(run), run.TestCmd, testTimeout)
+	}
+	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.Tests = nil
+		if baseline == nil {
+			addLog(run, fromOffice, logBad, "There is no test command, so only the reviewer will check this work.")
+		} else {
+			run.Tests = []*wshrpc.OfficeTestResult{baseline}
+			if baseline.Passed {
+				addLog(run, fromOffice, logGood, "The tests pass before any change.")
+			} else {
+				addLog(run, fromOffice, logBad, "The tests already fail before any change. The work can only be delivered once they pass.")
+			}
+		}
+		return rs.enterPlanning(run, ""), nil
+	})
+}
+
+func (rs *runState) enterPlanning(run *wshrpc.OfficeRun, feedback string) effect {
+	rs.setStage(run, wshrpc.OfficeStage_Planning)
+	run.Feedback = feedback
+	return rs.giveTurn(run, wshrpc.OfficeRole_Planner)
+}
+
+func (rs *runState) enterBuilding(run *wshrpc.OfficeRun, feedback string) effect {
+	rs.setStage(run, wshrpc.OfficeStage_Building)
+	run.Feedback = feedback
+	return rs.giveTurn(run, wshrpc.OfficeRole_Builder)
+}
+
+func (rs *runState) enterTesting(run *wshrpc.OfficeRun) effect {
+	rs.setStage(run, wshrpc.OfficeStage_Testing)
+	return rs.runTests
+}
+
+func (rs *runState) enterReviewing(run *wshrpc.OfficeRun) effect {
+	rs.setStage(run, wshrpc.OfficeStage_Reviewing)
+	run.Feedback = ""
+	return rs.giveTurn(run, wshrpc.OfficeRole_Reviewer)
+}
+
+// enterCorrection sends the work back to the builder, or stops and calls the user when the rounds are used up.
+func (rs *runState) enterCorrection(run *wshrpc.OfficeRun, reason string, feedback string) effect {
+	if run.Attempt >= run.MaxAttempts {
+		rs.setStage(run, wshrpc.OfficeStage_Blocked)
+		run.Blocked = fmt.Sprintf("%s after %d rounds.", reason, run.Attempt)
+		run.Feedback = feedback
+		addLog(run, fromOffice, logBad, run.Blocked+" I stopped here so you can decide.")
+		return nil
+	}
+	run.Attempt++
+	return rs.enterBuilding(run, feedback)
+}
+
+func (rs *runState) runTests(epoch int) {
+	run := rs.snapshot()
+	ctx := rs.getStageCtx()
+	var result *wshrpc.OfficeTestResult
+	if run.TestCmd != "" {
+		result = runUserCommand(ctx, workDir(run), run.TestCmd, testTimeout)
+		result.Attempt = run.Attempt
+	}
+	tree, err := snapshotTree(ctx, run)
+	var stat string
+	if err == nil {
+		stat, err = diffStat(ctx, run, tree)
+	}
+	if err != nil {
+		rs.interrupt(epoch, fmt.Sprintf("Couldn't read the changes: %v", err))
+		return
+	}
+	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.TestedTree = tree
+		run.DiffStat = stat
+		if result != nil {
+			run.Tests = append(run.Tests, result)
+			if !result.Passed {
+				addLog(run, fromOffice, logBad, fmt.Sprintf("Tests failed (round %d of %d).", run.Attempt, run.MaxAttempts))
+				return rs.enterCorrection(run, "The tests still fail", fmt.Sprintf("The test command `%s` failed. End of its output:\n\n%s", run.TestCmd, result.Output)), nil
+			}
+			addLog(run, fromOffice, logGood, "Tests passed.")
+		}
+		if stat == "" {
+			return rs.enterCorrection(run, "Nothing was changed", "There are no changes in the project folder. Make sure you edit the files in your current folder."), nil
+		}
+		return rs.enterReviewing(run), nil
+	})
+}
+
+func (rs *runState) finishReview(epoch int, review *wshrpc.OfficeReview) {
+	tree, err := snapshotTree(context.Background(), rs.snapshot())
+	if err != nil {
+		rs.interrupt(epoch, fmt.Sprintf("Couldn't read the changes: %v", err))
+		return
+	}
+	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.Reviews = append(run.Reviews, review)
+		if !review.Approved {
+			return rs.enterCorrection(run, "The reviewer still asks for changes", formatReview(review)), nil
+		}
+		if tree != run.TestedTree {
+			addLog(run, fromOffice, logBad, "Files changed after the tests, so I'm running them again.")
+			return rs.enterTesting(run), nil
+		}
+		rs.setStage(run, wshrpc.OfficeStage_Delivery)
+		return nil, nil
+	})
+}
+
+func formatReview(review *wshrpc.OfficeReview) string {
+	text := "The reviewer asked for changes: " + review.Summary
+	for _, issue := range review.Issues {
+		text += "\n- " + issue
+	}
+	return text
+}
+
+func (rs *runState) deliver(epoch int) {
+	run := rs.snapshot()
+	ctx := context.Background()
+	tree, err := snapshotTree(ctx, run)
+	if err == nil && tree != run.TestedTree {
+		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+			addLog(run, fromOffice, logBad, "Files changed after the tests, so I'm testing and reviewing again before delivering.")
+			return rs.enterTesting(run), nil
+		})
+		return
+	}
+	var commit string
+	if err == nil {
+		commit, err = commitWork(ctx, run, firstLine(run.Goal, 72), false)
+	}
+	if err != nil {
+		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+			run.Interrupted = fmt.Sprintf("Couldn't commit the work: %v", err)
+			addLog(run, fromOffice, logBad, run.Interrupted)
+			return nil, nil
+		})
+		return
+	}
+	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.Commit = commit
+		rs.setStage(run, wshrpc.OfficeStage_Done)
+		addLog(run, fromOffice, logGood, fmt.Sprintf("Delivered on branch %s.", run.Branch))
+		return rs.stopAgents(run), nil
+	})
+}
+
+// cancel keeps the work: whatever is in the worktree is committed on the office branch, which also leaves the
+// worktree clean for the next run.
+func (rs *runState) cancel(run *wshrpc.OfficeRun) (effect, error) {
+	hadWorktree := run.Stage != wshrpc.OfficeStage_Preparing
+	rs.setStage(run, wshrpc.OfficeStage_Cancelled)
+	addLog(run, fromUser, "", "Cancelled.")
+	stop := rs.stopAgents(run)
+	return func(epoch int) {
+		stop(epoch)
+		if !hadWorktree {
+			return
+		}
+		snap := rs.snapshot()
+		commit, err := commitWork(context.Background(), snap, "WIP (cancelled): "+firstLine(snap.Goal, 50), true)
+		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+			if err != nil {
+				addLog(run, fromOffice, logBad, fmt.Sprintf("Couldn't save the unfinished work: %v. The files are still in %s.", err, run.Worktree))
+				return nil, nil
+			}
+			run.Commit = commit
+			if commit != run.BaseCommit {
+				addLog(run, fromOffice, "", fmt.Sprintf("The unfinished work is saved on branch %s.", run.Branch))
+			}
+			return nil, nil
+		})
+	}, nil
+}
+
+func (rs *runState) resume(run *wshrpc.OfficeRun) (effect, error) {
+	if run.Interrupted == "" {
+		return nil, fmt.Errorf("nothing to resume")
+	}
+	switch run.Stage {
+	case wshrpc.OfficeStage_Preparing:
+		return rs.enterPreparing(run), nil
+	case wshrpc.OfficeStage_Planning:
+		return rs.enterPlanning(run, run.Feedback), nil
+	case wshrpc.OfficeStage_Building:
+		return rs.enterBuilding(run, run.Feedback), nil
+	case wshrpc.OfficeStage_Testing:
+		return rs.enterTesting(run), nil
+	case wshrpc.OfficeStage_Reviewing:
+		return rs.enterReviewing(run), nil
+	}
+	return nil, fmt.Errorf("can't resume from %s", run.Stage)
+}
+
+func (rs *runState) userAction(run *wshrpc.OfficeRun, action string, text string) (effect, error) {
+	text = strings.TrimSpace(text)
+	switch {
+	case action == wshrpc.OfficeAction_Cancel && !isFinishedStage(run.Stage):
+		return rs.cancel(run)
+	case action == wshrpc.OfficeAction_Resume:
+		return rs.resume(run)
+	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
+		addLog(run, fromUser, logGood, "Plan approved.")
+		run.Attempt = 1
+		stopPlanner := rs.stopAgent(run, wshrpc.OfficeRole_Planner)
+		startBuilder := rs.enterBuilding(run, text)
+		return func(epoch int) {
+			stopPlanner(epoch)
+			startBuilder(epoch)
+		}, nil
+	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery:
+		run.Interrupted = ""
+		rs.epoch++
+		addLog(run, fromUser, logGood, "Delivery approved.")
+		return rs.deliver, nil
+	case text == "" && (action == wshrpc.OfficeAction_Reject || action == wshrpc.OfficeAction_Answer):
+		return nil, fmt.Errorf("write your message first")
+	case action == wshrpc.OfficeAction_Reject && run.Stage == wshrpc.OfficeStage_PlanApproval:
+		addLog(run, fromUser, "", text)
+		return rs.enterPlanning(run, "The user wants the plan changed: "+text), nil
+	case action == wshrpc.OfficeAction_Reject && run.Stage == wshrpc.OfficeStage_Delivery:
+		addLog(run, fromUser, "", text)
+		run.Attempt = 1
+		return rs.enterBuilding(run, "The user looked at the result and asks for changes: "+text), nil
+	case action == wshrpc.OfficeAction_Continue && run.Stage == wshrpc.OfficeStage_Blocked:
+		run.Attempt = 1
+		feedback := run.Feedback
+		if text != "" {
+			addLog(run, fromUser, "", text)
+			feedback += "\n\nGuidance from the user: " + text
+		}
+		return rs.enterBuilding(run, feedback), nil
+	case action == wshrpc.OfficeAction_Answer && run.Question != nil && run.Interrupted == "":
+		addLog(run, fromUser, "", text)
+		question := run.Question
+		run.Question = nil
+		run.Feedback = strings.TrimSpace(run.Feedback + fmt.Sprintf("\n\nYou asked the user: %s\nThe user answered: %s", question.Text, text))
+		return rs.wakeAgent(run, question.AgentId), nil
+	}
+	return nil, fmt.Errorf("this isn't possible right now")
+}
+
+func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
+	rs := mgr.getRun(data.RunId)
+	if rs == nil {
+		return nil, fmt.Errorf("run not found")
+	}
+	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		return rs.userAction(run, data.Action, data.Text)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rs.snapshot(), nil
+}
+
+const (
+	Tool_GetTask      = "get_task"
+	Tool_SubmitPlan   = "submit_plan"
+	Tool_SubmitWork   = "submit_work"
+	Tool_SubmitReview = "submit_review"
+	Tool_AskUser      = "ask_user"
+)
+
+const endTurnNote = " End your turn now; you'll get a message here if there is more to do."
+
+type toolArgs struct {
+	Summary  string   `json:"summary"`
+	Tasks    []string `json:"tasks"`
+	Criteria []string `json:"criteria"`
+	Approved *bool    `json:"approved"`
+	Issues   []string `json:"issues"`
+	Question string   `json:"question"`
+}
+
+func cleanList(items []string) []string {
+	var rtn []string
+	for _, item := range items {
+		if item = strings.TrimSpace(item); item != "" {
+			rtn = append(rtn, item)
+		}
+	}
+	return rtn
+}
+
+// CallTool handles what an agent sends through its MCP tools. Errors go back to the agent as text it can act on.
+func CallTool(data wshrpc.CommandOfficeToolData) (string, error) {
+	rs, agentId := mgr.findAgent(data.BlockId)
+	if rs == nil {
+		return "", fmt.Errorf("this terminal isn't part of an office")
+	}
+	var args toolArgs
+	if data.Args != "" {
+		if err := json.Unmarshal([]byte(data.Args), &args); err != nil {
+			return "", fmt.Errorf("invalid arguments: %w", err)
+		}
+	}
+	args.Summary = strings.TrimSpace(args.Summary)
+	var reply string
+	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		rs.agentSeen(run, agentId)
+		var eff effect
+		var err error
+		reply, eff, err = rs.handleTool(run, agentId, data.Tool, args)
+		return eff, err
+	})
+	return reply, err
+}
+
+func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool string, args toolArgs) (string, effect, error) {
+	isTurn := run.TurnAgentId == agentId && run.Interrupted == ""
+	if tool == Tool_GetTask {
+		if !isTurn {
+			return "There is no task for you right now." + endTurnNote, nil, nil
+		}
+		rs.agents[agentId].pending = false
+		return makeBrief(run, getAgent(run, agentId)), nil, nil
+	}
+	if !isTurn {
+		return "", nil, fmt.Errorf("it isn't your turn, so this was not recorded. Call get_task to see if there is work for you")
+	}
+	if run.Question != nil {
+		return "", nil, fmt.Errorf("you are waiting for the user's answer, so this was not recorded. End your turn")
+	}
+	if tool == Tool_AskUser {
+		question := strings.TrimSpace(args.Question)
+		if question == "" {
+			return "", nil, fmt.Errorf("question is required")
+		}
+		run.Question = &wshrpc.OfficeQuestion{AgentId: agentId, Text: question}
+		getAgent(run, agentId).Status = wshrpc.OfficeAgentStatus_NeedsYou
+		addLog(run, agentId, "", question)
+		return "The user will see your question. End your turn now; the answer arrives here as a new message.", nil, nil
+	}
+	if args.Summary == "" {
+		return "", nil, fmt.Errorf("summary is required")
+	}
+	switch {
+	case tool == Tool_SubmitPlan && run.Stage == wshrpc.OfficeStage_Planning:
+		plan := &wshrpc.OfficePlan{Summary: args.Summary, Tasks: cleanList(args.Tasks), Criteria: cleanList(args.Criteria)}
+		if len(plan.Tasks) == 0 || len(plan.Criteria) == 0 {
+			return "", nil, fmt.Errorf("tasks and criteria each need at least one item")
+		}
+		run.Plan = plan
+		addLog(run, agentId, "", plan.Summary)
+		rs.setStage(run, wshrpc.OfficeStage_PlanApproval)
+		return "Plan received. The user will review it." + endTurnNote, nil, nil
+	case tool == Tool_SubmitWork && run.Stage == wshrpc.OfficeStage_Building:
+		run.WorkSummary = args.Summary
+		addLog(run, agentId, "", args.Summary)
+		return "Work received. The office is running the tests." + endTurnNote, rs.enterTesting(run), nil
+	case tool == Tool_SubmitReview && run.Stage == wshrpc.OfficeStage_Reviewing:
+		if args.Approved == nil {
+			return "", nil, fmt.Errorf("approved is required")
+		}
+		review := &wshrpc.OfficeReview{Attempt: run.Attempt, Approved: *args.Approved, Summary: args.Summary, Issues: cleanList(args.Issues)}
+		if !review.Approved && len(review.Issues) == 0 {
+			return "", nil, fmt.Errorf("list at least one issue when you don't approve")
+		}
+		kind := logGood
+		if !review.Approved {
+			kind = logBad
+		}
+		addLog(run, agentId, kind, review.Summary)
+		run.TurnAgentId = ""
+		rs.epoch++
+		return "Review received." + endTurnNote, func(epoch int) { rs.finishReview(epoch, review) }, nil
+	}
+	return "", nil, fmt.Errorf("%s isn't available to you at this stage. Call get_task to see what is expected", tool)
+}

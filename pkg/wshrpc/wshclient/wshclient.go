@@ -572,6 +572,48 @@ func NotifySystemResumeCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) error {
 	return err
 }
 
+// command "officeaction", wshserver.OfficeActionCommand
+func OfficeActionCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeActionData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeRun, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeRun](w, "officeaction", data, opts)
+	return resp, err
+}
+
+// command "officediff", wshserver.OfficeDiffCommand
+func OfficeDiffCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "officediff", data, opts)
+	return resp, err
+}
+
+// command "officegetrun", wshserver.OfficeGetRunCommand
+func OfficeGetRunCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (*wshrpc.OfficeRun, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeRun](w, "officegetrun", data, opts)
+	return resp, err
+}
+
+// command "officehook", wshserver.OfficeHookCommand
+func OfficeHookCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeHookData, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "officehook", data, opts)
+	return err
+}
+
+// command "officeprojectinfo", wshserver.OfficeProjectInfoCommand
+func OfficeProjectInfoCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeProjectInfoData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeProjectInfo, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeProjectInfo](w, "officeprojectinfo", data, opts)
+	return resp, err
+}
+
+// command "officestart", wshserver.OfficeStartCommand
+func OfficeStartCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeStartData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeRun, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeRun](w, "officestart", data, opts)
+	return resp, err
+}
+
+// command "officetool", wshserver.OfficeToolCommand
+func OfficeToolCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeToolData, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "officetool", data, opts)
+	return resp, err
+}
+
 // command "path", wshserver.PathCommand
 func PathCommand(w *wshutil.WshRpc, data wshrpc.PathCommandData, opts *wshrpc.RpcOpts) (string, error) {
 	resp, err := sendRpcRequestCallHelper[string](w, "path", data, opts)

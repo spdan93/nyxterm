@@ -576,6 +576,48 @@ export class RpcApiType {
         return client.wshRpcCall("notifysystemresume", null, opts);
     }
 
+    // command "officeaction" [call]
+    OfficeActionCommand(client: WshClient, data: CommandOfficeActionData, opts?: RpcOpts): Promise<OfficeRun> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeaction", data, opts);
+        return client.wshRpcCall("officeaction", data, opts);
+    }
+
+    // command "officediff" [call]
+    OfficeDiffCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officediff", data, opts);
+        return client.wshRpcCall("officediff", data, opts);
+    }
+
+    // command "officegetrun" [call]
+    OfficeGetRunCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<OfficeRun> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officegetrun", data, opts);
+        return client.wshRpcCall("officegetrun", data, opts);
+    }
+
+    // command "officehook" [call]
+    OfficeHookCommand(client: WshClient, data: CommandOfficeHookData, opts?: RpcOpts): Promise<void> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officehook", data, opts);
+        return client.wshRpcCall("officehook", data, opts);
+    }
+
+    // command "officeprojectinfo" [call]
+    OfficeProjectInfoCommand(client: WshClient, data: CommandOfficeProjectInfoData, opts?: RpcOpts): Promise<OfficeProjectInfo> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeprojectinfo", data, opts);
+        return client.wshRpcCall("officeprojectinfo", data, opts);
+    }
+
+    // command "officestart" [call]
+    OfficeStartCommand(client: WshClient, data: CommandOfficeStartData, opts?: RpcOpts): Promise<OfficeRun> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officestart", data, opts);
+        return client.wshRpcCall("officestart", data, opts);
+    }
+
+    // command "officetool" [call]
+    OfficeToolCommand(client: WshClient, data: CommandOfficeToolData, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officetool", data, opts);
+        return client.wshRpcCall("officetool", data, opts);
+    }
+
     // command "path" [call]
     PathCommand(client: WshClient, data: PathCommandData, opts?: RpcOpts): Promise<string> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "path", data, opts);

@@ -81,5 +81,15 @@
                 "view": "processviewer"
             }
         }
+    },
+    "defwidget@office": {
+        "display:order": 0,
+        "icon": "building-user",
+        "label": "office",
+        "blockdef": {
+            "meta": {
+                "view": "office"
+            }
+        }
     }
 }

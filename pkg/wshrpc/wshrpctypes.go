@@ -113,6 +113,7 @@ type WshRpcInterface interface {
 
 	// remotes
 	WshRpcRemoteFileInterface
+	WshRpcOfficeInterface
 	WshRpcRemoteGitInterface
 	WshRpcRemoteSearchInterface
 	WshRpcRemoteGitOpsInterface

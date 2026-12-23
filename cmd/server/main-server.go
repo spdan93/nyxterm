@@ -22,6 +22,7 @@ import (
 	"github.com/spdan93/nyxterm/pkg/filebackup"
 	"github.com/spdan93/nyxterm/pkg/filestore"
 	"github.com/spdan93/nyxterm/pkg/jobcontroller"
+	"github.com/spdan93/nyxterm/pkg/office"
 	"github.com/spdan93/nyxterm/pkg/panichandler"
 	"github.com/spdan93/nyxterm/pkg/remote/fileshare/wshfs"
 	"github.com/spdan93/nyxterm/pkg/service"
@@ -339,6 +340,7 @@ func main() {
 	blocklogger.InitBlockLogger()
 	jobcontroller.InitJobController()
 	blockcontroller.InitBlockController()
+	office.Init()
 	err = wcore.InitBadgeStore()
 	if err != nil {
 		log.Printf("error initializing badge store: %v\n", err)

@@ -1,0 +1,179 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+// types and methods for the Office: a small team of coding agents driven through a fixed workflow
+package wshrpc
+
+import "context"
+
+const (
+	OfficeStage_Preparing    = "preparing"
+	OfficeStage_Planning     = "planning"
+	OfficeStage_PlanApproval = "planapproval"
+	OfficeStage_Building     = "building"
+	OfficeStage_Testing      = "testing"
+	OfficeStage_Reviewing    = "reviewing"
+	OfficeStage_Delivery     = "delivery"
+	OfficeStage_Blocked      = "blocked"
+	OfficeStage_Done         = "done"
+	OfficeStage_Cancelled    = "cancelled"
+)
+
+const (
+	OfficeRole_Planner  = "planner"
+	OfficeRole_Builder  = "builder"
+	OfficeRole_Reviewer = "reviewer"
+)
+
+const (
+	OfficeEngine_Claude = "claude"
+	OfficeEngine_Codex  = "codex"
+)
+
+const (
+	OfficeAgentStatus_Offline  = "offline"
+	OfficeAgentStatus_Starting = "starting"
+	OfficeAgentStatus_Working  = "working"
+	OfficeAgentStatus_Idle     = "idle"
+	OfficeAgentStatus_NeedsYou = "needsyou"
+)
+
+const (
+	OfficeAction_Approve  = "approve"
+	OfficeAction_Reject   = "reject"
+	OfficeAction_Answer   = "answer"
+	OfficeAction_Continue = "continue"
+	OfficeAction_Resume   = "resume"
+	OfficeAction_Cancel   = "cancel"
+)
+
+type WshRpcOfficeInterface interface {
+	OfficeGetRunCommand(ctx context.Context, blockId string) (*OfficeRun, error)
+	OfficeProjectInfoCommand(ctx context.Context, data CommandOfficeProjectInfoData) (*OfficeProjectInfo, error)
+	OfficeStartCommand(ctx context.Context, data CommandOfficeStartData) (*OfficeRun, error)
+	OfficeActionCommand(ctx context.Context, data CommandOfficeActionData) (*OfficeRun, error)
+	OfficeDiffCommand(ctx context.Context, runId string) (string, error)
+	OfficeToolCommand(ctx context.Context, data CommandOfficeToolData) (string, error)
+	OfficeHookCommand(ctx context.Context, data CommandOfficeHookData) error
+}
+
+type CommandOfficeProjectInfoData struct {
+	Dir string `json:"dir"`
+}
+
+type OfficeProjectInfo struct {
+	IsRepo   bool            `json:"isrepo"`
+	Root     string          `json:"root,omitempty"`
+	Branch   string          `json:"branch,omitempty"`
+	Dirty    bool            `json:"dirty,omitempty"`
+	TestCmd  string          `json:"testcmd,omitempty"`
+	SetupCmd string          `json:"setupcmd,omitempty"`
+	Engines  map[string]bool `json:"engines,omitempty"`
+	Team     []*OfficeAgent  `json:"team"`
+	Error    string          `json:"error,omitempty"`
+}
+
+type CommandOfficeStartData struct {
+	BlockId  string         `json:"blockid"`
+	TabId    string         `json:"tabid"`
+	Dir      string         `json:"dir"`
+	Goal     string         `json:"goal"`
+	TestCmd  string         `json:"testcmd,omitempty"`
+	SetupCmd string         `json:"setupcmd,omitempty"`
+	Team     []*OfficeAgent `json:"team"`
+}
+
+type CommandOfficeActionData struct {
+	RunId  string `json:"runid"`
+	Action string `json:"action"`
+	Text   string `json:"text,omitempty"`
+}
+
+type CommandOfficeToolData struct {
+	BlockId string `json:"blockid"`
+	Tool    string `json:"tool"`
+	Args    string `json:"args,omitempty"` // JSON object, as the agent sent it
+}
+
+type CommandOfficeHookData struct {
+	BlockId string `json:"blockid"`
+	Event   string `json:"event"`
+}
+
+type OfficeAgent struct {
+	Id      string `json:"id"`
+	Name    string `json:"name"`
+	Role    string `json:"role"`
+	Engine  string `json:"engine"`
+	Model   string `json:"model,omitempty"`
+	Persona string `json:"persona,omitempty"`
+	BlockId string `json:"blockid,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Says    string `json:"says,omitempty"`
+}
+
+type OfficePlan struct {
+	Summary  string   `json:"summary"`
+	Tasks    []string `json:"tasks"`
+	Criteria []string `json:"criteria"`
+}
+
+type OfficeTestResult struct {
+	Attempt    int    `json:"attempt"` // 0 is the baseline, before any change
+	Passed     bool   `json:"passed"`
+	Output     string `json:"output,omitempty"`
+	DurationMs int64  `json:"durationms"`
+}
+
+type OfficeReview struct {
+	Attempt  int      `json:"attempt"`
+	Approved bool     `json:"approved"`
+	Summary  string   `json:"summary"`
+	Issues   []string `json:"issues,omitempty"`
+}
+
+type OfficeQuestion struct {
+	AgentId string `json:"agentid"`
+	Text    string `json:"text"`
+}
+
+type OfficeLogEntry struct {
+	Ts   int64  `json:"ts"`
+	From string `json:"from"` // agent id, "office" or "user"
+	Text string `json:"text"`
+	Kind string `json:"kind,omitempty"` // "", "good" or "bad"
+}
+
+type OfficeRun struct {
+	RunId       string              `json:"runid"`
+	BlockId     string              `json:"blockid"`
+	TabId       string              `json:"tabid"`
+	Dir         string              `json:"dir"`
+	SubDir      string              `json:"subdir,omitempty"`
+	Goal        string              `json:"goal"`
+	TestCmd     string              `json:"testcmd,omitempty"`
+	SetupCmd    string              `json:"setupcmd,omitempty"`
+	Stage       string              `json:"stage"`
+	Interrupted string              `json:"interrupted,omitempty"` // why the current stage stopped, empty while it runs
+	Blocked     string              `json:"blocked,omitempty"`
+	Attempt     int                 `json:"attempt"`
+	MaxAttempts int                 `json:"maxattempts"`
+	Worktree    string              `json:"worktree,omitempty"`
+	Branch      string              `json:"branch,omitempty"`
+	BaseBranch  string              `json:"basebranch,omitempty"`
+	BaseCommit  string              `json:"basecommit,omitempty"`
+	TestedTree  string              `json:"testedtree,omitempty"`
+	Team        []*OfficeAgent      `json:"team"`
+	TurnAgentId string              `json:"turnagentid,omitempty"`
+	Feedback    string              `json:"feedback,omitempty"`
+	Plan        *OfficePlan         `json:"plan,omitempty"`
+	WorkSummary string              `json:"worksummary,omitempty"`
+	Tests       []*OfficeTestResult `json:"tests,omitempty"`
+	Reviews     []*OfficeReview     `json:"reviews,omitempty"`
+	Question    *OfficeQuestion     `json:"question,omitempty"`
+	DiffStat    string              `json:"diffstat,omitempty"`
+	Commit      string              `json:"commit,omitempty"`
+	Log         []*OfficeLogEntry   `json:"log,omitempty"`
+	CreatedTs   int64               `json:"createdts"`
+	UpdatedTs   int64               `json:"updatedts"`
+}

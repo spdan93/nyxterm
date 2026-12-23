@@ -1,0 +1,264 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package office
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha1"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/spdan93/nyxterm/pkg/util/shellutil"
+	"github.com/spdan93/nyxterm/pkg/wavebase"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+)
+
+const (
+	gitTimeout       = 60 * time.Second
+	commitTimeout    = 5 * time.Minute
+	maxOutputTail    = 8 * 1024
+	maxDiffBytes     = 400 * 1024
+	killWaitDelay    = 5 * time.Second
+	worktreeRootName = ".nyxterm-office"
+)
+
+var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)`)
+var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+func runGit(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	cmd.WaitDelay = killWaitDelay
+	err := cmd.Run()
+	if err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = strings.TrimSpace(stdout.String())
+		}
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, tailText(msg, 2000))
+	}
+	return stdout.String(), nil
+}
+
+func gitLine(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := runGit(ctx, dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+func tailText(text string, maxLen int) string {
+	if len(text) <= maxLen {
+		return text
+	}
+	text = text[len(text)-maxLen:]
+	if idx := strings.IndexByte(text, '\n'); idx >= 0 && idx < len(text)-1 {
+		text = text[idx+1:]
+	}
+	return "[...]\n" + strings.ToValidUTF8(text, "")
+}
+
+type tailBuffer struct {
+	data []byte
+}
+
+func (tb *tailBuffer) Write(p []byte) (int, error) {
+	tb.data = append(tb.data, p...)
+	if len(tb.data) > 8*maxOutputTail {
+		tb.data = append([]byte(nil), tb.data[len(tb.data)-2*maxOutputTail:]...)
+	}
+	return len(p), nil
+}
+
+func (tb *tailBuffer) text() string {
+	text := ansiRe.ReplaceAllString(strings.ToValidUTF8(string(tb.data), ""), "")
+	return tailText(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")), maxOutputTail)
+}
+
+// The app doesn't inherit the PATH set up in the user's rc files (nvm, homebrew, ...), so commands go through
+// an interactive login shell, the same way they would run in a terminal.
+func userShellArgs(cmdStr string) []string {
+	return []string{shellutil.DetectLocalShellPath(), "-lic", cmdStr}
+}
+
+func runUserCommand(ctx context.Context, dir string, cmdStr string, timeout time.Duration) *wshrpc.OfficeTestResult {
+	ctx, cancelFn := context.WithTimeout(ctx, timeout)
+	defer cancelFn()
+	args := userShellArgs(cmdStr)
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "CI=1", "TERM=dumb")
+	output := &tailBuffer{}
+	cmd.Stdout = output
+	cmd.Stderr = output
+	cmd.WaitDelay = killWaitDelay
+	setupProcessGroup(cmd)
+	startTs := time.Now()
+	err := cmd.Run()
+	rtn := &wshrpc.OfficeTestResult{Passed: err == nil, DurationMs: time.Since(startTs).Milliseconds(), Output: output.text()}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		rtn.Output += fmt.Sprintf("\n[stopped after %s]", timeout)
+	} else if err != nil {
+		rtn.Output += fmt.Sprintf("\n[%v]", err)
+	}
+	rtn.Output = strings.TrimSpace(rtn.Output)
+	return rtn
+}
+
+func makeSlug(goal string) string {
+	slug := strings.Trim(slugRe.ReplaceAllString(foldAccents(strings.ToLower(goal)), "-"), "-")
+	if len(slug) > 40 {
+		slug = strings.Trim(slug[:40], "-")
+	}
+	if slug == "" {
+		return "task"
+	}
+	return slug
+}
+
+func foldAccents(text string) string {
+	return strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "ä", "a", "é", "e", "ê", "e", "è", "e", "í", "i", "ó", "o",
+		"ô", "o", "õ", "o", "ö", "o", "ú", "u", "ü", "u", "ç", "c", "ñ", "n").Replace(text)
+}
+
+// The path is stable per project because agents ask the user to trust each new folder they are opened in. It is
+// outside the data dir, which has a space in it on macOS and breaks many build tools.
+func worktreePath(repoRoot string) string {
+	sum := sha1.Sum([]byte(repoRoot))
+	return filepath.Join(wavebase.GetHomeDir(), worktreeRootName, fmt.Sprintf("%s-%x", filepath.Base(repoRoot), sum[:4]))
+}
+
+// prepareWorktree puts the project's office worktree on a new branch. It never discards anything: a worktree
+// that still has uncommitted changes is an error the user has to look at.
+func prepareWorktree(ctx context.Context, run *wshrpc.OfficeRun) error {
+	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
+	defer cancelFn()
+	if curBranch, err := gitLine(ctx, run.Worktree, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+		if curBranch == run.Branch {
+			return nil
+		}
+		status, err := gitLine(ctx, run.Worktree, "status", "--porcelain")
+		if err != nil {
+			return err
+		}
+		if status != "" {
+			return fmt.Errorf("the office folder %s has uncommitted changes from an earlier run on branch %s; commit or discard them there first", run.Worktree, curBranch)
+		}
+		_, err = runGit(ctx, run.Worktree, "checkout", "-b", run.Branch, run.BaseCommit)
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(run.Worktree), 0700); err != nil {
+		return err
+	}
+	runGit(ctx, run.Dir, "worktree", "prune")
+	_, err := runGit(ctx, run.Dir, "worktree", "add", "-b", run.Branch, run.Worktree, run.BaseCommit)
+	return err
+}
+
+// snapshotTree stages everything and returns the resulting tree id, which identifies the exact content that was
+// tested and reviewed.
+func snapshotTree(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
+	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
+	defer cancelFn()
+	if _, err := runGit(ctx, run.Worktree, "add", "-A"); err != nil {
+		return "", err
+	}
+	return gitLine(ctx, run.Worktree, "write-tree")
+}
+
+func diffStat(ctx context.Context, run *wshrpc.OfficeRun, tree string) (string, error) {
+	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
+	defer cancelFn()
+	return gitLine(ctx, run.Worktree, "diff", "--stat=100", run.BaseCommit, tree)
+}
+
+func fullDiff(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
+	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
+	defer cancelFn()
+	target := run.Commit
+	if target == "" {
+		target = run.TestedTree
+	}
+	if target == "" {
+		return "", nil
+	}
+	out, err := runGit(ctx, run.Worktree, "diff", "--no-color", "--no-ext-diff", run.BaseCommit, target)
+	if err != nil {
+		return "", err
+	}
+	if len(out) > maxDiffBytes {
+		out = strings.ToValidUTF8(out[:maxDiffBytes], "") + "\n[diff truncated]"
+	}
+	return out, nil
+}
+
+func commitWork(ctx context.Context, run *wshrpc.OfficeRun, message string, skipHooks bool) (string, error) {
+	ctx, cancelFn := context.WithTimeout(ctx, commitTimeout)
+	defer cancelFn()
+	if _, err := runGit(ctx, run.Worktree, "add", "-A"); err != nil {
+		return "", err
+	}
+	status, err := gitLine(ctx, run.Worktree, "status", "--porcelain")
+	if err != nil {
+		return "", err
+	}
+	if status != "" {
+		args := []string{"commit", "-q", "-m", message}
+		if skipHooks {
+			args = append(args, "--no-verify")
+		}
+		if _, err := runGit(ctx, run.Worktree, args...); err != nil {
+			return "", err
+		}
+	}
+	return gitLine(ctx, run.Worktree, "rev-parse", "HEAD")
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func guessCommands(dir string) (testCmd string, setupCmd string) {
+	if data, err := os.ReadFile(filepath.Join(dir, "package.json")); err == nil {
+		var pkg struct {
+			Scripts map[string]string `json:"scripts"`
+		}
+		json.Unmarshal(data, &pkg)
+		runner := "npm"
+		setupCmd = "npm install --no-package-lock"
+		if fileExists(filepath.Join(dir, "package-lock.json")) {
+			setupCmd = "npm ci"
+		}
+		if fileExists(filepath.Join(dir, "pnpm-lock.yaml")) {
+			runner, setupCmd = "pnpm", "pnpm install --frozen-lockfile"
+		} else if fileExists(filepath.Join(dir, "yarn.lock")) {
+			runner, setupCmd = "yarn", "yarn install"
+		}
+		script := pkg.Scripts["test"]
+		if script != "" && !strings.Contains(script, "no test specified") {
+			testCmd = runner + " test"
+		}
+		return testCmd, setupCmd
+	}
+	if fileExists(filepath.Join(dir, "go.mod")) {
+		return "go test ./...", ""
+	}
+	if fileExists(filepath.Join(dir, "Cargo.toml")) {
+		return "cargo test", ""
+	}
+	if fileExists(filepath.Join(dir, "pytest.ini")) || fileExists(filepath.Join(dir, "pyproject.toml")) {
+		return "pytest", ""
+	}
+	return "", ""
+}

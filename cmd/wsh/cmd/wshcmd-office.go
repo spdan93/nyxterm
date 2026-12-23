@@ -1,0 +1,185 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package cmd
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
+	"github.com/spf13/cobra"
+)
+
+const (
+	officeMcpDefaultProtocol = "2025-06-18"
+	officeRpcTimeoutMs       = 30000
+	officeMaxMcpLine         = 10 * 1024 * 1024
+)
+
+var officeFlagRole string
+
+var officeCmd = &cobra.Command{
+	Use:    "office",
+	Short:  "Used by agents running in a NyxTerm office",
+	Hidden: true,
+}
+
+var officeMcpCmd = &cobra.Command{
+	Use:     "mcp",
+	Short:   "MCP server that connects an agent to its office",
+	Args:    cobra.NoArgs,
+	RunE:    officeMcpRun,
+	PreRunE: preRunSetupRpcClient,
+}
+
+var officeHookCmd = &cobra.Command{
+	Use:   "hook [event]",
+	Short: "Report an agent's state to its office",
+	// codex appends its own JSON argument
+	Args:    cobra.MinimumNArgs(1),
+	RunE:    officeHookRun,
+	PreRunE: preRunSetupRpcClient,
+}
+
+func init() {
+	officeMcpCmd.Flags().StringVar(&officeFlagRole, "role", "", "the agent's role")
+	officeCmd.AddCommand(officeMcpCmd, officeHookCmd)
+	rootCmd.AddCommand(officeCmd)
+}
+
+type mcpRequest struct {
+	Id     json.RawMessage `json:"id,omitempty"`
+	Method string          `json:"method"`
+	Params struct {
+		ProtocolVersion string          `json:"protocolVersion"`
+		Name            string          `json:"name"`
+		Arguments       json.RawMessage `json:"arguments"`
+	} `json:"params"`
+}
+
+type mcpError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type mcpResponse struct {
+	JsonRpc string          `json:"jsonrpc"`
+	Id      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *mcpError       `json:"error,omitempty"`
+}
+
+func makeOfficeTool(name string, description string, readOnly bool, props map[string]any) map[string]any {
+	required := make([]string, 0, len(props))
+	for prop := range props {
+		if prop != "issues" {
+			required = append(required, prop)
+		}
+	}
+	return map[string]any{
+		"name": name, "description": description,
+		"inputSchema": map[string]any{"type": "object", "properties": props, "required": required},
+		"annotations": map[string]any{"readOnlyHint": readOnly, "destructiveHint": false, "openWorldHint": false},
+	}
+}
+
+func getOfficeTools(role string) []map[string]any {
+	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
+	list := func(desc string) map[string]any {
+		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
+	}
+	tools := []map[string]any{
+		makeOfficeTool("get_task", "Get your current task from the office. Call it whenever you are told there is something new.", true, map[string]any{}),
+		makeOfficeTool("ask_user", "Ask the user a question only they can answer. End your turn after calling it.", false,
+			map[string]any{"question": str("One clear question, with the options you see")}),
+	}
+	switch role {
+	case wshrpc.OfficeRole_Planner:
+		tools = append(tools, makeOfficeTool("submit_plan", "Hand in the plan for the user to approve.", false, map[string]any{
+			"summary":  str("What will be done and why, what is left out, and any risk"),
+			"tasks":    list("Tasks in order, each naming the files involved"),
+			"criteria": list("Acceptance criteria that can be checked"),
+		}))
+	case wshrpc.OfficeRole_Builder:
+		tools = append(tools, makeOfficeTool("submit_work", "Report that the work is ready for testing and review.", false,
+			map[string]any{"summary": str("What you changed, and anything you could not do")}))
+	case wshrpc.OfficeRole_Reviewer:
+		tools = append(tools, makeOfficeTool("submit_review", "Hand in your review.", false, map[string]any{
+			"approved": map[string]any{"type": "boolean", "description": "true only if every acceptance criterion is met"},
+			"summary":  str("Your conclusion in one or two sentences"),
+			"issues":   list("What must be fixed: file, problem and fix. Required when not approved"),
+		}))
+	}
+	return tools
+}
+
+func callOfficeTool(name string, args json.RawMessage) map[string]any {
+	reply, err := wshclient.OfficeToolCommand(RpcClient, wshrpc.CommandOfficeToolData{
+		BlockId: os.Getenv("NYXTERM_BLOCKID"), Tool: name, Args: string(args),
+	}, &wshrpc.RpcOpts{Timeout: officeRpcTimeoutMs})
+	if err != nil {
+		reply = err.Error()
+	}
+	return map[string]any{"content": []map[string]any{{"type": "text", "text": reply}}, "isError": err != nil}
+}
+
+func handleOfficeMcpRequest(req *mcpRequest) (any, *mcpError) {
+	switch req.Method {
+	case "initialize":
+		version := req.Params.ProtocolVersion
+		if version == "" {
+			version = officeMcpDefaultProtocol
+		}
+		sendOfficeHook("ready")
+		return map[string]any{
+			"protocolVersion": version,
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": "office", "version": "1"},
+		}, nil
+	case "ping":
+		return map[string]any{}, nil
+	case "tools/list":
+		return map[string]any{"tools": getOfficeTools(officeFlagRole)}, nil
+	case "tools/call":
+		return callOfficeTool(req.Params.Name, req.Params.Arguments), nil
+	}
+	return nil, &mcpError{Code: -32601, Message: "method not found: " + req.Method}
+}
+
+func officeMcpRun(cmd *cobra.Command, args []string) error {
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 64*1024), officeMaxMcpLine)
+	encoder := json.NewEncoder(os.Stdout)
+	for scanner.Scan() {
+		var req mcpRequest
+		if err := json.Unmarshal(scanner.Bytes(), &req); err != nil {
+			encoder.Encode(mcpResponse{JsonRpc: "2.0", Id: json.RawMessage("null"), Error: &mcpError{Code: -32700, Message: "parse error"}})
+			continue
+		}
+		if len(req.Id) == 0 {
+			continue
+		}
+		result, mcpErr := handleOfficeMcpRequest(&req)
+		if err := encoder.Encode(mcpResponse{JsonRpc: "2.0", Id: req.Id, Result: result, Error: mcpErr}); err != nil {
+			return err
+		}
+	}
+	return scanner.Err()
+}
+
+func sendOfficeHook(event string) error {
+	return wshclient.OfficeHookCommand(RpcClient, wshrpc.CommandOfficeHookData{
+		BlockId: os.Getenv("NYXTERM_BLOCKID"), Event: event,
+	}, &wshrpc.RpcOpts{Timeout: officeRpcTimeoutMs})
+}
+
+func officeHookRun(cmd *cobra.Command, args []string) error {
+	if err := sendOfficeHook(args[0]); err != nil {
+		return fmt.Errorf("reporting to the office: %w", err)
+	}
+	return nil
+}

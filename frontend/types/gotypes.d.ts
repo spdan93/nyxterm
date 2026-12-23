@@ -350,6 +350,42 @@ declare global {
         parentoref: string;
     };
 
+    // wshrpc.CommandOfficeActionData
+    type CommandOfficeActionData = {
+        runid: string;
+        action: string;
+        text?: string;
+    };
+
+    // wshrpc.CommandOfficeHookData
+    type CommandOfficeHookData = {
+        blockid: string;
+        event: string;
+    };
+
+    // wshrpc.CommandOfficeProjectInfoData
+    type CommandOfficeProjectInfoData = {
+        dir: string;
+    };
+
+    // wshrpc.CommandOfficeStartData
+    type CommandOfficeStartData = {
+        blockid: string;
+        tabid: string;
+        dir: string;
+        goal: string;
+        testcmd?: string;
+        setupcmd?: string;
+        team: OfficeAgent[];
+    };
+
+    // wshrpc.CommandOfficeToolData
+    type CommandOfficeToolData = {
+        blockid: string;
+        tool: string;
+        args?: string;
+    };
+
     // wshrpc.CommandRemoteDisconnectFromJobManagerData
     type CommandRemoteDisconnectFromJobManagerData = {
         jobid: string;
@@ -1161,6 +1197,104 @@ declare global {
         "shell:inputempty"?: boolean;
         "shell:lastcmd"?: string;
         "shell:lastcmdexitcode"?: number;
+    };
+
+    // wshrpc.OfficeAgent
+    type OfficeAgent = {
+        id: string;
+        name: string;
+        role: string;
+        engine: string;
+        model?: string;
+        persona?: string;
+        blockid?: string;
+        status?: string;
+        says?: string;
+    };
+
+    // wshrpc.OfficeLogEntry
+    type OfficeLogEntry = {
+        ts: number;
+        from: string;
+        text: string;
+        kind?: string;
+    };
+
+    // wshrpc.OfficePlan
+    type OfficePlan = {
+        summary: string;
+        tasks: string[];
+        criteria: string[];
+    };
+
+    // wshrpc.OfficeProjectInfo
+    type OfficeProjectInfo = {
+        isrepo: boolean;
+        root?: string;
+        branch?: string;
+        dirty?: boolean;
+        testcmd?: string;
+        setupcmd?: string;
+        engines?: {[key: string]: boolean};
+        team: OfficeAgent[];
+        error?: string;
+    };
+
+    // wshrpc.OfficeQuestion
+    type OfficeQuestion = {
+        agentid: string;
+        text: string;
+    };
+
+    // wshrpc.OfficeReview
+    type OfficeReview = {
+        attempt: number;
+        approved: boolean;
+        summary: string;
+        issues?: string[];
+    };
+
+    // wshrpc.OfficeRun
+    type OfficeRun = {
+        runid: string;
+        blockid: string;
+        tabid: string;
+        dir: string;
+        subdir?: string;
+        goal: string;
+        testcmd?: string;
+        setupcmd?: string;
+        stage: string;
+        interrupted?: string;
+        blocked?: string;
+        attempt: number;
+        maxattempts: number;
+        worktree?: string;
+        branch?: string;
+        basebranch?: string;
+        basecommit?: string;
+        testedtree?: string;
+        team: OfficeAgent[];
+        turnagentid?: string;
+        feedback?: string;
+        plan?: OfficePlan;
+        worksummary?: string;
+        tests?: OfficeTestResult[];
+        reviews?: OfficeReview[];
+        question?: OfficeQuestion;
+        diffstat?: string;
+        commit?: string;
+        log?: OfficeLogEntry[];
+        createdts: number;
+        updatedts: number;
+    };
+
+    // wshrpc.OfficeTestResult
+    type OfficeTestResult = {
+        attempt: number;
+        passed: boolean;
+        output?: string;
+        durationms: number;
     };
 
     // wshrpc.PathCommandData

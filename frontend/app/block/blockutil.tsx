@@ -45,6 +45,9 @@ export function blockViewToIcon(view: string): string {
     if (view == "agents") {
         return "robot";
     }
+    if (view == "office") {
+        return "building-user";
+    }
     if (view == "blockgroup") {
         return "pen-to-square";
     }
@@ -75,6 +78,9 @@ export function blockViewToName(view: string): string {
     }
     if (view == "agents") {
         return "Agents";
+    }
+    if (view == "office") {
+        return "Office";
     }
     if (view == "blockgroup") {
         return "Editor";

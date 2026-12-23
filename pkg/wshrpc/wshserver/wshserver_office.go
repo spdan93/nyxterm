@@ -1,0 +1,39 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package wshserver
+
+import (
+	"context"
+
+	"github.com/spdan93/nyxterm/pkg/office"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+)
+
+func (ws *WshServer) OfficeGetRunCommand(ctx context.Context, blockId string) (*wshrpc.OfficeRun, error) {
+	return office.GetRunForBlock(blockId), nil
+}
+
+func (ws *WshServer) OfficeProjectInfoCommand(ctx context.Context, data wshrpc.CommandOfficeProjectInfoData) (*wshrpc.OfficeProjectInfo, error) {
+	return office.GetProjectInfo(ctx, data.Dir), nil
+}
+
+func (ws *WshServer) OfficeStartCommand(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.OfficeRun, error) {
+	return office.Start(ctx, data)
+}
+
+func (ws *WshServer) OfficeActionCommand(ctx context.Context, data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
+	return office.Act(data)
+}
+
+func (ws *WshServer) OfficeDiffCommand(ctx context.Context, runId string) (string, error) {
+	return office.GetDiff(ctx, runId)
+}
+
+func (ws *WshServer) OfficeToolCommand(ctx context.Context, data wshrpc.CommandOfficeToolData) (string, error) {
+	return office.CallTool(data)
+}
+
+func (ws *WshServer) OfficeHookCommand(ctx context.Context, data wshrpc.CommandOfficeHookData) error {
+	return office.HandleHook(data)
+}

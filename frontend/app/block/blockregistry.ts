@@ -10,6 +10,7 @@ import { PreviewModel } from "@/app/view/preview/preview-model";
 import { ProcessViewerViewModel } from "@/app/view/processviewer/processviewer";
 import { GitChangesViewModel } from "@/app/view/git/gitchanges";
 import { GitDiffViewModel } from "@/app/view/git/gitdiff";
+import { OfficeViewModel } from "@/app/view/office/office-model";
 import { ProjectExplorerViewModel } from "@/app/view/projectexplorer/projectexplorer-model";
 import { ProjectsViewModel } from "@/app/view/projects/projects";
 import { SysinfoViewModel } from "@/app/view/sysinfo/sysinfo";
@@ -41,6 +42,7 @@ BlockRegistry.set("gitdiff", GitDiffViewModel);
 BlockRegistry.set("projects", ProjectsViewModel);
 BlockRegistry.set("agents", AgentsViewModel);
 BlockRegistry.set("blockgroup", BlockGroupViewModel);
+BlockRegistry.set("office", OfficeViewModel);
 
 function makeDefaultViewModel(viewType: string): ViewModel {
     const viewModel: ViewModel = {

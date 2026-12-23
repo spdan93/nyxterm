@@ -1,0 +1,269 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+import type { BlockNodeModel } from "@/app/block/blocktypes";
+import { getBlockComponentModel, globalStore } from "@/app/store/global";
+import { modalsModel } from "@/app/store/modalmodel";
+import type { TabModel } from "@/app/store/tab-model";
+import { resolveTabDir } from "@/app/store/tabdir";
+import * as WOS from "@/app/store/wos";
+import { waveEventSubscribeSingle } from "@/app/store/wps";
+import { RpcApi } from "@/app/store/wshclientapi";
+import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { fireAndForget, isBlank } from "@/util/util";
+import * as jotai from "jotai";
+import { OfficeView } from "./office";
+import { isFinished } from "./office-util";
+
+const SlowRpcTimeoutMs = 30000;
+const ProjectInfoDebounceMs = 400;
+
+export type OfficeTab = "room" | "terminals" | "work";
+
+export type OfficeForm = {
+    dir: string;
+    goal: string;
+    testcmd: string;
+    setupcmd: string;
+    team: OfficeAgent[];
+};
+
+export class OfficeViewModel implements ViewModel {
+    viewType = "office";
+    blockId: string;
+    nodeModel: BlockNodeModel;
+    tabModel: TabModel;
+    unsubFns: (() => void)[] = [];
+    childNodeModels = new Map<string, BlockNodeModel>();
+    infoTimer: ReturnType<typeof setTimeout> = null;
+    infoSeq = 0;
+    // commands the user typed by hand must survive a refresh of the project's guesses
+    editedCmds = new Set<string>();
+
+    viewIcon = jotai.atom("building-user");
+    viewName = jotai.atom("Office");
+    noPadding = jotai.atom(true);
+    manageConnection = jotai.atom(false);
+
+    loadedAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
+    runAtom: jotai.PrimitiveAtom<OfficeRun> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeRun>;
+    formAtom: jotai.PrimitiveAtom<OfficeForm> = jotai.atom<OfficeForm>({
+        dir: "",
+        goal: "",
+        testcmd: "",
+        setupcmd: "",
+        team: [],
+    });
+    infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
+    composingAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
+    tabAtom: jotai.PrimitiveAtom<OfficeTab> = jotai.atom<OfficeTab>("room");
+    selectedAtom: jotai.PrimitiveAtom<string> = jotai.atom("planner");
+    busyAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
+    errorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
+    diffAtom: jotai.PrimitiveAtom<string> = jotai.atom(null) as jotai.PrimitiveAtom<string>;
+    showFormAtom: jotai.Atom<boolean>;
+
+    constructor({ blockId, nodeModel, tabModel }: ViewModelInitType) {
+        this.blockId = blockId;
+        this.nodeModel = nodeModel;
+        this.tabModel = tabModel;
+        this.showFormAtom = jotai.atom((get) => {
+            const run = get(this.runAtom);
+            return run == null || (isFinished(run) && get(this.composingAtom));
+        });
+        this.unsubFns.push(
+            waveEventSubscribeSingle({
+                eventType: "office:run",
+                scope: WOS.makeORef("block", blockId),
+                handler: (event) => this.setRun(event.data),
+            })
+        );
+        fireAndForget(() => this.load());
+    }
+
+    get viewComponent(): ViewComponent {
+        return OfficeView;
+    }
+
+    async load() {
+        try {
+            this.setRun(await RpcApi.OfficeGetRunCommand(TabRpcClient, this.blockId));
+        } catch (e) {
+            globalStore.set(this.errorAtom, String(e?.message ?? e));
+        }
+        globalStore.set(this.loadedAtom, true);
+        const run = globalStore.get(this.runAtom);
+        this.updateForm({ dir: run?.dir ?? this.getDefaultDir() });
+        fireAndForget(() => this.loadProjectInfo());
+    }
+
+    getDefaultDir(): string {
+        const tabId = this.tabModel?.tabId;
+        if (tabId == null) {
+            return "";
+        }
+        const tabMeta = globalStore.get(WOS.getWaveObjectAtom<Tab>(WOS.makeORef("tab", tabId)))?.meta;
+        const tabDir = resolveTabDir(null, tabMeta);
+        return isBlank(tabDir?.connection) ? (tabDir?.dir ?? "") : "";
+    }
+
+    setRun(run: OfficeRun) {
+        const prev = globalStore.get(this.runAtom);
+        if (run == null || (prev != null && prev.runid === run.runid && prev.updatedts > run.updatedts)) {
+            return;
+        }
+        globalStore.set(this.runAtom, run);
+        if (!isBlank(run.turnagentid) && prev?.turnagentid !== run.turnagentid) {
+            globalStore.set(this.selectedAtom, run.turnagentid);
+        }
+        if (prev?.testedtree !== run.testedtree || prev?.commit !== run.commit) {
+            globalStore.set(this.diffAtom, null);
+        }
+    }
+
+    updateForm(changes: Partial<OfficeForm>) {
+        globalStore.set(this.formAtom, { ...globalStore.get(this.formAtom), ...changes });
+    }
+
+    setCmd(key: "testcmd" | "setupcmd", value: string) {
+        this.editedCmds.add(key);
+        this.updateForm({ [key]: value });
+    }
+
+    updateAgent(agentId: string, changes: Partial<OfficeAgent>) {
+        const team = globalStore.get(this.formAtom).team;
+        this.updateForm({ team: team.map((agent) => (agent.id === agentId ? { ...agent, ...changes } : agent)) });
+    }
+
+    setDir(dir: string) {
+        this.editedCmds.clear();
+        this.updateForm({ dir });
+        clearTimeout(this.infoTimer);
+        this.infoTimer = setTimeout(() => fireAndForget(() => this.loadProjectInfo()), ProjectInfoDebounceMs);
+    }
+
+    async loadProjectInfo() {
+        const seq = ++this.infoSeq;
+        const { dir } = globalStore.get(this.formAtom);
+        const info = await RpcApi.OfficeProjectInfoCommand(TabRpcClient, { dir }, { timeout: SlowRpcTimeoutMs });
+        if (seq !== this.infoSeq) {
+            return;
+        }
+        globalStore.set(this.infoAtom, info);
+        const form = globalStore.get(this.formAtom);
+        this.updateForm({
+            team: form.team.length > 0 ? form.team : info.team,
+            testcmd: this.editedCmds.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
+            setupcmd: this.editedCmds.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
+        });
+    }
+
+    async runBusy(fn: () => Promise<void>) {
+        if (globalStore.get(this.busyAtom)) {
+            return;
+        }
+        globalStore.set(this.busyAtom, true);
+        globalStore.set(this.errorAtom, "");
+        try {
+            await fn();
+        } catch (e) {
+            globalStore.set(this.errorAtom, String(e?.message ?? e));
+        } finally {
+            globalStore.set(this.busyAtom, false);
+        }
+    }
+
+    start() {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const form = globalStore.get(this.formAtom);
+                const run = await RpcApi.OfficeStartCommand(
+                    TabRpcClient,
+                    { ...form, blockid: this.blockId, tabid: this.tabModel?.tabId },
+                    { timeout: SlowRpcTimeoutMs }
+                );
+                globalStore.set(this.composingAtom, false);
+                globalStore.set(this.tabAtom, "room");
+                this.setRun(run);
+                this.updateForm({ goal: "" });
+            })
+        );
+    }
+
+    act(action: string, text?: string, onDone?: () => void) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const run = globalStore.get(this.runAtom);
+                this.setRun(await RpcApi.OfficeActionCommand(TabRpcClient, { runid: run.runid, action, text }));
+                onDone?.();
+            })
+        );
+    }
+
+    confirmCancel() {
+        modalsModel.pushModal("ConfirmModal", {
+            message: "Stop this goal? The agents close, and any unfinished work is kept on the office branch.",
+            okLabel: "Stop",
+            onOk: () => this.act("cancel"),
+        });
+    }
+
+    loadDiff() {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const run = globalStore.get(this.runAtom);
+                const diff = await RpcApi.OfficeDiffCommand(TabRpcClient, run.runid, { timeout: SlowRpcTimeoutMs });
+                globalStore.set(this.diffAtom, diff);
+            })
+        );
+    }
+
+    openTerminal(agentId: string) {
+        globalStore.set(this.selectedAtom, agentId);
+        globalStore.set(this.tabAtom, "terminals");
+    }
+
+    getChildNodeModel(agentId: string, childId: string): BlockNodeModel {
+        let nodeModel = this.childNodeModels.get(childId);
+        if (nodeModel != null) {
+            return nodeModel;
+        }
+        nodeModel = {
+            blockId: childId,
+            isFocused: jotai.atom(
+                (get) =>
+                    get(this.nodeModel.isFocused) &&
+                    get(this.tabAtom) === "terminals" &&
+                    get(this.selectedAtom) === agentId
+            ),
+            isMagnified: this.nodeModel.isMagnified,
+            onClose: () => fireAndForget(() => RpcApi.DeleteSubBlockCommand(TabRpcClient, { blockid: childId })),
+            focusNode: () => this.nodeModel.focusNode(),
+            toggleMagnify: () => this.nodeModel.toggleMagnify(),
+        };
+        this.childNodeModels.set(childId, nodeModel);
+        return nodeModel;
+    }
+
+    getActiveTerminalModel(): ViewModel {
+        if (globalStore.get(this.tabAtom) !== "terminals" || globalStore.get(this.showFormAtom)) {
+            return null;
+        }
+        const agent = globalStore.get(this.runAtom)?.team?.find((a) => a.id === globalStore.get(this.selectedAtom));
+        return isBlank(agent?.blockid) ? null : getBlockComponentModel(agent.blockid)?.viewModel;
+    }
+
+    giveFocus(): boolean {
+        return this.getActiveTerminalModel()?.giveFocus?.() ?? false;
+    }
+
+    keyDownHandler(e: WaveKeyboardEvent): boolean {
+        return this.getActiveTerminalModel()?.keyDownHandler?.(e) ?? false;
+    }
+
+    dispose() {
+        clearTimeout(this.infoTimer);
+        this.unsubFns.forEach((fn) => fn());
+        this.unsubFns = [];
+    }
+}
