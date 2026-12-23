@@ -11,6 +11,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { startMock } from "./mock.mjs";
 
 const require = createRequire(import.meta.url);
@@ -83,6 +84,22 @@ function getRun() {
         }
     }
     return null;
+}
+
+// The page draws terminals as pictures, so their text comes from what the app saved.
+function readTerminal(blockId) {
+    const db = new DatabaseSync(path.join(Home, "data dir", "db", "filestore.db"), { readOnly: true });
+    const rows = db
+        .prepare("SELECT data FROM db_file_data WHERE zoneid = ? AND name = 'term' ORDER BY partidx")
+        .all(blockId);
+    db.close();
+    const text = Buffer.concat(rows.map((row) => row.data)).toString("utf8");
+    return text
+        .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
+        .replace(/\x1b\[\d*C/g, " ")
+        .replace(/\x1b\[[\d;]*[Hf]/g, "\n")
+        .replace(/\x1b\[[\d;:?<>=]*[ !"$']*[@-~]|\x1b[()][A-Z0-9]|\x1b./g, "")
+        .replace(/\s*\n\s*/g, "\n");
 }
 
 async function waitFor(what, check, seconds) {
@@ -203,8 +220,15 @@ try {
         .catch(() => {});
     await sleep(1500);
     await shoot("failed-terminal");
+    // give the app time to save the last output
+    await sleep(6000);
+    for (const agent of getRun()?.team ?? []) {
+        if (agent.blockid) {
+            console.log(`--- terminal of ${agent.name} (${agent.status})\n`, readTerminal(agent.blockid).slice(-5000));
+        }
+    }
     console.log("--- on the screen\n", await page?.innerText("body").catch(() => ""));
-    console.log("--- end of the app's log\n", fs.readFileSync(path.join(OutDir, "app.log"), "utf8").slice(-6000));
+    console.log("--- end of the app's log\n", fs.readFileSync(path.join(OutDir, "app.log"), "utf8").slice(-1500));
 }
 for (const entry of getRun()?.log ?? []) {
     console.log(`  ${entry.from}: ${entry.text.slice(0, 300)}`);
