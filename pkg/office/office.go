@@ -42,8 +42,6 @@ const (
 	fromUser      = "user"
 	logGood       = "good"
 	logBad        = "bad"
-
-	defaultCostLimit = 15.0
 )
 
 // agentRuntime is what we know about an agent's terminal in this app session; it isn't persisted.
@@ -444,7 +442,7 @@ type officePrefs struct {
 }
 
 func loadPrefs() officePrefs {
-	rtn := officePrefs{CostLimit: defaultCostLimit}
+	var rtn officePrefs
 	data, err := os.ReadFile(filepath.Join(getOfficeDir(), prefsFileName))
 	if err == nil {
 		json.Unmarshal(data, &rtn)

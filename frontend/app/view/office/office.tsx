@@ -196,16 +196,25 @@ const TeamMemberForm = ({ model, agent }: { model: OfficeViewModel; agent: Offic
     );
 };
 
-const LimitInput = ({ value, onChange }: { value: number; onChange: (value: number) => void }) => (
-    <input
-        type="number"
-        min={0}
-        step="any"
-        className={InputClass}
-        value={Number.isFinite(value) ? value : ""}
-        onChange={(e) => onChange(e.target.valueAsNumber)}
-    />
-);
+// An empty field means no limit, which is 0 for the office.
+const LimitInput = ({ value, onChange }: { value: number; onChange: (value: number) => void }) => {
+    const [text, setText] = React.useState(value > 0 ? String(value) : "");
+    const shown = (parseFloat(text) || 0) === (value || 0) ? text : value > 0 ? String(value) : "";
+    return (
+        <input
+            type="number"
+            min={0}
+            step="any"
+            className={InputClass}
+            placeholder="No limit"
+            value={shown}
+            onChange={(e) => {
+                setText(e.target.value);
+                onChange(e.target.valueAsNumber || 0);
+            }}
+        />
+    );
+};
 
 const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
     const goals = jotai.useAtomValue(model.goalsAtom);
@@ -313,14 +322,11 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                                 model.act("setlimit", { costlimit: limit }, () => setLimit(null));
                             }}
                         >
-                            <span className="shrink-0">Cost limit (US$, 0 for none)</span>
+                            <span className="shrink-0">Cost limit in US$ (optional)</span>
                             <div className="w-24">
                                 <LimitInput value={limit ?? run.costlimit ?? 0} onChange={setLimit} />
                             </div>
-                            <button
-                                className={cn(PlainButton, "py-1 text-xs")}
-                                disabled={busy || limit == null || !Number.isFinite(limit)}
-                            >
+                            <button className={cn(PlainButton, "py-1 text-xs")} disabled={busy || limit == null}>
                                 Save
                             </button>
                         </form>
@@ -413,8 +419,8 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
             </label>
             <div className="max-w-80">
                 <Field
-                    label="Cost limit for this goal (US$)"
-                    hint="At this value the office stops and asks you. It counts what the API would charge, even on a plan. 0 means no limit."
+                    label="Cost limit for this goal in US$ (optional)"
+                    hint="Leave it empty to work without a limit. With one, the office stops and asks you when what the API would charge gets there."
                 >
                     <LimitInput value={form.costlimit} onChange={(costlimit) => model.updateForm({ costlimit })} />
                 </Field>
@@ -807,7 +813,7 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                 </>
             )}
             {ask.needsLimit && (
-                <Field label="New cost limit (US$, 0 for none)">
+                <Field label="New cost limit in US$ (empty for none)">
                     <LimitInput value={limit} onChange={setNewLimit} />
                 </Field>
             )}
@@ -823,9 +829,7 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
             <div className="flex flex-wrap gap-2">
                 <button
                     className={AccentButton}
-                    disabled={
-                        busy || (ask.main.needsText && isBlank(text)) || (ask.needsLimit && !Number.isFinite(limit))
-                    }
+                    disabled={busy || (ask.main.needsText && isBlank(text))}
                     onClick={() => send(ask.main.action)}
                 >
                     {ask.main.label}

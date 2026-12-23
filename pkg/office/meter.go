@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -31,6 +32,9 @@ const (
 	codexLaunchSlackMs = 5000
 	memoryStep         = 20 * 1024 * 1024
 )
+
+// the id goes into a command line, where a leading dash would make it an option
+var sessionIdRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
 
 var errNothingNew = errors.New("nothing new")
 
@@ -301,7 +305,7 @@ func findCodexSession(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, launchTs
 }
 
 func hasConversation(agent *wshrpc.OfficeAgent) bool {
-	return agent.SessionId != "" && fileExists(agent.Transcript)
+	return sessionIdRe.MatchString(agent.SessionId) && fileExists(agent.Transcript)
 }
 
 func sumAgentUsage(agent *wshrpc.OfficeAgent) {

@@ -221,6 +221,10 @@ func TestClaudeUsage(t *testing.T) {
 	if args, _ := makeClaudeArgs(rs.run, planner, t.TempDir(), resumePrompt); !strings.Contains(strings.Join(args, " "), "--resume s1 -- "+resumePrompt) {
 		t.Fatalf("%v", args)
 	}
+	planner.SessionId = "--dangerously-skip-permissions"
+	if hasConversation(planner) {
+		t.Fatal("an option was taken as a conversation id")
+	}
 	forgetSession(planner)
 	sumAgentUsage(planner)
 	if math.Abs(planner.Usage.CostUsd-0.6) > 1e-9 || hasConversation(planner) {
