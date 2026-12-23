@@ -15,17 +15,23 @@ import (
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
+// One folder for all tests, because work in the background can still save something when its test has ended.
+func TestMain(m *testing.M) {
+	dataDir, err := os.MkdirTemp("", "office-test")
+	if err != nil {
+		panic(err)
+	}
+	wavebase.DataHome_VarCache = dataDir
+	code := m.Run()
+	os.RemoveAll(dataDir)
+	os.Exit(code)
+}
+
 func makeTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
-	dataDir, err := os.MkdirTemp("", "office-test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// work in the background can still save something here when the test ends, which fails a t.TempDir
-	t.Cleanup(func() { os.RemoveAll(dataDir) })
-	wavebase.DataHome_VarCache = dataDir
+	os.RemoveAll(getOfficeDir())
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"}, {"config", "user.name", "Dev"}, {"config", "user.email", "dev@example.com"},
 		{"commit", "-q", "--allow-empty", "-m", "start"},
