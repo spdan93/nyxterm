@@ -36,6 +36,7 @@ export type OfficeForm = {
     autonomous: boolean;
     costlimit: number;
     maxactive: number;
+    fallback: string;
 };
 
 export class OfficeViewModel implements ViewModel {
@@ -67,6 +68,7 @@ export class OfficeViewModel implements ViewModel {
         autonomous: false,
         costlimit: 0,
         maxactive: 0,
+        fallback: "",
     });
     infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
     editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
@@ -277,6 +279,7 @@ export class OfficeViewModel implements ViewModel {
             autonomous: form.team.length > 0 ? form.autonomous : (info.autonomous ?? false),
             costlimit: form.team.length > 0 ? form.costlimit : info.costlimit,
             maxactive: form.team.length > 0 ? form.maxactive : info.maxactive,
+            fallback: form.team.length > 0 ? form.fallback : (info.fallback ?? ""),
             testcmd: this.editedCmds.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
             setupcmd: this.editedCmds.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
         });

@@ -64,7 +64,7 @@ func (rs *runState) acceptHire(run *wshrpc.OfficeRun) {
 	first := getAgentByRole(run, wshrpc.OfficeRole_Builder)
 	run.Team = append(run.Team, &wshrpc.OfficeAgent{
 		Id: hiredAgentId, Role: wshrpc.OfficeRole_Builder, Name: hiredName, Title: hiredTitle, Look: hiredLook, Persona: hiredPersona,
-		Engine: first.Engine, Model: first.Model, Status: wshrpc.OfficeAgentStatus_Offline,
+		Engine: first.Engine, Model: first.Model, Skills: first.Skills, Status: wshrpc.OfficeAgentStatus_Offline,
 	})
 	rs.agents[hiredAgentId] = &agentRuntime{}
 	run.Hire.State = wshrpc.OfficeHire_Accepted

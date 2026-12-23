@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,10 +46,12 @@ const (
 	// an agent that never reports that it stopped still gets its task after this long
 	pendingFallback = 30 * time.Second
 	// the first start in a new folder usually stops at a "do you trust this folder?" question
-	startupGrace   = 25 * time.Second
-	maxNudges      = 2
-	engineCacheTTL = 5 * time.Minute
-	dbTimeout      = 5 * time.Second
+	startupGrace = 25 * time.Second
+	// OpenCode downloads what plugins need the first time that it runs with one
+	opencodeStartupGrace = 150 * time.Second
+	maxNudges            = 2
+	engineCacheTTL       = 5 * time.Minute
+	dbTimeout            = 5 * time.Second
 )
 
 type engineCacheType struct {
@@ -68,14 +71,15 @@ func findEngines(ctx context.Context) map[string]bool {
 	ctx, cancelFn := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelFn()
 	rtn := make(map[string]bool)
-	for _, engine := range []string{wshrpc.OfficeEngine_Claude, wshrpc.OfficeEngine_Codex} {
+	for _, engine := range officeEngines {
 		args := userShellArgs("command -v " + engine)
 		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 		cmd.WaitDelay = time.Second
 		setupProcessGroup(cmd)
 		rtn[engine] = cmd.Run() == nil
 	}
-	if ctx.Err() == nil && rtn[wshrpc.OfficeEngine_Claude] && rtn[wshrpc.OfficeEngine_Codex] {
+	// a program that is missing may be installed at any moment, so only a full set is worth remembering for long
+	if ctx.Err() == nil && !slices.ContainsFunc(officeEngines, func(engine string) bool { return !rtn[engine] }) {
 		engineCache.engines = rtn
 		engineCache.ts = time.Now()
 	}
@@ -157,6 +161,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		args = append(args, permissions("default")...)
 		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit", "Agent", "Task")
 	}
+	args = append(args, "--tools", strings.Join(claudeTools(agent), ","))
 	for _, sub := range []string{"diff", "log", "show", "status"} {
 		allowed = append(allowed, fmt.Sprintf("Bash(git %s:*)", sub))
 	}
@@ -172,6 +177,19 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		args = append(args, "--resume", agent.SessionId)
 	}
 	return append(args, "--", prompt), nil
+}
+
+// claudeTools are the ones that each role needs. The full set is several times larger, and is read again with every
+// request.
+func claudeTools(agent *wshrpc.OfficeAgent) []string {
+	rtn := []string{"Bash", "Read", "WebSearch", "WebFetch"}
+	if agent.Role == wshrpc.OfficeRole_Builder {
+		rtn = append(rtn, "Edit", "Write", "NotebookEdit", "Agent")
+	}
+	if agent.Skills {
+		rtn = append(rtn, "Skill")
+	}
+	return rtn
 }
 
 func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt string) []string {
@@ -219,13 +237,18 @@ func writeLaunchScript(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt 
 	if err := os.MkdirAll(agentDir, 0700); err != nil {
 		return "", err
 	}
-	args := makeCodexArgs(run, agent, prompt)
-	if agent.Engine == wshrpc.OfficeEngine_Claude {
-		var err error
+	var args []string
+	var err error
+	switch agent.Engine {
+	case wshrpc.OfficeEngine_Claude:
 		args, err = makeClaudeArgs(run, agent, agentDir, prompt)
-		if err != nil {
-			return "", err
-		}
+	case wshrpc.OfficeEngine_OpenCode:
+		args, err = makeOpencodeArgs(run, agent, agentDir, prompt)
+	default:
+		args = makeCodexArgs(run, agent, prompt)
+	}
+	if err != nil {
+		return "", err
 	}
 	quoted := make([]string, len(args))
 	for idx, arg := range args {
@@ -236,6 +259,9 @@ func writeLaunchScript(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt 
 	if agent.Engine == wshrpc.OfficeEngine_Codex {
 		// newer versions share one background server, which would start our MCP server with another terminal's identity
 		script += "if codex --help 2>/dev/null | grep -q -e --no-daemon; then set -- --no-daemon \"$@\"; fi\n"
+	}
+	if agent.Engine == wshrpc.OfficeEngine_OpenCode {
+		script += "export OPENCODE_CONFIG_CONTENT=" + shQuote(makeOpencodeConfig(run, agent, agentDir)) + "\n"
 	}
 	script += "exec " + quoted[0] + " \"$@\"\n"
 	scriptPath := filepath.Join(agentDir, "launch.sh")
@@ -363,7 +389,11 @@ func (rs *runState) notifyAgent(run *wshrpc.OfficeRun, agentId string, prompt st
 				rs.launchFailed(launchId, agentId, fmt.Sprintf("Couldn't open the terminal of %s: %v", agent.Name, err))
 				return
 			}
-			time.Sleep(startupGrace)
+			if agent.Engine == wshrpc.OfficeEngine_OpenCode {
+				time.Sleep(opencodeStartupGrace)
+			} else {
+				time.Sleep(startupGrace)
+			}
 			rs.flagSilentStart(launchId, agentId)
 		}
 	}

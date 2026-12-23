@@ -34,7 +34,7 @@ const (
 )
 
 // the id goes into a command line, where a leading dash would make it an option
-var sessionIdRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
+var sessionIdRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 var errNothingNew = errors.New("nothing new")
 
@@ -140,9 +140,12 @@ func (ur *usageReader) read() error {
 			return err
 		}
 		ur.offset += int64(len(line))
-		if ur.engine == wshrpc.OfficeEngine_Claude {
+		switch ur.engine {
+		case wshrpc.OfficeEngine_Claude:
 			ur.readClaudeLine(line)
-		} else {
+		case wshrpc.OfficeEngine_OpenCode:
+			ur.readOpencodeLine(line)
+		default:
 			ur.readCodexLine(line)
 		}
 	}
@@ -360,6 +363,11 @@ func (rs *runState) handleStatusLine(agentId string, text string) error {
 	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		agent := getAgent(run, agentId)
 		sameSession := agent.SessionId == status.SessionId && agent.Transcript == status.Transcript
+		if agent.Engine != wshrpc.OfficeEngine_Claude {
+			// the cost is in the file with the tokens
+			setSession(agent, status.SessionId, status.Transcript)
+			return nil, nil
+		}
 		setLimits(run, wshrpc.OfficeEngine_Claude, status.Limits)
 		if sameSession && agent.SessionUsage != nil && agent.SessionUsage.CostUsd == status.CostUsd {
 			return nil, errNothingNew
@@ -403,6 +411,9 @@ func listSubagentFiles(agent *wshrpc.OfficeAgent, sinceTs int64) []string {
 	if agent.Engine == wshrpc.OfficeEngine_Claude {
 		files, _ := filepath.Glob(filepath.Join(strings.TrimSuffix(agent.Transcript, ".jsonl"), "subagents", "*.jsonl"))
 		return files
+	}
+	if agent.Engine != wshrpc.OfficeEngine_Codex {
+		return nil
 	}
 	var rtn []string
 	for _, path := range listCodexFiles(sinceTs) {

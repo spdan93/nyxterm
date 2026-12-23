@@ -407,6 +407,7 @@ type officePrefs struct {
 	Autonomous bool    `json:"autonomous"`
 	CostLimit  float64 `json:"costlimit"`
 	MaxActive  int     `json:"maxactive"`
+	Fallback   string  `json:"fallback,omitempty"`
 }
 
 func loadPrefs() officePrefs {
@@ -467,6 +468,9 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	rtn.Dirty = status != ""
 	rtn.TestCmd, rtn.SetupCmd = guessCommands(dir)
 	rtn.Engines = findEngines(ctx)
+	if prefs.Fallback != "" && rtn.Engines[prefs.Fallback] {
+		rtn.Fallback = prefs.Fallback
+	}
 	return rtn
 }
 
@@ -505,8 +509,11 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	}
 	for _, agent := range team {
 		if !info.Engines[agent.Engine] {
-			return nil, fmt.Errorf("%s uses %s, which isn't installed on this computer", agent.Name, agent.Engine)
+			return nil, fmt.Errorf("%s uses %s, which isn't installed on this computer", agent.Name, engineNames[agent.Engine])
 		}
+	}
+	if err := checkFallback(data.Fallback, info.Engines); err != nil {
+		return nil, err
 	}
 	subDir, err := gitLine(ctx, wavebase.ExpandHomeDirSafe(strings.TrimSpace(data.Dir)), "rev-parse", "--show-prefix")
 	if err != nil {
@@ -525,7 +532,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch, BaseCommit: baseCommit,
-		Team: team, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, CreatedTs: now, OpenedTs: now,
+		Team: team, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, CreatedTs: now, OpenedTs: now,
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
@@ -535,7 +542,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		return nil, err
 	}
 	saveRoster(roster)
-	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: data.MaxActive})
+	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}

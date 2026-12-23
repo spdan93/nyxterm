@@ -38,6 +38,7 @@ import {
     isBusy,
     isFinished,
     isGoalFinished,
+    isPlanLimit,
     isWorking,
     MomentLabels,
     shellQuote,
@@ -75,7 +76,7 @@ const FindModels = ({ model }: { model: OfficeViewModel }) => {
             <button
                 type="button"
                 className={cn(PlainButton, "shrink-0 px-2 py-0.5 text-xs text-secondary")}
-                title="Ask Claude Code and Codex which models your accounts can use. Uses no tokens."
+                title="Ask the installed programs which models your accounts can use. Uses no tokens."
                 disabled={finding}
                 onClick={() => fireAndForget(() => model.findModels())}
             >
@@ -349,6 +350,27 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                         auto={info?.autoactive ?? 0}
                         onChange={(maxactive) => model.updateForm({ maxactive })}
                     />
+                </Field>
+            </div>
+            <div className="max-w-80">
+                <Field
+                    label="When the plan of a program runs out"
+                    hint="Everyone who used it goes on with the program you choose, for that goal only."
+                >
+                    <select
+                        className={cn(InputClass, "cursor-pointer")}
+                        value={form.fallback}
+                        onChange={(e) => model.updateForm({ fallback: e.target.value })}
+                    >
+                        <option value="">Stop and ask me</option>
+                        {Object.entries(EngineLabels)
+                            .filter(([key]) => info?.engines?.[key])
+                            .map(([key, label]) => (
+                                <option key={key} value={key}>
+                                    Go on with {label}
+                                </option>
+                            ))}
+                    </select>
                 </Field>
             </div>
             <div className="max-w-80">
@@ -789,7 +811,7 @@ const Stages = ({ run }: { run: OfficeRun }) => {
 type AskProps = {
     key: string;
     agentId?: string;
-    text: React.ReactNode;
+    text: string;
     placeholder?: string;
     main?: { label: string; action: string; needsText?: boolean };
     other?: { label: string; action: string; needsText?: boolean };
@@ -869,12 +891,17 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     const setTab = jotai.useSetAtom(model.tabAtom);
     const [text, setText] = React.useState("");
     const [newModel, setNewModel] = React.useState<string>(null);
+    const [newEngine, setNewEngine] = React.useState<string>(null);
+    const engines = jotai.useAtomValue(model.infoAtom)?.engines;
     const [newLimit, setNewLimit] = React.useState<number>(null);
     const stoppedAgent = ask.main?.action === "resume" ? run.team.find((agent) => agent.id === ask.agentId) : null;
     const onSent = () => {
         setText("");
         setNewModel(null);
+        setNewEngine(null);
     };
+    const engine = newEngine ?? stoppedAgent?.engine;
+    const isNewEngine = engine !== stoppedAgent?.engine;
     const limit = newLimit ?? run.costlimit * 2;
     const send = (action: string) =>
         model.act(
@@ -882,6 +909,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             {
                 text,
                 agentid: ask.agentId,
+                engine: isNewEngine ? engine : undefined,
                 model: stoppedAgent != null && newModel != null ? newModel : undefined,
                 costlimit: ask.needsLimit ? limit : undefined,
             },
@@ -907,11 +935,38 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     >
                         Open the terminal of {stoppedAgent.name}
                     </button>
+                    <Field
+                        label="Program"
+                        hint={
+                            isNewEngine
+                                ? `Everyone who uses ${EngineLabels[stoppedAgent.engine]} changes, until the end of this goal.`
+                                : isPlanLimit(ask.text)
+                                  ? "The plan ran out. You can go on with another program, or resume when it renews."
+                                  : undefined
+                        }
+                    >
+                        <select
+                            className={cn(InputClass, "cursor-pointer")}
+                            value={engine}
+                            onChange={(e) => {
+                                setNewEngine(e.target.value);
+                                setNewModel(null);
+                            }}
+                        >
+                            {Object.entries(EngineLabels)
+                                .filter(([key]) => key === stoppedAgent.engine || engines?.[key])
+                                .map(([key, label]) => (
+                                    <option key={key} value={key}>
+                                        {label}
+                                    </option>
+                                ))}
+                        </select>
+                    </Field>
                     <Field label={`Model of ${stoppedAgent.name}`}>
                         <ModelPicker
                             model={model}
-                            engine={stoppedAgent.engine}
-                            value={newModel ?? stoppedAgent.model ?? ""}
+                            engine={engine}
+                            value={newModel ?? (isNewEngine ? "" : (stoppedAgent.model ?? ""))}
                             onChange={setNewModel}
                         />
                     </Field>

@@ -340,10 +340,14 @@ func (rs *runState) withWorktree(eff effect) effect {
 	}
 }
 
-func (rs *runState) resume(run *wshrpc.OfficeRun, model *string) (effect, error) {
+func (rs *runState) resume(run *wshrpc.OfficeRun, engine string, model *string) (effect, error) {
 	agent := stoppedAgent(run)
 	if run.Interrupted == "" && agent == nil {
 		return nil, fmt.Errorf("nothing to resume")
+	}
+	var stops effect
+	if agent != nil && engine != "" && engine != agent.Engine {
+		stops = rs.switchEngine(run, agent.Engine, engine)
 	}
 	if agent != nil && model != nil && resolveModel(agent.Engine, *model) != agent.Model {
 		agent.Model = resolveModel(agent.Engine, *model)
@@ -352,10 +356,10 @@ func (rs *runState) resume(run *wshrpc.OfficeRun, model *string) (effect, error)
 	run.Interrupted = ""
 	run.Stopped = ""
 	if len(stageTurns(run)) > 0 {
-		return rs.restartTurns(run), nil
+		return joinEffects(stops, rs.restartTurns(run)), nil
 	}
 	eff, err := rs.enterAgain(run)
-	return joinEffects(rs.restartTurns(run), eff), err
+	return joinEffects(stops, rs.restartTurns(run), eff), err
 }
 
 // enterAgain starts a stage over that was stopped while the office itself was working.
@@ -397,7 +401,7 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case overLimit(run) && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
 		return nil, fmt.Errorf("this goal reached its cost limit. Raise the limit to go on")
 	case action == wshrpc.OfficeAction_Resume:
-		return rs.resume(run, model)
+		return rs.resume(run, data.Engine, model)
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
 		addLog(run, fromUser, logGood, "Plan approved.")
 		run.Attempt = 1
@@ -463,6 +467,11 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	if data.CostLimit != nil && *data.CostLimit < 0 {
 		return nil, fmt.Errorf("the cost limit can't be negative")
 	}
+	if data.Engine != "" {
+		if err := checkFallback(data.Engine, findEngines(context.Background())); err != nil {
+			return nil, err
+		}
+	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
 	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit}, data.Action)
@@ -495,7 +504,7 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	if data.Model != nil && stopped != nil {
+	if data.Model != nil && data.Engine == "" && stopped != nil {
 		saveAgentModel(stopped.Id, resolveModel(stopped.Engine, *data.Model))
 	}
 	return rs.snapshot(), nil

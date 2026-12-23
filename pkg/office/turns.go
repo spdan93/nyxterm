@@ -203,6 +203,10 @@ func (rs *runState) agentFailed(run *wshrpc.OfficeRun, agentId string, reason st
 		return nil
 	}
 	addLog(run, fromOffice, logBad, reason)
+	if run.Fallback != "" && run.Fallback != agent.Engine && isPlanLimit(reason) {
+		stops := rs.switchEngine(run, agent.Engine, run.Fallback)
+		return joinEffects(stops, rs.startWaiting(run))
+	}
 	if turn.Task != wshrpc.OfficeTask_Stage {
 		// a call of the leader is extra help, so the work doesn't wait for it
 		agent.Status = wshrpc.OfficeAgentStatus_Idle

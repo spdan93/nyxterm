@@ -33,6 +33,8 @@ type modelSource struct {
 	requests []string
 	// parse returns nil for lines that aren't the answer
 	parse func(line []byte) (*wshrpc.OfficeEngineModels, error)
+	// for a program that prints a plain list and ends, in place of requests and parse
+	parseAll func(output []byte) *wshrpc.OfficeEngineModels
 }
 
 var modelSources = map[string]modelSource{
@@ -51,6 +53,7 @@ var modelSources = map[string]modelSource{
 		},
 		parse: parseCodexModels,
 	},
+	wshrpc.OfficeEngine_OpenCode: {cmd: "exec opencode models --verbose", parseAll: parseOpencodeModels},
 }
 
 var modelsLock sync.Mutex
@@ -146,6 +149,17 @@ func queryModels(ctx context.Context, source modelSource) (*wshrpc.OfficeEngineM
 	cmd.Dir = getOfficeDir()
 	cmd.WaitDelay = time.Second
 	setupProcessGroup(cmd)
+	if source.parseAll != nil {
+		output, err := cmd.Output()
+		if err != nil {
+			return nil, err
+		}
+		rtn := source.parseAll(output)
+		if len(rtn.Models) == 0 {
+			return nil, fmt.Errorf("no account is connected. Run opencode auth login")
+		}
+		return rtn, nil
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

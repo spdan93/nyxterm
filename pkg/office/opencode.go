@@ -1,0 +1,135 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package office
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+)
+
+// OpenCode runs models of many companies with the accounts that the user connected in it. It has no hooks on the
+// command line, so a small plugin of ours reports to the office.
+
+const opencodePluginName = "office-plugin.js"
+
+//go:embed opencode-plugin.js
+var opencodePlugin string
+
+var opencodeModelRe = regexp.MustCompile(`(?m)^([^\s/{}"]+/[^\s{}"]+)\n\{`)
+
+// opencodePermissions is a list of rules where the last match wins.
+func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.RawMessage {
+	isBuilder := agent.Role == wshrpc.OfficeRole_Builder
+	action := func(allowed bool) string {
+		if allowed {
+			return "allow"
+		}
+		return "deny"
+	}
+	bash := `"allow"`
+	outside := "allow"
+	if !run.Autonomous {
+		outside = "ask"
+		bash = `{"*":"ask"`
+		for _, sub := range []string{"diff", "log", "show", "status"} {
+			bash += fmt.Sprintf(`,"git %s*":"allow"`, sub)
+		}
+		if isBuilder && run.TestCmd != "" {
+			bash += fmt.Sprintf(`,%s:"allow"`, jsonStr(run.TestCmd))
+		}
+		bash += "}"
+	}
+	// written by hand, because the order matters and Go sorts the keys of a map
+	return json.RawMessage(fmt.Sprintf(`{"*":"allow","edit":"%s","task":"%s","todowrite":"%s","skill":"%s","question":"deny","external_directory":"%s","bash":%s}`,
+		action(isBuilder), action(isBuilder), action(isBuilder), action(agent.Skills), outside, bash))
+}
+
+func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string) string {
+	build := map[string]any{}
+	if effort := agentEffort(run, agent); effort != "" {
+		build["variant"] = effort
+	}
+	pluginUrl := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(agentDir, opencodePluginName))}
+	return jsonStr(map[string]any{
+		"autoupdate":    false,
+		"share":         "disabled",
+		"default_agent": "build",
+		"instructions":  []string{filepath.Join(agentDir, "prompt.md")},
+		"plugin":        []string{pluginUrl.String()},
+		// a title for the conversation would be one more request
+		"agent": map[string]any{"build": build, "title": map[string]any{"disable": true}},
+		"mcp": map[string]any{"office": map[string]any{
+			"type": "local", "command": append([]string{getWshPath()}, makeMcpArgs(run, agent)...), "enabled": true,
+		}},
+	})
+}
+
+func makeOpencodeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string, prompt string) ([]string, error) {
+	settings := jsonStr(map[string]any{"wsh": getWshPath(), "dir": agentDir, "permission": opencodePermissions(run, agent)})
+	files := map[string]string{
+		opencodePluginName: "const Office = " + settings + ";\n" + opencodePlugin,
+		"prompt.md":        makeSystemPrompt(run, agent),
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(agentDir, name), []byte(content), 0600); err != nil {
+			return nil, err
+		}
+	}
+	args := []string{"opencode", "--prompt", prompt}
+	if agent.Model != "" {
+		args = append(args, "--model", agent.Model)
+	}
+	if hasConversation(agent) {
+		args = append(args, "--session", agent.SessionId)
+	}
+	return args, nil
+}
+
+// parseOpencodeModels reads the output of "opencode models --verbose": a line with the id and then its JSON.
+func parseOpencodeModels(output []byte) *wshrpc.OfficeEngineModels {
+	rtn := &wshrpc.OfficeEngineModels{}
+	for _, loc := range opencodeModelRe.FindAllSubmatchIndex(output, -1) {
+		var model struct {
+			Name         string `json:"name"`
+			ProviderId   string `json:"providerID"`
+			Status       string `json:"status"`
+			Capabilities struct {
+				ToolCall bool `json:"toolcall"`
+			} `json:"capabilities"`
+			Variants map[string]any `json:"variants"`
+		}
+		if json.NewDecoder(bytes.NewReader(output[loc[1]-1:])).Decode(&model) != nil || !model.Capabilities.ToolCall || model.Status == "deprecated" {
+			continue
+		}
+		item := &wshrpc.OfficeModel{Id: string(output[loc[2]:loc[3]]), Label: fmt.Sprintf("%s (%s)", model.Name, model.ProviderId)}
+		for effort := range model.Variants {
+			item.Efforts = append(item.Efforts, effort)
+		}
+		slices.Sort(item.Efforts)
+		rtn.Models = append(rtn.Models, item)
+	}
+	return rtn
+}
+
+func (ur *usageReader) readOpencodeLine(line []byte) {
+	var entry struct {
+		Input  int64   `json:"input"`
+		Cached int64   `json:"cached"`
+		Output int64   `json:"output"`
+		Cost   float64 `json:"cost"`
+	}
+	if json.Unmarshal(line, &entry) != nil {
+		return
+	}
+	addUsage(&ur.usage, &wshrpc.OfficeUsage{InputTokens: entry.Input, CachedTokens: entry.Cached, OutputTokens: entry.Output, CostUsd: entry.Cost})
+}

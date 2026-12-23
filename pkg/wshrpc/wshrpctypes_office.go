@@ -69,8 +69,9 @@ const (
 )
 
 const (
-	OfficeEngine_Claude = "claude"
-	OfficeEngine_Codex  = "codex"
+	OfficeEngine_Claude   = "claude"
+	OfficeEngine_Codex    = "codex"
+	OfficeEngine_OpenCode = "opencode"
 )
 
 const (
@@ -135,7 +136,8 @@ type OfficeProjectInfo struct {
 	// the user's last choice
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit"`
-	MaxActive  int     `json:"maxactive"`  // 0 for automatic
+	MaxActive  int     `json:"maxactive"` // 0 for automatic
+	Fallback   string  `json:"fallback,omitempty"`
 	AutoActive int     `json:"autoactive"` // what automatic means on this computer
 	Error      string  `json:"error,omitempty"`
 }
@@ -189,6 +191,7 @@ type CommandOfficeStartData struct {
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
 	MaxActive  int     `json:"maxactive,omitempty"` // agents working at once, 0 for automatic
+	Fallback   string  `json:"fallback,omitempty"`  // the program to go on with when a plan runs out, empty to stop and ask
 }
 
 type CommandOfficeActionData struct {
@@ -197,7 +200,9 @@ type CommandOfficeActionData struct {
 	Text    string `json:"text,omitempty"`
 	AgentId string `json:"agentid,omitempty"` // whose question is being answered
 	// a new model for the agent that stopped, used when resuming
-	Model     *string  `json:"model,omitempty"`
+	Model *string `json:"model,omitempty"`
+	// another program for everyone who uses the one that stopped, used when resuming
+	Engine    string   `json:"engine,omitempty"`
 	CostLimit *float64 `json:"costlimit,omitempty"`
 	MaxActive *int     `json:"maxactive,omitempty"`
 }
@@ -263,6 +268,7 @@ type OfficeAgent struct {
 	Engine  string   `json:"engine"`
 	Model   string   `json:"model,omitempty"`
 	Persona string   `json:"persona,omitempty"`
+	Skills  bool     `json:"skills,omitempty"` // may use the skills installed on this computer, which costs tokens
 	BlockId string   `json:"blockid,omitempty"`
 	Status  string   `json:"status,omitempty"`
 	Says    string   `json:"says,omitempty"`
@@ -393,6 +399,7 @@ type OfficeRun struct {
 	Autonomous  bool                `json:"autonomous,omitempty"`
 	Turns       []*OfficeTurn       `json:"turns,omitempty"`
 	MaxActive   int                 `json:"maxactive"` // agents working at once
+	Fallback    string              `json:"fallback,omitempty"`
 	Hire        *OfficeHire         `json:"hire,omitempty"`
 	Notes       []*OfficeNote       `json:"notes,omitempty"`
 	Messages    []*OfficeMessage    `json:"messages,omitempty"` // of the user, waiting for an answer

@@ -171,6 +171,9 @@ func (rs *runState) countChecks(blockId string, outputTs int64) string {
 		return ""
 	}
 	rt := rs.agents[agent.Id]
+	if agent.Engine == wshrpc.OfficeEngine_OpenCode && !rt.seen && time.Now().UnixMilli()-rt.launchTs < opencodeStartupGrace.Milliseconds() {
+		return ""
+	}
 	rt.quietChecks++
 	if outputTs != rt.outputTs {
 		rt.outputTs = outputTs

@@ -95,6 +95,7 @@ export function matchesPreset(team: OfficeAgent[], preset: TeamPreset): boolean 
 export const EngineLabels: Record<string, string> = {
     claude: "Claude Code",
     codex: "Codex",
+    opencode: "OpenCode",
 };
 
 const StatusLabels: Record<string, string> = {
@@ -104,6 +105,13 @@ const StatusLabels: Record<string, string> = {
     idle: "Free",
     needsyou: "Needs you",
 };
+
+// The same words the office looks for in the programs' errors.
+export function isPlanLimit(text: string): boolean {
+    return /(usage|session|weekly|5-hour|spending) limit|(hit|reached|exceeded) your [^.]{0,40}limit|quota|insufficient[ _](credits|balance|funds)|out of (credits|extra usage)|credit balance is too low/i.test(
+        text ?? ""
+    );
+}
 
 export type StageStep = { key: string; label: string; stages: string[] };
 
@@ -461,5 +469,8 @@ export function getModelErrors(models: OfficeModels): string {
 }
 
 export function findModel(engine: OfficeEngineModels, model: string): OfficeModel {
+    if (isBlank(model)) {
+        return null;
+    }
     return engine?.models?.find((item) => item.id === model || item.resolvedid === model);
 }

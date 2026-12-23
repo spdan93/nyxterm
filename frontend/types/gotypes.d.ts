@@ -357,6 +357,7 @@ declare global {
         text?: string;
         agentid?: string;
         model?: string;
+        engine?: string;
         costlimit?: number;
         maxactive?: number;
     };
@@ -397,6 +398,7 @@ declare global {
         autonomous?: boolean;
         costlimit?: number;
         maxactive?: number;
+        fallback?: string;
     };
 
     // wshrpc.CommandOfficeToolData
@@ -1231,6 +1233,7 @@ declare global {
         engine: string;
         model?: string;
         persona?: string;
+        skills?: boolean;
         blockid?: string;
         status?: string;
         says?: string;
@@ -1375,6 +1378,7 @@ declare global {
         autonomous?: boolean;
         costlimit: number;
         maxactive: number;
+        fallback?: string;
         autoactive: number;
         error?: string;
     };
@@ -1423,6 +1427,7 @@ declare global {
         autonomous?: boolean;
         turns?: OfficeTurn[];
         maxactive: number;
+        fallback?: string;
         hire?: OfficeHire;
         notes?: OfficeNote[];
         messages?: OfficeMessage[];

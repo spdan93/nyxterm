@@ -243,7 +243,7 @@ func agentMoments(agent *wshrpc.OfficeAgent) []string {
 }
 
 func cleanAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
-	if agent.Engine != wshrpc.OfficeEngine_Claude && agent.Engine != wshrpc.OfficeEngine_Codex {
+	if !slices.Contains(officeEngines, agent.Engine) {
 		return nil, fmt.Errorf("unknown agent program %q", agent.Engine)
 	}
 	persona := strings.TrimSpace(agent.Persona)
@@ -252,7 +252,7 @@ func cleanAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
 	}
 	return &wshrpc.OfficeAgent{
 		Id: agent.Role, Role: agent.Role, Name: firstLine(agent.Name, 24), Engine: agent.Engine,
-		Model: resolveModel(agent.Engine, agent.Model), Persona: persona, Out: agent.Out,
+		Model: resolveModel(agent.Engine, agent.Model), Persona: persona, Out: agent.Out, Skills: agent.Skills,
 		Status: wshrpc.OfficeAgentStatus_Offline,
 	}, nil
 }

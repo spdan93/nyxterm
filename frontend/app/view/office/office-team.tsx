@@ -219,6 +219,17 @@ const MemberEditor = ({
                     onChange={(e) => model.updateAgent(agent.id, { persona: e.target.value })}
                 />
             </Field>
+            {agent.engine !== "codex" && (
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        className="cursor-pointer"
+                        checked={agent.skills ?? false}
+                        onChange={(e) => model.updateAgent(agent.id, { skills: e.target.checked })}
+                    />
+                    Can use the skills installed on this computer. Uses more tokens.
+                </label>
+            )}
             <div className="flex flex-wrap gap-2">
                 <button type="button" className={PlainButton} onClick={() => model.closeEditor()}>
                     Close
