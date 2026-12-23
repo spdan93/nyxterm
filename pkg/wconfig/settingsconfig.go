@@ -52,6 +52,7 @@ type SettingsType struct {
 	AppFocusFollowsCursor      string `json:"app:focusfollowscursor,omitempty" jsonschema:"enum=off,enum=on,enum=term"`
 	AppTabBar                  string `json:"app:tabbar,omitempty" jsonschema:"enum=top,enum=left"`
 	AppTheme                   string `json:"app:theme,omitempty" jsonschema:"enum=dark,enum=light,enum=system"`
+	AppLanguage                string `json:"app:language,omitempty" jsonschema:"enum=en,enum=pt,enum=es"`
 
 	TermClear                  bool     `json:"term:*,omitempty"`
 	TermFontSize               float64  `json:"term:fontsize,omitempty"`

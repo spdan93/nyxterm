@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SubBlock } from "@/app/block/block";
+import { formatDecimal, languageAtom, t, tMessage } from "@/app/i18n/i18n";
 import { staticTabActiveAtom } from "@/app/store/tabactive";
-import { cn, fireAndForget, formatRelativeTime, HiddenPaneClass, isBlank, makeIconClass } from "@/util/util";
+import { cn, fireAndForget, HiddenPaneClass, isBlank, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
@@ -14,6 +15,7 @@ import {
     countTokens,
     countWorking,
     EngineLabels,
+    formatAgo,
     formatCost,
     formatDuration,
     formatMemory,
@@ -26,6 +28,7 @@ import {
     getGoalState,
     getHeadline,
     getLeader,
+    getModelErrors,
     getMonitorInfo,
     getRequestAction,
     getSpeakerName,
@@ -59,7 +62,8 @@ const Tabs: { key: OfficeTab; label: string }[] = [
 const FindModels = ({ model }: { model: OfficeViewModel }) => {
     const models = jotai.useAtomValue(model.modelsAtom);
     const finding = jotai.useAtomValue(model.findingModelsAtom);
-    const error = jotai.useAtomValue(model.modelsErrorAtom);
+    const requestError = jotai.useAtomValue(model.modelsErrorAtom);
+    const error = isBlank(requestError) ? getModelErrors(models) : tMessage(requestError);
     return (
         <div className="ml-auto flex min-w-0 items-center gap-2 text-xs text-muted">
             {!isBlank(error) ? (
@@ -68,19 +72,17 @@ const FindModels = ({ model }: { model: OfficeViewModel }) => {
                 </span>
             ) : (
                 models?.updatedts > 0 && (
-                    <span className="truncate">
-                        Models updated {formatRelativeTime(models.updatedts).toLowerCase()}
-                    </span>
+                    <span className="truncate">{t("Models updated {0}", formatAgo(models.updatedts))}</span>
                 )
             )}
             <button
                 type="button"
                 className={cn(PlainButton, "shrink-0 px-2 py-0.5 text-xs text-secondary")}
-                title="Ask the installed programs which models your accounts can use. Uses no tokens."
+                title={t("Ask the installed programs which models your accounts can use. Uses no tokens.")}
                 disabled={finding}
                 onClick={() => fireAndForget(() => model.findModels())}
             >
-                {finding ? "Finding models…" : "Find models"}
+                {t(finding ? "Finding models…" : "Find models")}
             </button>
         </div>
     );
@@ -96,7 +98,7 @@ const LimitInput = ({ value, onChange }: { value: number; onChange: (value: numb
             min={0}
             step="any"
             className={InputClass}
-            placeholder="No limit"
+            placeholder={t("No limit")}
             value={shown}
             onChange={(e) => {
                 setText(e.target.value);
@@ -122,7 +124,7 @@ const ActivePicker = ({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
     >
-        {auto != null && <option value={0}>Automatic ({auto} on this computer)</option>}
+        {auto != null && <option value={0}>{t("Automatic ({0} on this computer)", auto)}</option>}
         {Array.from({ length: MaxActiveAgents }, (_, i) => (
             <option key={i} value={i + 1}>
                 {i + 1}
@@ -138,8 +140,8 @@ const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
         return null;
     }
     return (
-        <section className="flex shrink-0 flex-col gap-1.5" aria-label="Saved goals">
-            <h3 className="text-sm font-medium">Saved goals</h3>
+        <section className="flex shrink-0 flex-col gap-1.5" aria-label={t("Saved goals")}>
+            <h3 className="text-sm font-medium">{t("Saved goals")}</h3>
             <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
                 {goals.map((goal) => (
                     <li key={goal.runid} className="flex items-center gap-3 rounded border border-border px-3 py-2">
@@ -151,8 +153,8 @@ const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
                                 <span className={cn(!isGoalFinished(goal) && "text-warning")}>
                                     {getGoalState(goal)}
                                 </span>{" "}
-                                · {goal.dir.split("/").pop()} · US$ {goal.costusd.toFixed(2)} ·{" "}
-                                {formatRelativeTime(goal.updatedts)}
+                                · {goal.dir.split("/").pop()} · US$ {formatDecimal(goal.costusd, 2)} ·{" "}
+                                {formatAgo(goal.updatedts)}
                             </div>
                         </div>
                         <button
@@ -161,7 +163,7 @@ const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
                             disabled={busy}
                             onClick={() => model.openGoal(goal.runid)}
                         >
-                            Open
+                            {t("Open")}
                         </button>
                     </li>
                 ))}
@@ -185,14 +187,15 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                 onClick={() => setOpen(!open)}
             >
                 <span className={cn("text-primary", share >= 0.8 && "text-warning")}>
-                    {formatCost(usage)}
-                    {run.costlimit > 0 && ` of ${run.costlimit.toFixed(2)}`}
+                    {run.costlimit > 0
+                        ? t("{0} of {1}", formatCost(usage), formatDecimal(run.costlimit, 2))
+                        : formatCost(usage)}
                 </span>
                 <span>{formatTokens(countTokens(usage))} tokens</span>
                 <span>{formatDuration(run.activems)}</span>
                 <span>{formatMemory(memory)}</span>
-                <span title="Agents working now, and how many can work at the same time">
-                    {countWorking(run)} of {run.maxactive} working
+                <span title={t("Agents working now, and how many can work at the same time")}>
+                    {t("{0} of {1} working", countWorking(run), run.maxactive)}
                 </span>
                 {run.limits?.map((item) => (
                     <span key={item.engine + item.window} className={cn(item.usedpct >= 80 && "text-warning")}>
@@ -206,12 +209,12 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                     <table className="w-full text-left">
                         <thead className="text-muted">
                             <tr>
-                                <th className="font-normal">Agent</th>
-                                <th className="font-normal">Cost</th>
-                                <th className="font-normal">New</th>
-                                <th className="font-normal">From cache</th>
-                                <th className="font-normal">Written</th>
-                                <th className="font-normal">Memory</th>
+                                <th className="font-normal">{t("Agent")}</th>
+                                <th className="font-normal">{t("Cost")}</th>
+                                <th className="font-normal">{t("New")}</th>
+                                <th className="font-normal">{t("From cache")}</th>
+                                <th className="font-normal">{t("Written")}</th>
+                                <th className="font-normal">{t("Memory")}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -228,13 +231,15 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                         </tbody>
                     </table>
                     <div className="text-muted">
-                        The cost is what the API would charge. On a plan you don&apos;t pay it; the plan percentages are
-                        what counts.
-                        {usage.noprice && " Some tokens come from a model without a known price, so they aren't in it."}
+                        {t(
+                            "The cost is what the API would charge. On a plan you don't pay it; the plan percentages are what counts."
+                        )}
+                        {usage.noprice &&
+                            ` ${t("Some tokens come from a model without a known price, so they aren't in it.")}`}
                     </div>
                     {!isFinished(run) && (
                         <label className="flex items-center gap-2">
-                            <span className="shrink-0">Agents working at the same time</span>
+                            <span className="shrink-0">{t("Agents working at the same time")}</span>
                             <ActivePicker
                                 value={run.maxactive}
                                 onChange={(maxactive) => model.act("setlimit", { maxactive })}
@@ -249,12 +254,12 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                                 model.act("setlimit", { costlimit: limit }, () => setLimit(null));
                             }}
                         >
-                            <span className="shrink-0">Cost limit in US$ (optional)</span>
+                            <span className="shrink-0">{t("Cost limit in US$ (optional)")}</span>
                             <div className="w-24">
                                 <LimitInput value={limit ?? run.costlimit ?? 0} onChange={setLimit} />
                             </div>
                             <button className={cn(PlainButton, "py-1 text-xs")} disabled={busy || limit == null}>
-                                Save
+                                {t("Save")}
                             </button>
                         </form>
                     )}
@@ -280,33 +285,37 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
             }}
         >
             <SavedGoals model={model} />
-            <Field label="Goal">
+            <Field label={t("Goal")}>
                 <textarea
                     className={cn(InputClass, "min-h-20 resize-y")}
                     autoFocus
-                    placeholder="What should the team deliver? Say how you will know it is right."
+                    placeholder={t("What should the team deliver? Say how you will know it is right.")}
                     value={form.goal}
                     onChange={(e) => model.updateForm({ goal: e.target.value })}
                 />
             </Field>
-            <Field label="Project folder">
+            <Field label={t("Project folder")}>
                 <input
                     className={cn(InputClass, "font-mono")}
-                    placeholder="/path/to/project"
+                    placeholder={t("/path/to/project")}
                     value={form.dir}
                     onChange={(e) => model.setDir(e.target.value)}
                 />
             </Field>
-            {!isBlank(form.dir) && !isBlank(info?.error) && <div className="text-xs text-warning">{info.error}</div>}
+            {!isBlank(form.dir) && !isBlank(info?.error) && (
+                <div className="text-xs text-warning">{tMessage(info.error)}</div>
+            )}
             {info?.isrepo && info.dirty && (
                 <div className="text-xs text-warning">
-                    This project has uncommitted changes. The team starts from the last commit and won't see them.
+                    {t(
+                        "This project has uncommitted changes. The team starts from the last commit and won't see them."
+                    )}
                 </div>
             )}
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
                 <Field
-                    label="Test command"
-                    hint="NyxTerm runs it after each round. The work only moves on when it passes."
+                    label={t("Test command")}
+                    hint={t("NyxTerm runs it after each round. The work only moves on when it passes.")}
                 >
                     <input
                         className={cn(InputClass, "font-mono")}
@@ -315,10 +324,10 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                         onChange={(e) => model.setCmd("testcmd", e.target.value)}
                     />
                 </Field>
-                <Field label="Setup command" hint="Runs once in the team's separate copy of the project.">
+                <Field label={t("Setup command")} hint={t("Runs once in the team's separate copy of the project.")}>
                     <input
                         className={cn(InputClass, "font-mono")}
-                        placeholder="Optional"
+                        placeholder={t("Optional")}
                         value={form.setupcmd}
                         onChange={(e) => model.setCmd("setupcmd", e.target.value)}
                     />
@@ -333,17 +342,18 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                     onChange={(e) => model.updateForm({ autonomous: e.target.checked })}
                 />
                 <span>
-                    Autonomous mode
-                    <span className={cn("block text-xs", form.autonomous ? "text-warning" : "text-muted")}>
-                        The agents run any command without asking you, with the same access to this computer that you
-                        have. You still approve the plan and the delivery.
+                    {t("Autonomous mode")}
+                    <span className={cn("flex text-xs", form.autonomous ? "text-warning" : "text-muted")}>
+                        {t(
+                            "The agents run any command without asking you, with the same access to this computer that you have. You still approve the plan and the delivery."
+                        )}
                     </span>
                 </span>
             </label>
             <div className="max-w-80">
                 <Field
-                    label="Agents working at the same time"
-                    hint="More of them finish sooner and use more memory. The others wait for a free place."
+                    label={t("Agents working at the same time")}
+                    hint={t("More of them finish sooner and use more memory. The others wait for a free place.")}
                 >
                     <ActivePicker
                         value={form.maxactive}
@@ -354,20 +364,20 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
             </div>
             <div className="max-w-80">
                 <Field
-                    label="When the plan of a program runs out"
-                    hint="Everyone who used it goes on with the program you choose, for that goal only."
+                    label={t("When the plan of a program runs out")}
+                    hint={t("Everyone who used it goes on with the program you choose, for that goal only.")}
                 >
                     <select
                         className={cn(InputClass, "cursor-pointer")}
                         value={form.fallback}
                         onChange={(e) => model.updateForm({ fallback: e.target.value })}
                     >
-                        <option value="">Stop and ask me</option>
+                        <option value="">{t("Stop and ask me")}</option>
                         {Object.entries(EngineLabels)
                             .filter(([key]) => info?.engines?.[key])
                             .map(([key, label]) => (
                                 <option key={key} value={key}>
-                                    Go on with {label}
+                                    {t("Go on with {0}", label)}
                                 </option>
                             ))}
                     </select>
@@ -375,24 +385,26 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
             </div>
             <div className="max-w-80">
                 <Field
-                    label="Cost limit for this goal in US$ (optional)"
-                    hint="Leave it empty to work without a limit. With one, the office stops and asks you when what the API would charge gets there."
+                    label={t("Cost limit for this goal in US$ (optional)")}
+                    hint={t(
+                        "Leave it empty to work without a limit. With one, the office stops and asks you when what the API would charge gets there."
+                    )}
                 >
                     <LimitInput value={form.costlimit} onChange={(costlimit) => model.updateForm({ costlimit })} />
                 </Field>
             </div>
-            {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
+            {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{tMessage(error)}</div>}
             <div className="flex items-center gap-2">
                 <button type="submit" className={AccentButton} disabled={!ready || busy}>
-                    {busy ? "Starting…" : "Start"}
+                    {t(busy ? "Starting…" : "Start")}
                 </button>
                 {run != null && (
                     <button type="button" className={PlainButton} onClick={() => model.openGoal(run.runid)}>
-                        Back
+                        {t("Back")}
                     </button>
                 )}
                 <span className="text-xs text-muted">
-                    The agents use the accounts already signed in on this computer.
+                    {t("The agents use the accounts already signed in on this computer.")}
                 </span>
             </div>
         </form>
@@ -471,10 +483,11 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
                     height={SceneHeight}
                     className="block h-full w-full rounded [image-rendering:pixelated]"
                     role="img"
-                    aria-label="Office with the agents"
+                    aria-label={t("Office with the agents")}
                 />
                 {run.team.map((agent) => {
-                    const bubble = getAgentBubble(run, agent) ?? (chat?.id === agent.id ? { text: chat.text } : null);
+                    const bubble =
+                        getAgentBubble(run, agent) ?? (chat?.id === agent.id ? { text: t(chat.text) } : null);
                     return (
                         <button
                             key={agent.id}
@@ -537,7 +550,7 @@ const TeamStrip = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) =
                         <span className="truncate text-secondary">{getStatusLabel(run, agent)}</span>
                         <span className="truncate text-muted">
                             {countTokens(agent.usage) === 0
-                                ? "Not used yet"
+                                ? t("Not used yet")
                                 : `${formatCost(agent.usage)}, ${formatTokens(countTokens(agent.usage))}`}
                         </span>
                     </span>
@@ -554,6 +567,7 @@ const AgentMonitor = ({ run, agent, visible }: { run: OfficeRun; agent: OfficeAg
     const frameRef = React.useRef(0);
     const tabActive = jotai.useAtomValue(staticTabActiveAtom);
     const shown = visible && tabActive;
+    const language = jotai.useAtomValue(languageAtom);
     React.useEffect(() => {
         if (!shown) {
             return;
@@ -571,7 +585,7 @@ const AgentMonitor = ({ run, agent, visible }: { run: OfficeRun; agent: OfficeAg
             draw();
         }, MonitorFrameMs);
         return () => clearInterval(timer);
-    }, [run, agent, shown]);
+    }, [run, agent, shown, language]);
     return (
         <canvas
             ref={canvasRef}
@@ -579,7 +593,7 @@ const AgentMonitor = ({ run, agent, visible }: { run: OfficeRun; agent: OfficeAg
             height={MonitorHeight}
             className="aspect-[640/380] w-full shrink-0 rounded border border-border"
             role="img"
-            aria-label={`The screen of ${agent.name}`}
+            aria-label={t("The screen of {0}", agent.name)}
         />
     );
 };
@@ -616,7 +630,7 @@ const AgentTerminals = ({ model, run }: { model: OfficeViewModel; run: OfficeRun
                     ))}
                 {isBlank(current?.blockid) && (
                     <div className="p-4 text-sm text-muted">
-                        {current?.name} hasn't started yet. The terminal opens on their first task.
+                        {t("{0} hasn't started yet. The terminal opens on their first task.", current?.name)}
                     </div>
                 )}
             </div>
@@ -650,14 +664,15 @@ const Opinions = ({ run }: { run: OfficeRun }) => {
         return null;
     }
     return (
-        <Section title="From the specialists">
+        <Section title={t("From the specialists")}>
             {opinions.map((opinion, idx) => (
                 <div key={idx} className="flex flex-col gap-1 text-secondary">
                     <div>
                         <span className="font-medium text-primary">{getSpeakerName(run, opinion.agentid)}</span>{" "}
                         <span className={cn("text-xs", opinion.verdict === "block" ? "text-warning" : "text-muted")}>
-                            {MomentLabels[opinion.moment]}
-                            {opinion.verdict === "block" && (opinion.overruled ? ", objection set aside" : ", objects")}
+                            {t(MomentLabels[opinion.moment])}
+                            {opinion.verdict === "block" &&
+                                `, ${t(opinion.overruled ? "objection set aside" : "objects")}`}
                         </span>
                         <div className="whitespace-pre-wrap">{opinion.summary}</div>
                     </div>
@@ -675,13 +690,13 @@ const Opinions = ({ run }: { run: OfficeRun }) => {
                                 className={cn(PlainButton, "self-start py-0.5 text-xs")}
                                 onClick={() => navigator.clipboard.writeText(opinion.document)}
                             >
-                                Copy
+                                {t("Copy")}
                             </button>
                         </div>
                     )}
                     {opinion.notes?.length > 0 && (
                         <details>
-                            <summary className="cursor-pointer text-xs text-muted">Notes to the team</summary>
+                            <summary className="cursor-pointer text-xs text-muted">{t("Notes to the team")}</summary>
                             <ul className="list-disc pl-5 text-xs">
                                 {opinion.notes.map((note, i) => (
                                     <li key={i}>{note}</li>
@@ -701,18 +716,18 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const diffLines = React.useMemo(() => (isBlank(diff) ? null : diff.split("\n")), [diff]);
     return (
         <div className="flex h-full flex-col gap-4 overflow-y-auto p-4 text-sm select-text">
-            <Section title="Goal">
+            <Section title={t("Goal")}>
                 <p className="whitespace-pre-wrap text-secondary">{run.goal}</p>
             </Section>
             {run.plan != null && (
-                <Section title="Plan">
+                <Section title={t("Plan")}>
                     <p className="whitespace-pre-wrap text-secondary">{run.plan.summary}</p>
                     <ol className="list-decimal pl-5 text-secondary">
                         {run.plan.tasks.map((task, idx) => (
                             <li key={idx}>{task}</li>
                         ))}
                     </ol>
-                    <div className="mt-1 text-xs text-muted">Done when</div>
+                    <div className="mt-1 text-xs text-muted">{t("Done when")}</div>
                     <ul className="list-disc pl-5 text-secondary">
                         {run.plan.criteria.map((item, idx) => (
                             <li key={idx}>{item}</li>
@@ -722,29 +737,29 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
             )}
             <Opinions run={run} />
             {run.tests?.length > 0 && (
-                <Section title="Tests">
+                <Section title={t("Tests")}>
                     {run.tests.map((test, idx) => (
                         <details key={idx}>
                             <summary className="cursor-pointer text-secondary">
-                                {test.attempt === 0 ? "Before any change" : `Round ${test.attempt}`}:{" "}
+                                {test.attempt === 0 ? t("Before any change") : t("Round {0}", test.attempt)}:{" "}
                                 <span className={test.passed ? "text-[#76c266]" : "text-error"}>
-                                    {test.passed ? "passed" : "failed"}
-                                </span>{" "}
-                                in {(test.durationms / 1000).toFixed(1)} s
+                                    {t(test.passed ? "passed" : "failed")}
+                                </span>
+                                , {formatDecimal(test.durationms / 1000, 1)} s
                             </summary>
                             <pre className="mt-1 max-h-60 overflow-auto rounded bg-black/30 p-2 font-mono text-xs whitespace-pre-wrap">
-                                {test.output || "(no output)"}
+                                {test.output || t("(no output)")}
                             </pre>
                         </details>
                     ))}
                 </Section>
             )}
             {run.reviews?.length > 0 && (
-                <Section title="Reviews">
+                <Section title={t("Reviews")}>
                     {run.reviews.map((review, idx) => (
                         <div key={idx} className="text-secondary">
                             <span className={review.approved ? "text-[#76c266]" : "text-warning"}>
-                                {review.approved ? "Approved" : "Changes requested"}
+                                {t(review.approved ? "Approved" : "Changes requested")}
                             </span>
                             : {review.summary}
                             {review.issues?.length > 0 && (
@@ -759,7 +774,7 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                 </Section>
             )}
             {!isBlank(run.diffstat) && (
-                <Section title="Changes">
+                <Section title={t("Changes")}>
                     <pre className="overflow-x-auto font-mono text-xs text-secondary">{run.diffstat}</pre>
                     {diffLines == null ? (
                         <button
@@ -767,7 +782,7 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                             disabled={busy}
                             onClick={() => model.loadDiff()}
                         >
-                            Show the code
+                            {t("Show the code")}
                         </button>
                     ) : (
                         <pre className="overflow-x-auto rounded bg-black/30 p-2 font-mono text-xs">
@@ -800,7 +815,7 @@ const Stages = ({ run }: { run: OfficeRun }) => {
                             !done && idx !== current && "border-border text-muted"
                         )}
                     >
-                        {step.label}
+                        {t(step.label)}
                     </div>
                 );
             })}
@@ -822,7 +837,14 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
     if (run.stage === "hiring") {
         const tasks = run.hire.tasks.map((number) => `${number}. ${run.plan?.tasks?.[number - 1] ?? ""}`).join("\n");
         return {
-            text: `${getSpeakerName(run, run.hire.askedby)} wants a second developer to work at the same time, on a separate copy of the project.\n\n${run.hire.reason}\n\nFor the second developer:\n${tasks}`,
+            text: [
+                t(
+                    "{0} wants a second developer to work at the same time, on a separate copy of the project.",
+                    getSpeakerName(run, run.hire.askedby)
+                ),
+                run.hire.reason,
+                `${t("For the second developer:")}\n${tasks}`,
+            ].join("\n\n"),
             placeholder: "Something the developers should know (optional)",
             main: { label: "Bring the second developer", action: "approve" },
             other: { label: "Go on without", action: "reject" },
@@ -838,7 +860,7 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
     }
     if (run.stage === "delivery") {
         return {
-            text: isBlank(run.interrupted) ? run.worksummary : run.interrupted,
+            text: isBlank(run.interrupted) ? run.worksummary : tMessage(run.interrupted),
             placeholder: "What should change in the work?",
             main: { label: "Approve delivery", action: "approve" },
             other: { label: "Ask for changes", action: "reject", needsText: true },
@@ -847,7 +869,7 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
     if (run.stage === "blocked") {
         const advice = run.opinions?.findLast((opinion) => opinion.moment === "stuck")?.summary;
         return {
-            text: isBlank(advice) ? run.blocked : `${run.blocked}\n\n${advice}`,
+            text: isBlank(advice) ? tMessage(run.blocked) : `${tMessage(run.blocked)}\n\n${advice}`,
             placeholder: "Guidance for the developer (optional)",
             main: { label: "Try again", action: "continue" },
             other: run.canaccept ? { label: "Accept as it is", action: "accept" } : undefined,
@@ -880,7 +902,7 @@ function getResumeAsk(run: OfficeRun, text: string): AskProps {
     return {
         key: "resume",
         agentId: getStoppedTurn(run)?.agentid ?? run.turns?.[0]?.agentid,
-        text,
+        text: tMessage(text),
         main: { label: "Resume", action: "resume" },
         needsLimit: overLimit,
     };
@@ -924,7 +946,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
                     onClick={() => setTab("work")}
                 >
-                    {run.stage === "planapproval" ? "Read the full plan" : "See the changes, tests and reviews"}
+                    {t(run.stage === "planapproval" ? "Read the full plan" : "See the changes, tests and reviews")}
                 </button>
             )}
             {stoppedAgent != null && (
@@ -933,15 +955,18 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                         className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
                         onClick={() => model.openTerminal(stoppedAgent.id)}
                     >
-                        Open the terminal of {stoppedAgent.name}
+                        {t("Open the terminal of {0}", stoppedAgent.name)}
                     </button>
                     <Field
-                        label="Program"
+                        label={t("Program")}
                         hint={
                             isNewEngine
-                                ? `Everyone who uses ${EngineLabels[stoppedAgent.engine]} changes, until the end of this goal.`
+                                ? t(
+                                      "Everyone who uses {0} changes, until the end of this goal.",
+                                      EngineLabels[stoppedAgent.engine]
+                                  )
                                 : isPlanLimit(ask.text)
-                                  ? "The plan ran out. You can go on with another program, or resume when it renews."
+                                  ? t("The plan ran out. You can go on with another program, or resume when it renews.")
                                   : undefined
                         }
                     >
@@ -962,7 +987,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                                 ))}
                         </select>
                     </Field>
-                    <Field label={`Model of ${stoppedAgent.name}`}>
+                    <Field label={t("Model of {0}", stoppedAgent.name)}>
                         <ModelPicker
                             model={model}
                             engine={engine}
@@ -973,7 +998,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 </>
             )}
             {ask.needsLimit && (
-                <Field label="New cost limit in US$ (empty for none)">
+                <Field label={t("New cost limit in US$ (empty for none)")}>
                     <LimitInput value={limit} onChange={setNewLimit} />
                 </Field>
             )}
@@ -981,7 +1006,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 <textarea
                     className={cn(InputClass, "resize-y")}
                     rows={2}
-                    placeholder={ask.placeholder}
+                    placeholder={t(ask.placeholder)}
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                 />
@@ -992,7 +1017,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     disabled={busy || (ask.main.needsText && isBlank(text))}
                     onClick={() => send(ask.main.action)}
                 >
-                    {ask.main.label}
+                    {t(ask.main.label)}
                 </button>
                 {ask.other != null && (
                     <button
@@ -1000,7 +1025,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                         disabled={busy || (ask.other.needsText && isBlank(text))}
                         onClick={() => send(ask.other.action)}
                     >
-                        {ask.other.label}
+                        {t(ask.other.label)}
                     </button>
                 )}
             </div>
@@ -1016,12 +1041,13 @@ const Delivered = ({ run }: { run: OfficeRun }) => {
     return (
         <div className="flex flex-col gap-1.5 rounded border border-border p-2.5 text-sm">
             <div>
-                The work is on branch <code className="font-mono text-xs break-all select-text">{run.branch}</code>.
-                Nothing was merged or pushed. To bring it in:
+                {t("The work is on this branch:")}{" "}
+                <code className="font-mono text-xs break-all select-text">{run.branch}</code>
             </div>
+            <div>{t("Nothing was merged or pushed. To bring it in:")}</div>
             <code className="rounded bg-black/30 p-1.5 font-mono text-xs break-all select-text">{cmd}</code>
             <button className={cn(PlainButton, "self-start")} onClick={() => navigator.clipboard.writeText(cmd)}>
-                Copy
+                {t("Copy")}
             </button>
         </div>
     );
@@ -1044,12 +1070,20 @@ const Request = ({ model, run, index }: { model: OfficeViewModel; run: OfficeRun
                     request.action === "newgoal" ? model.startNewGoal(text) : model.act(request.action, { text })
                 }
             >
-                {request.label}
+                {t(request.label)}
             </button>
-            {request.hint != null && <div className="text-xs text-muted">{request.hint}</div>}
+            {request.hint != null && <div className="text-xs text-muted">{t(request.hint)}</div>}
         </div>
     );
 };
+
+// What the user and the agents wrote stays as it is, except what a button wrote for the user.
+function getLogText(entry: OfficeLogEntry): string {
+    if (entry.from === "office") {
+        return tMessage(entry.text);
+    }
+    return entry.from === "user" ? t(entry.text) : entry.text;
+}
 
 const Log = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => (
     <>
@@ -1063,7 +1097,7 @@ const Log = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => (
                         entry.kind === "bad" && "text-warning"
                     )}
                 >
-                    {entry.text}
+                    {getLogText(entry)}
                 </span>
                 <Request model={model} run={run} index={idx} />
             </div>
@@ -1073,14 +1107,14 @@ const Log = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => (
 
 const TeamNotes = ({ notes, run }: { notes: TeamNote[]; run: OfficeRun }) => {
     if (notes.length === 0) {
-        return <div className="text-muted">The agents haven&apos;t written to each other yet.</div>;
+        return <div className="text-muted">{t("The agents haven't written to each other yet.")}</div>;
     }
     return (
         <>
             {notes.map((note, idx) => (
                 <div key={idx}>
                     <span className="font-medium text-accent-300">{getSpeakerName(run, note.from)}</span>{" "}
-                    <span className="text-xs text-muted">to {note.to}</span>
+                    <span className="text-xs text-muted">{t("to {0}", note.to)}</span>
                     <div className="whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]">{note.text}</div>
                 </div>
             ))}
@@ -1093,12 +1127,12 @@ function getChatStatus(run: OfficeRun, leader: OfficeAgent): string {
         return null;
     }
     if (isAnswering(run, leader)) {
-        return `${leader.name} is answering…`;
+        return t("{0} is answering…", leader.name);
     }
     if (!isBlank(run.interrupted)) {
-        return `${leader.name} answers when you resume.`;
+        return t("{0} answers when you resume.", leader.name);
     }
-    return `${leader.name} is busy with the work and answers along the way.`;
+    return t("{0} is busy with the work and answers along the way.", leader.name);
 }
 
 const ChatTabs: { key: ChatTab; label: string }[] = [
@@ -1132,7 +1166,7 @@ const Chat = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                         aria-pressed={tab === item.key}
                         onClick={() => setTab(item.key)}
                     >
-                        {item.label}
+                        {t(item.label)}
                         {item.key === "team" && notes.length > 0 && ` (${notes.length})`}
                     </button>
                 ))}
@@ -1140,7 +1174,7 @@ const Chat = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
             <div
                 ref={listRef}
                 className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-sm select-text"
-                aria-label="Messages"
+                aria-label={t("Messages")}
             >
                 {tab === "you" ? <Log model={model} run={run} /> : <TeamNotes notes={notes} run={run} />}
                 {tab === "you" && status != null && <div className="text-xs text-muted">{status}</div>}
@@ -1156,7 +1190,7 @@ const Chat = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                     <textarea
                         className={cn(InputClass, "min-w-0 flex-1 resize-none")}
                         rows={2}
-                        placeholder={`Write to the team. ${leader.name} answers.`}
+                        placeholder={t("Write to the team. {0} answers.", leader.name)}
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         onKeyDown={(e) => {
@@ -1168,7 +1202,7 @@ const Chat = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                         }}
                     />
                     <button type="submit" className={PlainButton} disabled={busy || isBlank(message)}>
-                        Send
+                        {t("Send")}
                     </button>
                 </form>
             )}
@@ -1189,9 +1223,9 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                     {run.autonomous && (
                         <span
                             className="shrink-0 rounded bg-warning/20 px-1.5 text-xs text-warning"
-                            title="The agents don't ask before running commands"
+                            title={t("The agents don't ask before running commands")}
                         >
-                            Autonomous
+                            {t("Autonomous")}
                         </span>
                     )}
                 </div>
@@ -1200,7 +1234,7 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                     <AskCard key={`${run.runid}:${ask.key}`} model={model} run={run} ask={ask} />
                 ))}
                 <Delivered run={run} />
-                {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
+                {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{tMessage(error)}</div>}
                 <div className="flex items-center gap-2 text-xs text-secondary">
                     <Portrait look={getAgentLook(agent)} className="h-8 w-8" />
                     <div className="min-w-0 flex-1 truncate">
@@ -1227,25 +1261,25 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                 {isBusy(run) && (
                     <button
                         className={StopButton}
-                        title="Close every agent now. The work stays, and you can resume."
+                        title={t("Close every agent now. The work stays, and you can resume.")}
                         onClick={() => model.stopAll()}
                     >
-                        Stop everything
+                        {t("Stop everything")}
                     </button>
                 )}
                 {!isWorking(run) && (
                     <button
                         className={isFinished(run) ? AccentButton : PlainButton}
-                        title="Close the agents and put this goal away. You can open it again from the lobby."
+                        title={t("Close the agents and put this goal away. You can open it again from the lobby.")}
                         disabled={busy}
                         onClick={() => model.act("lobby")}
                     >
-                        Back to lobby
+                        {t("Back to lobby")}
                     </button>
                 )}
                 {!isFinished(run) && (
                     <button className={PlainButton} onClick={() => model.confirmCancel()}>
-                        End goal
+                        {t("End goal")}
                     </button>
                 )}
             </div>
@@ -1270,7 +1304,7 @@ const RunView = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                         aria-pressed={tab === item.key}
                         onClick={() => setTab(item.key)}
                     >
-                        {item.label}
+                        {t(item.label)}
                     </button>
                 ))}
                 <FindModels model={model} />
@@ -1305,6 +1339,8 @@ export const OfficeView = ({ model }: ViewComponentProps<OfficeViewModel>) => {
     const loaded = jotai.useAtomValue(model.loadedAtom);
     const run = jotai.useAtomValue(model.runAtom);
     const showForm = jotai.useAtomValue(model.showFormAtom);
+    // every part below is drawn again with it, so they can use t()
+    jotai.useAtomValue(languageAtom);
     if (!loaded) {
         return (
             <div className="flex h-full w-full items-center justify-center text-muted">
@@ -1318,7 +1354,7 @@ export const OfficeView = ({ model }: ViewComponentProps<OfficeViewModel>) => {
             {showForm && (
                 <div className="absolute inset-0 flex flex-col">
                     <div className="flex shrink-0 items-center gap-2 border-b border-border p-1 pl-4 text-sm">
-                        Lobby
+                        {t("Lobby")}
                         <FindModels model={model} />
                     </div>
                     <GoalForm model={model} />

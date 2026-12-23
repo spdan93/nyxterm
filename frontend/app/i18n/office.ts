@@ -1,0 +1,466 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+import type { Texts } from "./i18n";
+
+// What the screen of the Office says. officeserver.ts has what comes from pkg/office.
+export const OfficeTexts: Texts = {
+    // moments
+    "Before the plan": { pt: "Antes do plano", es: "Antes del plan" },
+    "Decision about the plan": { pt: "Decisão sobre o plano", es: "Decisión sobre el plan" },
+    "After the plan": { pt: "Depois do plano", es: "Después del plan" },
+    "In the review": { pt: "Na revisão", es: "En la revisión" },
+    "At delivery": { pt: "Na entrega", es: "En la entrega" },
+    "Settling a disagreement": { pt: "Resolvendo uma discordância", es: "Resolviendo un desacuerdo" },
+    "When the work got stuck": { pt: "Quando o trabalho travou", es: "Cuando el trabajo se atascó" },
+    "Before the last round": { pt: "Antes da última rodada", es: "Antes de la última ronda" },
+
+    // headline
+    "is planning": { pt: "está planejando", es: "está planificando" },
+    "is preparing the plan": { pt: "está preparando o plano", es: "está preparando el plan" },
+    "is deciding about the plan": { pt: "está decidindo sobre o plano", es: "está decidiendo sobre el plan" },
+    "is preparing the work": { pt: "está preparando o trabalho", es: "está preparando el trabajo" },
+    "is checking the work": { pt: "está conferindo o trabalho", es: "está comprobando el trabajo" },
+    "is checking the delivery": { pt: "está conferindo a entrega", es: "está comprobando la entrega" },
+    "is settling a disagreement": { pt: "está resolvendo uma discordância", es: "está resolviendo un desacuerdo" },
+    "is looking at the options": { pt: "está avaliando as opções", es: "está valorando las opciones" },
+    "is looking at why the work came back": {
+        pt: "está vendo por que o trabalho voltou",
+        es: "está viendo por qué volvió el trabajo",
+    },
+    "is building": { pt: "está construindo", es: "está construyendo" },
+    "is joining the work of both developers": {
+        pt: "está juntando o trabalho dos dois devs",
+        es: "está uniendo el trabajo de los dos desarrolladores",
+    },
+    "is reviewing": { pt: "está revisando", es: "está revisando" },
+    "The planner": { pt: "Quem planeja", es: "Quien planifica" },
+    "A specialist": { pt: "Um especialista", es: "Un especialista" },
+    "The developer": { pt: "O dev", es: "El desarrollador" },
+    "The reviewer": { pt: "Quem revisa", es: "Quien revisa" },
+    "round {0} of {1}": { pt: "rodada {0} de {1}", es: "ronda {0} de {1}" },
+    "The office is stopped": { pt: "O escritório está parado", es: "La oficina está parada" },
+    "The office paused": { pt: "O escritório pausou", es: "La oficina está en pausa" },
+    "The team has a question for you": {
+        pt: "A equipe tem uma pergunta para você",
+        es: "El equipo tiene una pregunta para ti",
+    },
+    "Preparing a separate copy of the project": {
+        pt: "Preparando uma cópia separada do projeto",
+        es: "Preparando una copia separada del proyecto",
+    },
+    "The plan needs your approval": { pt: "O plano precisa da sua aprovação", es: "El plan necesita tu aprobación" },
+    "The team wants a second developer": {
+        pt: "A equipe quer um segundo dev",
+        es: "El equipo quiere un segundo desarrollador",
+    },
+    "Joining the work of both developers": {
+        pt: "Juntando o trabalho dos dois devs",
+        es: "Uniendo el trabajo de los dos desarrolladores",
+    },
+    "Running the tests": { pt: "Rodando os testes", es: "Ejecutando las pruebas" },
+    "The work needs your approval": {
+        pt: "O trabalho precisa da sua aprovação",
+        es: "El trabajo necesita tu aprobación",
+    },
+    "The team needs your decision": { pt: "A equipe precisa da sua decisão", es: "El equipo necesita tu decisión" },
+    Delivered: { pt: "Entregue", es: "Entregado" },
+    Ended: { pt: "Encerrado", es: "Terminado" },
+
+    // stages
+    Plan: { pt: "Plano", es: "Plan" },
+    Build: { pt: "Código", es: "Código" },
+    Test: { pt: "Testes", es: "Pruebas" },
+    Review: { pt: "Revisão", es: "Revisión" },
+    Deliver: { pt: "Entrega", es: "Entrega" },
+
+    // team sizes
+    Essential: { pt: "Essencial", es: "Esencial" },
+    "Plan, code and one review. Good for fixes and small changes.": {
+        pt: "Plano, código e uma revisão. Bom para correções e mudanças pequenas.",
+        es: "Plan, código y una revisión. Bueno para correcciones y cambios pequeños.",
+    },
+    Reinforced: { pt: "Reforçada", es: "Reforzado" },
+    "Design and screens are thought out before the plan and checked at the end.": {
+        pt: "O desenho e as telas são pensados antes do plano e conferidos no final.",
+        es: "El diseño y las pantallas se piensan antes del plan y se comprueban al final.",
+    },
+    Complete: { pt: "Completa", es: "Completo" },
+    "Adds someone to order the work and someone to decide on risks. Plan, design and review think harder.": {
+        pt: "Traz alguém para ordenar o trabalho e alguém para decidir sobre os riscos. Plano, desenho e revisão pensam mais.",
+        es: "Añade a alguien que ordena el trabajo y a alguien que decide sobre los riesgos. El plan, el diseño y la revisión piensan más.",
+    },
+    Maximum: { pt: "Máxima", es: "Máximo" },
+    "Every area looks at the goal. For something big or expensive to get wrong.": {
+        pt: "Todas as áreas olham o objetivo. Para algo grande ou caro de errar.",
+        es: "Todas las áreas miran el objetivo. Para algo grande o en lo que equivocarse sale caro.",
+    },
+
+    // status of an agent
+    Resting: { pt: "Descansando", es: "Descansando" },
+    Arriving: { pt: "Chegando", es: "Llegando" },
+    Working: { pt: "Trabalhando", es: "Trabajando" },
+    Free: { pt: "Livre", es: "Libre" },
+    "Needs you": { pt: "Precisa de você", es: "Te necesita" },
+    "Waiting for a place": { pt: "Esperando uma vaga", es: "Esperando un sitio" },
+    "Not used yet": { pt: "Ainda sem uso", es: "Aún sin uso" },
+    "no price": { pt: "sem preço", es: "sin precio" },
+
+    // balloons
+    "I have a question": { pt: "Tenho uma pergunta", es: "Tengo una pregunta" },
+    "Open my terminal": { pt: "Abra o meu terminal", es: "Abre mi terminal" },
+    "Answering you": { pt: "Respondendo você", es: "Respondiéndote" },
+    "The plan is ready": { pt: "O plano está pronto", es: "El plan está listo" },
+    "Can we bring one more developer?": {
+        pt: "Podemos trazer mais um dev?",
+        es: "¿Podemos traer a otro desarrollador?",
+    },
+    "Checked and approved": { pt: "Conferido e aprovado", es: "Comprobado y aprobado" },
+    "This coffee is strong": { pt: "Este café está forte", es: "Este café está fuerte" },
+    "Passed on the first try!": { pt: "Passou de primeira!", es: "¡Pasó a la primera!" },
+    "Did you read the plan?": { pt: "Você leu o plano?", es: "¿Leíste el plan?" },
+    "Who touched the build?": { pt: "Quem mexeu no build?", es: "¿Quién tocó el build?" },
+    "One more test...": { pt: "Só mais um teste...", es: "Una prueba más..." },
+    "Nice commit": { pt: "Belo commit", es: "Buen commit" },
+    "It works on my desk": { pt: "Na minha mesa funciona", es: "En mi mesa funciona" },
+    "Any cake left?": { pt: "Sobrou bolo?", es: "¿Queda pastel?" },
+
+    // monitors
+    "Stopped. Nothing was lost.": { pt: "Parado. Nada se perdeu.", es: "Parado. No se perdió nada." },
+    "Waiting for you": { pt: "Esperando você", es: "Esperándote" },
+    "Waiting for a free place": { pt: "Esperando uma vaga livre", es: "Esperando un sitio libre" },
+    "At the board": { pt: "No quadro", es: "En la pizarra" },
+    "In the lounge": { pt: "Na sala do café", es: "En la sala de descanso" },
+    "Criteria to check": { pt: "Critérios para conferir", es: "Criterios por comprobar" },
+    "Design of the change": { pt: "Desenho da mudança", es: "Diseño del cambio" },
+    Screens: { pt: "Telas", es: "Pantallas" },
+    Stage: { pt: "Etapa", es: "Etapa" },
+    Tasks: { pt: "Tarefas", es: "Tareas" },
+    Round: { pt: "Rodada", es: "Ronda" },
+    Tests: { pt: "Testes", es: "Pruebas" },
+    "Files changed": { pt: "Arquivos alterados", es: "Archivos cambiados" },
+    Cost: { pt: "Custo", es: "Coste" },
+    "Not run": { pt: "Não rodaram", es: "Sin ejecutar" },
+    Passed: { pt: "Passaram", es: "Pasaron" },
+    Failed: { pt: "Falharam", es: "Fallaron" },
+    "{0} of {1}": { pt: "{0} de {1}", es: "{0} de {1}" },
+
+    // time
+    "just now": { pt: "agora mesmo", es: "ahora mismo" },
+    "{0} min ago": { pt: "há {0} min", es: "hace {0} min" },
+    "{0} h ago": { pt: "há {0} h", es: "hace {0} h" },
+    yesterday: { pt: "ontem", es: "ayer" },
+    "{0} days ago": { pt: "há {0} dias", es: "hace {0} días" },
+
+    // tabs and models
+    Office: { pt: "Escritório", es: "Oficina" },
+    Terminals: { pt: "Terminais", es: "Terminales" },
+    Work: { pt: "Trabalho", es: "Trabajo" },
+    Lobby: { pt: "Lobby", es: "Vestíbulo" },
+    "Models updated {0}": { pt: "Modelos atualizados {0}", es: "Modelos actualizados {0}" },
+    "Ask the installed programs which models your accounts can use. Uses no tokens.": {
+        pt: "Pergunta aos programas instalados quais modelos as suas contas podem usar. Não gasta tokens.",
+        es: "Pregunta a los programas instalados qué modelos pueden usar tus cuentas. No gasta tokens.",
+    },
+    "Find models": { pt: "Buscar modelos", es: "Buscar modelos" },
+    "Finding models…": { pt: "Buscando modelos…", es: "Buscando modelos…" },
+    "Use Find models to see more.": {
+        pt: "Use Buscar modelos para ver mais.",
+        es: "Usa Buscar modelos para ver más.",
+    },
+    Default: { pt: "Padrão", es: "Predeterminado" },
+    "Default ({0})": { pt: "Padrão ({0})", es: "Predeterminado ({0})" },
+    "{0} (not in the list)": { pt: "{0} (fora da lista)", es: "{0} (no está en la lista)" },
+
+    // saved goals
+    "Saved goals": { pt: "Objetivos salvos", es: "Objetivos guardados" },
+    Open: { pt: "Abrir", es: "Abrir" },
+    "Question waiting for you": { pt: "Pergunta esperando você", es: "Una pregunta te espera" },
+    "Plan waiting for you": { pt: "Plano esperando você", es: "El plan te espera" },
+    "Work waiting for you": { pt: "Trabalho esperando você", es: "El trabajo te espera" },
+    "Waiting for your decision": { pt: "Esperando a sua decisão", es: "Esperando tu decisión" },
+    "Second developer waiting for your ok": {
+        pt: "Segundo dev esperando o seu ok",
+        es: "Segundo desarrollador esperando tu visto bueno",
+    },
+    Stopped: { pt: "Parado", es: "Parado" },
+
+    // meter
+    "Agents working now, and how many can work at the same time": {
+        pt: "Agentes trabalhando agora, e quantos podem trabalhar ao mesmo tempo",
+        es: "Agentes trabajando ahora, y cuántos pueden trabajar a la vez",
+    },
+    "{0} of {1} working": { pt: "{0} de {1} trabalhando", es: "{0} de {1} trabajando" },
+    Agent: { pt: "Agente", es: "Agente" },
+    New: { pt: "Novos", es: "Nuevos" },
+    "From cache": { pt: "Do cache", es: "De la caché" },
+    Written: { pt: "Escritos", es: "Escritos" },
+    Memory: { pt: "Memória", es: "Memoria" },
+    "The cost is what the API would charge. On a plan you don't pay it; the plan percentages are what counts.": {
+        pt: "O custo é o que a API cobraria. Com um plano você não paga isso; o que conta são as porcentagens do plano.",
+        es: "El coste es lo que cobraría la API. Con un plan no lo pagas; lo que cuenta son los porcentajes del plan.",
+    },
+    "Some tokens come from a model without a known price, so they aren't in it.": {
+        pt: "Alguns tokens são de um modelo sem preço conhecido, por isso não entram na conta.",
+        es: "Algunos tokens son de un modelo sin precio conocido, así que no están incluidos.",
+    },
+    "Agents working at the same time": {
+        pt: "Agentes trabalhando ao mesmo tempo",
+        es: "Agentes trabajando a la vez",
+    },
+    "Cost limit in US$ (optional)": {
+        pt: "Limite de custo em US$ (opcional)",
+        es: "Límite de coste en US$ (opcional)",
+    },
+    Save: { pt: "Salvar", es: "Guardar" },
+    "No limit": { pt: "Sem limite", es: "Sin límite" },
+    "Automatic ({0} on this computer)": {
+        pt: "Automático ({0} neste computador)",
+        es: "Automático ({0} en este ordenador)",
+    },
+
+    // form
+    Goal: { pt: "Objetivo", es: "Objetivo" },
+    "What should the team deliver? Say how you will know it is right.": {
+        pt: "O que a equipe deve entregar? Diga como você vai saber que está certo.",
+        es: "¿Qué debe entregar el equipo? Di cómo sabrás que está bien.",
+    },
+    "Project folder": { pt: "Pasta do projeto", es: "Carpeta del proyecto" },
+    "/path/to/project": { pt: "/caminho/do/projeto", es: "/ruta/del/proyecto" },
+    "This project has uncommitted changes. The team starts from the last commit and won't see them.": {
+        pt: "Este projeto tem mudanças sem commit. A equipe parte do último commit e não vai ver essas mudanças.",
+        es: "Este proyecto tiene cambios sin commit. El equipo parte del último commit y no los verá.",
+    },
+    "Test command": { pt: "Comando de teste", es: "Comando de pruebas" },
+    "NyxTerm runs it after each round. The work only moves on when it passes.": {
+        pt: "O NyxTerm roda depois de cada rodada. O trabalho só avança quando passa.",
+        es: "NyxTerm lo ejecuta después de cada ronda. El trabajo solo avanza cuando pasa.",
+    },
+    "Setup command": { pt: "Comando de preparação", es: "Comando de preparación" },
+    "Runs once in the team's separate copy of the project.": {
+        pt: "Roda uma vez na cópia separada do projeto que a equipe usa.",
+        es: "Se ejecuta una vez en la copia separada del proyecto que usa el equipo.",
+    },
+    Optional: { pt: "Opcional", es: "Opcional" },
+    "Autonomous mode": { pt: "Modo autônomo", es: "Modo autónomo" },
+    "The agents run any command without asking you, with the same access to this computer that you have. You still approve the plan and the delivery.":
+        {
+            pt: "Os agentes rodam qualquer comando sem perguntar, com o mesmo acesso a este computador que você tem. Você continua aprovando o plano e a entrega.",
+            es: "Los agentes ejecutan cualquier comando sin preguntarte, con el mismo acceso a este ordenador que tienes tú. Sigues aprobando el plan y la entrega.",
+        },
+    "More of them finish sooner and use more memory. The others wait for a free place.": {
+        pt: "Com mais agentes, termina antes e usa mais memória. Os outros esperam uma vaga.",
+        es: "Con más agentes se termina antes y se usa más memoria. Los demás esperan un sitio libre.",
+    },
+    "When the plan of a program runs out": {
+        pt: "Quando o plano de um programa acabar",
+        es: "Cuando se agote el plan de un programa",
+    },
+    "Everyone who used it goes on with the program you choose, for that goal only.": {
+        pt: "Todos que usavam esse programa continuam com o que você escolher, só naquele objetivo.",
+        es: "Todos los que lo usaban siguen con el programa que elijas, solo en ese objetivo.",
+    },
+    "Stop and ask me": { pt: "Parar e me perguntar", es: "Parar y preguntarme" },
+    "Go on with {0}": { pt: "Continuar com {0}", es: "Seguir con {0}" },
+    "Cost limit for this goal in US$ (optional)": {
+        pt: "Limite de custo deste objetivo em US$ (opcional)",
+        es: "Límite de coste de este objetivo en US$ (opcional)",
+    },
+    "Leave it empty to work without a limit. With one, the office stops and asks you when what the API would charge gets there.":
+        {
+            pt: "Deixe vazio para trabalhar sem limite. Com um limite, o escritório para e pergunta a você quando o que a API cobraria chegar nele.",
+            es: "Déjalo vacío para trabajar sin límite. Con uno, la oficina para y te pregunta cuando lo que cobraría la API llegue a él.",
+        },
+    Start: { pt: "Começar", es: "Empezar" },
+    "Starting…": { pt: "Começando…", es: "Empezando…" },
+    Back: { pt: "Voltar", es: "Volver" },
+    "The agents use the accounts already signed in on this computer.": {
+        pt: "Os agentes usam as contas que já estão conectadas neste computador.",
+        es: "Los agentes usan las cuentas que ya están conectadas en este ordenador.",
+    },
+
+    // team
+    Team: { pt: "Equipe", es: "Equipo" },
+    "{0} agents, up to {1} turns when nothing has to be corrected. More agents check more, and use more tokens.": {
+        pt: "{0} agentes, até {1} turnos quando nada precisa ser corrigido. Mais agentes conferem mais e gastam mais tokens.",
+        es: "{0} agentes, hasta {1} turnos cuando no hay nada que corregir. Más agentes comprueban más y gastan más tokens.",
+    },
+    "New agent": { pt: "Novo agente", es: "Nuevo agente" },
+    Specialist: { pt: "Especialista", es: "Especialista" },
+    "{0} is in the team": { pt: "{0} está na equipe", es: "{0} está en el equipo" },
+    "Always in the team": { pt: "Sempre na equipe", es: "Siempre en el equipo" },
+    When: { pt: "Quando", es: "Cuándo" },
+    Does: { pt: "Faz", es: "Hace" },
+    "Hands in": { pt: "Entrega", es: "Entrega" },
+    Never: { pt: "Nunca", es: "Nunca" },
+    "Takes part": { pt: "Participa", es: "Participa" },
+    "Choose at least one.": { pt: "Escolha pelo menos um.", es: "Elige al menos uno." },
+    Look: { pt: "Aparência", es: "Aspecto" },
+    "Look {0}": { pt: "Aparência {0}", es: "Aspecto {0}" },
+    "Settings of {0}": { pt: "Configurações de {0}", es: "Ajustes de {0}" },
+    "Made by you. Gives an opinion on their own subject and never edits files.": {
+        pt: "Criado por você. Dá opinião sobre o próprio assunto e nunca altera arquivos.",
+        es: "Creado por ti. Opina sobre su propio tema y nunca edita archivos.",
+    },
+    Name: { pt: "Nome", es: "Nombre" },
+    Role: { pt: "Função", es: "Función" },
+    "Report specialist": { pt: "Especialista em relatórios", es: "Especialista en informes" },
+    Program: { pt: "Programa", es: "Programa" },
+    Model: { pt: "Modelo", es: "Modelo" },
+    "not installed": { pt: "não instalado", es: "no instalado" },
+    "Personality and expertise": { pt: "Personalidade e especialidade", es: "Personalidad y especialidad" },
+    "What they know, what they look at first and how they talk": {
+        pt: "O que sabe, o que olha primeiro e como fala",
+        es: "Qué sabe, qué mira primero y cómo habla",
+    },
+    "Can use the skills installed on this computer. Uses more tokens.": {
+        pt: "Pode usar as skills instaladas neste computador. Gasta mais tokens.",
+        es: "Puede usar las skills instaladas en este ordenador. Gasta más tokens.",
+    },
+    Close: { pt: "Fechar", es: "Cerrar" },
+    "Restore original": { pt: "Restaurar original", es: "Restaurar original" },
+    "Delete agent": { pt: "Excluir agente", es: "Eliminar agente" },
+    Delete: { pt: "Excluir", es: "Eliminar" },
+    Cancel: { pt: "Cancelar", es: "Cancelar" },
+    "Delete {0}? Goals that already have this agent keep it.": {
+        pt: "Excluir {0}? Os objetivos que já têm este agente continuam com ele.",
+        es: "¿Eliminar a {0}? Los objetivos que ya tienen este agente lo conservan.",
+    },
+
+    // room and terminals
+    "Office with the agents": { pt: "Escritório com os agentes", es: "Oficina con los agentes" },
+    "The screen of {0}": { pt: "A tela de {0}", es: "La pantalla de {0}" },
+    "{0} hasn't started yet. The terminal opens on their first task.": {
+        pt: "{0} ainda não começou. O terminal abre na primeira tarefa.",
+        es: "{0} aún no ha empezado. El terminal se abre con su primera tarea.",
+    },
+
+    // work
+    "From the specialists": { pt: "Dos especialistas", es: "De los especialistas" },
+    "objection set aside": { pt: "objeção deixada de lado", es: "objeción descartada" },
+    objects: { pt: "não concorda", es: "no está de acuerdo" },
+    Copy: { pt: "Copiar", es: "Copiar" },
+    "Notes to the team": { pt: "Recados para a equipe", es: "Notas para el equipo" },
+    "Done when": { pt: "Pronto quando", es: "Listo cuando" },
+    "Before any change": { pt: "Antes de qualquer mudança", es: "Antes de cualquier cambio" },
+    "Round {0}": { pt: "Rodada {0}", es: "Ronda {0}" },
+    passed: { pt: "passaram", es: "pasaron" },
+    failed: { pt: "falharam", es: "fallaron" },
+    "(no output)": { pt: "(sem saída)", es: "(sin salida)" },
+    Reviews: { pt: "Revisões", es: "Revisiones" },
+    Approved: { pt: "Aprovado", es: "Aprobado" },
+    "Changes requested": { pt: "Pediu mudanças", es: "Pidió cambios" },
+    Changes: { pt: "Mudanças", es: "Cambios" },
+    "Show the code": { pt: "Mostrar o código", es: "Mostrar el código" },
+
+    // cards that ask for something
+    "{0} wants a second developer to work at the same time, on a separate copy of the project.": {
+        pt: "{0} quer um segundo dev trabalhando ao mesmo tempo, em uma cópia separada do projeto.",
+        es: "{0} quiere un segundo desarrollador trabajando a la vez, en una copia separada del proyecto.",
+    },
+    "For the second developer:": { pt: "Para o segundo dev:", es: "Para el segundo desarrollador:" },
+    "Something the developers should know (optional)": {
+        pt: "Algo que os devs devem saber (opcional)",
+        es: "Algo que los desarrolladores deban saber (opcional)",
+    },
+    "Bring the second developer": { pt: "Trazer o segundo dev", es: "Traer al segundo desarrollador" },
+    "Go on without": { pt: "Seguir sem", es: "Seguir sin él" },
+    "What should change in the plan?": { pt: "O que deve mudar no plano?", es: "¿Qué debe cambiar en el plan?" },
+    "Approve plan": { pt: "Aprovar plano", es: "Aprobar plan" },
+    "Ask for changes": { pt: "Pedir mudanças", es: "Pedir cambios" },
+    "What should change in the work?": {
+        pt: "O que deve mudar no trabalho?",
+        es: "¿Qué debe cambiar en el trabajo?",
+    },
+    "Approve delivery": { pt: "Aprovar entrega", es: "Aprobar entrega" },
+    "Guidance for the developer (optional)": {
+        pt: "Orientação para o dev (opcional)",
+        es: "Indicaciones para el desarrollador (opcional)",
+    },
+    "Try again": { pt: "Tentar de novo", es: "Intentar de nuevo" },
+    "Accept as it is": { pt: "Aceitar como está", es: "Aceptar como está" },
+    "Your answer": { pt: "Sua resposta", es: "Tu respuesta" },
+    Answer: { pt: "Responder", es: "Responder" },
+    Resume: { pt: "Retomar", es: "Reanudar" },
+    "Read the full plan": { pt: "Ler o plano completo", es: "Leer el plan completo" },
+    "See the changes, tests and reviews": {
+        pt: "Ver as mudanças, os testes e as revisões",
+        es: "Ver los cambios, las pruebas y las revisiones",
+    },
+    "Open the terminal of {0}": { pt: "Abrir o terminal de {0}", es: "Abrir el terminal de {0}" },
+    "Everyone who uses {0} changes, until the end of this goal.": {
+        pt: "Todos que usam {0} mudam, até o fim deste objetivo.",
+        es: "Todos los que usan {0} cambian, hasta el final de este objetivo.",
+    },
+    "The plan ran out. You can go on with another program, or resume when it renews.": {
+        pt: "O plano acabou. Você pode continuar com outro programa, ou retomar quando ele renovar.",
+        es: "El plan se agotó. Puedes seguir con otro programa, o reanudar cuando se renueve.",
+    },
+    "Model of {0}": { pt: "Modelo de {0}", es: "Modelo de {0}" },
+    "New cost limit in US$ (empty for none)": {
+        pt: "Novo limite de custo em US$ (vazio para nenhum)",
+        es: "Nuevo límite de coste en US$ (vacío para ninguno)",
+    },
+    "The work is on this branch:": { pt: "O trabalho está nesta branch:", es: "El trabajo está en esta rama:" },
+    "Nothing was merged or pushed. To bring it in:": {
+        pt: "Não foi feito merge nem push. Para trazer:",
+        es: "No se hizo merge ni push. Para traerlo:",
+    },
+
+    // chat
+    You: { pt: "Você", es: "Tú" },
+    everyone: { pt: "todos", es: "todos" },
+    "to {0}": { pt: "para {0}", es: "para {0}" },
+    "With you": { pt: "Com você", es: "Contigo" },
+    "Between agents": { pt: "Entre agentes", es: "Entre agentes" },
+    Messages: { pt: "Mensagens", es: "Mensajes" },
+    Send: { pt: "Enviar", es: "Enviar" },
+    "Write to the team. {0} answers.": {
+        pt: "Escreva para a equipe. {0} responde.",
+        es: "Escribe al equipo. {0} responde.",
+    },
+    "The agents haven't written to each other yet.": {
+        pt: "Os agentes ainda não escreveram uns para os outros.",
+        es: "Los agentes aún no se han escrito entre ellos.",
+    },
+    "{0} is answering…": { pt: "{0} está respondendo…", es: "{0} está respondiendo…" },
+    "{0} answers when you resume.": {
+        pt: "{0} responde quando você retomar.",
+        es: "{0} responde cuando reanudes.",
+    },
+    "{0} is busy with the work and answers along the way.": {
+        pt: "{0} está no meio do trabalho e responde no caminho.",
+        es: "{0} está en pleno trabajo y responde sobre la marcha.",
+    },
+    "Change the plan": { pt: "Mudar o plano", es: "Cambiar el plan" },
+    "Send back for this": { pt: "Devolver por isso", es: "Devolver por esto" },
+    "Try again with this": { pt: "Tentar de novo com isso", es: "Intentar de nuevo con esto" },
+    "New goal with this": { pt: "Novo objetivo com isso", es: "Nuevo objetivo con esto" },
+    "A new goal starts from the last commit of your folder. Merge the delivered branch first if it builds on it.": {
+        pt: "Um novo objetivo parte do último commit da sua pasta. Se ele depende do que foi entregue, faça antes o merge da branch.",
+        es: "Un nuevo objetivo parte del último commit de tu carpeta. Si depende de lo entregado, haz antes el merge de la rama.",
+    },
+
+    // buttons of the panel
+    Autonomous: { pt: "Autônomo", es: "Autónomo" },
+    "The agents don't ask before running commands": {
+        pt: "Os agentes não perguntam antes de rodar comandos",
+        es: "Los agentes no preguntan antes de ejecutar comandos",
+    },
+    "Stop everything": { pt: "Parar tudo", es: "Parar todo" },
+    "Close every agent now. The work stays, and you can resume.": {
+        pt: "Fecha todos os agentes agora. O trabalho fica guardado e você pode retomar.",
+        es: "Cierra todos los agentes ahora. El trabajo se conserva y puedes reanudar.",
+    },
+    "Back to lobby": { pt: "Voltar ao lobby", es: "Volver al vestíbulo" },
+    "Close the agents and put this goal away. You can open it again from the lobby.": {
+        pt: "Fecha os agentes e guarda este objetivo. Você pode abrir de novo pelo lobby.",
+        es: "Cierra los agentes y guarda este objetivo. Puedes volver a abrirlo desde el vestíbulo.",
+    },
+    "End goal": { pt: "Encerrar objetivo", es: "Terminar objetivo" },
+    "End this goal? It can't be resumed after this. The agents close, and any unfinished work is kept on the office branch.":
+        {
+            pt: "Encerrar este objetivo? Depois disso não dá para retomar. Os agentes fecham, e o trabalho inacabado fica guardado na branch do escritório.",
+            es: "¿Terminar este objetivo? Después no se puede reanudar. Los agentes se cierran y el trabajo sin terminar se guarda en la rama de la oficina.",
+        },
+};

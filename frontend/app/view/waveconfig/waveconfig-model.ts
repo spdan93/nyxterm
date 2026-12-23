@@ -30,13 +30,15 @@ export type ConfigFile = {
     visualComponent?: React.ComponentType<{ model: WaveConfigViewModel }>;
 };
 
+const SettingsFilePath = "settings.json";
+
 export const SecretNameRegex = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function makeConfigFiles(isWindows: boolean): ConfigFile[] {
     return [
         {
             name: "General",
-            path: "settings.json",
+            path: SettingsFilePath,
             language: "json",
             hasJsonView: true,
         },
@@ -222,6 +224,24 @@ export class WaveConfigViewModel implements ViewModel {
             return true;
         }
         return window.confirm("You have unsaved changes. Discard and continue?");
+    }
+
+    async setLanguage(language: string) {
+        const file = globalStore.get(this.selectedFileAtom);
+        const isOpen = file?.path === SettingsFilePath;
+        // saving the old text later would undo the choice, so the file on screen is read again
+        if (isOpen && !this.confirmDiscardChanges()) {
+            return;
+        }
+        try {
+            await this.env.rpc.SetConfigCommand(TabRpcClient, { "app:language": language });
+        } catch (err) {
+            globalStore.set(this.errorMessageAtom, `Failed to change the language: ${err.message || String(err)}`);
+            return;
+        }
+        if (isOpen) {
+            await this.loadFile(file);
+        }
     }
 
     discardChanges() {

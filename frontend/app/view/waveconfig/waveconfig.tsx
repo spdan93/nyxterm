@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
+import { languageAtom, Languages, t } from "@/app/i18n/i18n";
 import { checkForUpdatesAndShow } from "@/app/modals/updatemodal";
 import { globalStore } from "@/app/store/jotaiStore";
 import { tryReinjectKey } from "@/app/store/keymodel";
@@ -10,7 +11,7 @@ import type { ConfigFile, WaveConfigViewModel } from "@/app/view/waveconfig/wave
 import type { WaveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed, keydownWrapper } from "@/util/keyutil";
-import { cn } from "@/util/util";
+import { cn, fireAndForget } from "@/util/util";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
 import { memo, useCallback, useEffect, useState } from "react";
@@ -28,7 +29,7 @@ const UpdatesFooter = memo(() => {
     };
 
     return (
-        <div className="mt-auto px-4 py-3 border-t border-border flex flex-col gap-2">
+        <div className="px-4 py-3 border-t border-border flex flex-col gap-2">
             <div className="text-xs text-muted">NyxTerm {fullConfig?.version ?? ""}</div>
             <button
                 className="px-2 py-1 rounded text-xs bg-accent/80 text-primary hover:bg-accent transition-colors cursor-pointer disabled:opacity-60"
@@ -43,6 +44,32 @@ const UpdatesFooter = memo(() => {
 });
 
 UpdatesFooter.displayName = "UpdatesFooter";
+
+const LanguagePicker = memo(({ model }: { model: WaveConfigViewModel }) => {
+    const language = useAtomValue(languageAtom);
+    return (
+        <label className="mt-auto px-4 py-3 border-t border-border flex flex-col gap-1.5 text-xs text-muted">
+            <span>
+                <i className="fa fa-language mr-1" />
+                {t("Language")}
+            </span>
+            <select
+                className="w-full rounded border border-border bg-background px-2 py-1 text-xs text-primary cursor-pointer"
+                value={language}
+                onChange={(e) => fireAndForget(() => model.setLanguage(e.target.value))}
+            >
+                {Languages.map((item) => (
+                    <option key={item.key} value={item.key}>
+                        {item.label}
+                    </option>
+                ))}
+            </select>
+            <span>{t("For now it changes the Office. The other screens come later.")}</span>
+        </label>
+    );
+});
+
+LanguagePicker.displayName = "LanguagePicker";
 
 interface ConfigSidebarProps {
     model: WaveConfigViewModel;
@@ -123,6 +150,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                     ))}
                 </>
             )}
+            <LanguagePicker model={model} />
             <UpdatesFooter />
         </div>
     );

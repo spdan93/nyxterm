@@ -1,6 +1,7 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
+import { Languages } from "@/app/i18n/i18n";
 import { createBlock, createTab, getApi } from "@/app/store/global";
 import {
     genericClose,
@@ -22,6 +23,10 @@ import { formatKeyDesc, ShortcutPlatform } from "./keyformat";
 
 function setAppTheme(theme: string) {
     fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { "app:theme": theme }));
+}
+
+function setAppLanguage(language: string) {
+    fireAndForget(() => RpcApi.SetConfigCommand(TabRpcClient, { "app:language": language }));
 }
 
 // A key spec is a keyutil descriptor ("Cmd:t") that keyutil already adapts per platform,
@@ -125,6 +130,15 @@ export const AppCommands: AppCommand[] = [
         icon: "circle-half-stroke",
         run: () => setAppTheme("system"),
     },
+    ...Languages.map(
+        (item): AppCommand => ({
+            id: `app.language-${item.key}`,
+            label: `Language: ${item.label}`,
+            category: "General",
+            icon: "language",
+            run: () => setAppLanguage(item.key),
+        })
+    ),
     {
         id: "app.close-modal",
         label: "Close dialog or search",

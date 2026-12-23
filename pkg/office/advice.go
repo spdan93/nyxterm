@@ -153,9 +153,10 @@ func (rs *runState) weighObjections(run *wshrpc.OfficeRun, moment string) effect
 	if len(texts) == 0 {
 		return rs.enterChecks(run)
 	}
-	reason := fmt.Sprintf("%s still asks for changes", strings.Join(names, " and "))
+	reason := fmt.Sprintf("%s still asks for changes", names[0])
 	if len(names) > 1 {
-		reason = fmt.Sprintf("%s still ask for changes", strings.Join(names, " and "))
+		// the screen translates this, so there is no word between the names
+		reason = fmt.Sprintf("%s still ask for changes", strings.Join(names, " & "))
 	}
 	feedback := strings.Join(texts, "\n\n")
 	if repeated {

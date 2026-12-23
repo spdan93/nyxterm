@@ -1,6 +1,7 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
+import { formatDecimal, getLanguage, t, tMessage } from "@/app/i18n/i18n";
 import { isBlank } from "@/util/util";
 import { getCharacter } from "./characters";
 import type { ScenePose, SceneTask } from "./officescene";
@@ -68,7 +69,7 @@ export const TeamPresets: TeamPreset[] = [
 ];
 
 export function getAgentTitle(agent: OfficeAgent): string {
-    return isBlank(agent.title) ? (RoleTitles[agent.role] ?? agent.role) : agent.title;
+    return t(isBlank(agent.title) ? (RoleTitles[agent.role] ?? agent.role) : agent.title);
 }
 
 export function getAgentLook(agent: OfficeAgent): string {
@@ -201,17 +202,17 @@ export function formatTokens(count: number): string {
     if (count < 1000) {
         return String(count);
     }
-    return count < 1e6 ? `${Math.round(count / 1000)}k` : `${(count / 1e6).toFixed(1)}M`;
+    return count < 1e6 ? `${Math.round(count / 1000)}k` : `${formatDecimal(count / 1e6, 1)}M`;
 }
 
 export function formatCost(usage: OfficeUsage): string {
     if (usage == null) {
-        return "US$ 0.00";
+        return `US$ ${formatDecimal(0, 2)}`;
     }
     if (usage.noprice && usage.costusd === 0) {
-        return "no price";
+        return t("no price");
     }
-    return `US$ ${usage.costusd.toFixed(2)}${usage.noprice ? "+" : ""}`;
+    return `US$ ${formatDecimal(usage.costusd, 2)}${usage.noprice ? "+" : ""}`;
 }
 
 export function formatDuration(ms: number): string {
@@ -219,9 +220,28 @@ export function formatDuration(ms: number): string {
     return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+export function formatAgo(ts: number): string {
+    const minutes = Math.floor((Date.now() - ts) / 60000);
+    if (minutes < 1) {
+        return t("just now");
+    }
+    if (minutes < 60) {
+        return t("{0} min ago", minutes);
+    }
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+        return t("{0} h ago", hours);
+    }
+    const days = Math.floor(hours / 24);
+    if (days >= 7) {
+        return new Date(ts).toLocaleDateString(getLanguage());
+    }
+    return days === 1 ? t("yesterday") : t("{0} days ago", days);
+}
+
 export function formatMemory(bytes: number): string {
     const mb = (bytes ?? 0) / (1024 * 1024);
-    return mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`;
+    return mb < 1000 ? `${Math.round(mb)} MB` : `${formatDecimal(mb / 1024, 1)} GB`;
 }
 
 const GoalStateLabels: Record<string, string> = {
@@ -234,7 +254,7 @@ const GoalStateLabels: Record<string, string> = {
 };
 
 export function getGoalState(goal: OfficeGoal): string {
-    return goal.hasquestion ? "Question waiting for you" : (GoalStateLabels[goal.stage] ?? "Stopped");
+    return t(goal.hasquestion ? "Question waiting for you" : (GoalStateLabels[goal.stage] ?? "Stopped"));
 }
 
 export function isGoalFinished(goal: OfficeGoal): boolean {
@@ -247,12 +267,12 @@ function hasQuestion(run: OfficeRun, agent: OfficeAgent): boolean {
 
 export function getStatusLabel(run: OfficeRun, agent: OfficeAgent): string {
     if (hasQuestion(run, agent)) {
-        return StatusLabels.needsyou;
+        return t(StatusLabels.needsyou);
     }
     if (isBlank(run.interrupted) && getTurn(run, agent.id)?.waiting) {
-        return "Waiting for a place";
+        return t("Waiting for a place");
     }
-    return StatusLabels[agent.status] ?? "Resting";
+    return t(StatusLabels[agent.status] ?? "Resting");
 }
 
 export function getAgentPose(run: OfficeRun, agent: OfficeAgent): ScenePose {
@@ -304,15 +324,15 @@ export function getMonitorInfo(run: OfficeRun, agent: OfficeAgent): MonitorInfo 
     return {
         kind: getScreenKind(agent.role),
         pose: getAgentPose(run, agent),
-        title: agent.role === "builder" ? (run.branch ?? run.goal) : (MonitorTitles[agent.role] ?? "Goal"),
+        title: agent.role === "builder" ? (run.branch ?? run.goal) : t(MonitorTitles[agent.role] ?? "Goal"),
         color: getCharacter(getAgentLook(agent)).shirt,
         figures: [
-            ["Stage", StageSteps.find((step) => step.key === getStageStep(run))?.label ?? "-"],
-            ["Tasks", String(run.plan?.tasks?.length ?? 0)],
-            ["Round", `${run.attempt} of ${run.maxattempts}`],
-            ["Tests", lastTest == null ? "Not run" : lastTest.passed ? "Passed" : "Failed"],
-            ["Files changed", files ?? "0"],
-            ["Cost", formatCost(usage)],
+            [t("Stage"), t(StageSteps.find((step) => step.key === getStageStep(run))?.label ?? "-")],
+            [t("Tasks"), String(run.plan?.tasks?.length ?? 0)],
+            [t("Round"), t("{0} of {1}", run.attempt, run.maxattempts)],
+            [t("Tests"), t(lastTest == null ? "Not run" : lastTest.passed ? "Passed" : "Failed")],
+            [t("Files changed"), files ?? "0"],
+            [t("Cost"), formatCost(usage)],
         ],
         lines: lines.length > 0 ? lines : [run.goal],
     };
@@ -320,22 +340,22 @@ export function getMonitorInfo(run: OfficeRun, agent: OfficeAgent): MonitorInfo 
 
 export function getAgentBubble(run: OfficeRun, agent: OfficeAgent): { text: string; ask?: boolean } {
     if (hasQuestion(run, agent)) {
-        return { text: "I have a question", ask: true };
+        return { text: t("I have a question"), ask: true };
     }
     if (agent.status === "needsyou") {
-        return { text: "Open my terminal", ask: true };
+        return { text: t("Open my terminal"), ask: true };
     }
     if (isAnswering(run, agent)) {
-        return { text: "Answering you" };
+        return { text: t("Answering you") };
     }
     if (agent.role === "planner" && run.stage === "planapproval") {
-        return { text: "The plan is ready", ask: true };
+        return { text: t("The plan is ready"), ask: true };
     }
     if (run.stage === "hiring" && run.hire?.askedby === agent.id) {
-        return { text: "Can we bring one more developer?", ask: true };
+        return { text: t("Can we bring one more developer?"), ask: true };
     }
     if (agent.role === "reviewer" && run.stage === "delivery") {
-        return { text: "Checked and approved" };
+        return { text: t("Checked and approved") };
     }
     return null;
 }
@@ -358,62 +378,69 @@ export function getBoardTasks(run: OfficeRun): SceneTask[] {
 }
 
 function joinNames(names: string[]): string {
-    return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+    return new Intl.ListFormat(getLanguage(), { type: "conjunction" }).format(names);
+}
+
+const Verbs = { en: ["is", "are"], pt: ["está", "estão"], es: ["está", "están"] };
+
+// An action is written for one person, such as "is planning".
+function describeAction(names: string[], missing: string, action: string): string {
+    const [one, many] = Verbs[getLanguage()];
+    const text = t(action);
+    const who = names.length === 0 ? t(missing) : joinNames(names);
+    return `${who} ${names.length > 1 && text.startsWith(`${one} `) ? many + text.slice(one.length) : text}`;
 }
 
 export function getHeadline(run: OfficeRun): string {
     const names = (run.turns ?? [])
         .filter((turn) => isBlank(turn.task) && !turn.waiting)
         .map((turn) => getSpeakerName(run, turn.agentid));
-    const describe = (missing: string, action: string) => {
-        const text = names.length === 0 ? missing : joinNames(names);
-        return `${text} ${names.length > 1 ? action.replace(/^is /, "are ") : action}`;
-    };
+    const describe = (missing: string, action: string) => describeAction(names, missing, action);
     if (canResume(run) && !isWorking(run)) {
-        return run.stopped === "user" ? "The office is stopped" : "The office paused";
+        return t(run.stopped === "user" ? "The office is stopped" : "The office paused");
     }
     if (run.questions?.length > 0 && !isWorking(run)) {
-        return "The team has a question for you";
+        return t("The team has a question for you");
     }
     switch (run.stage) {
         case "preparing":
-            return "Preparing a separate copy of the project";
+            return t("Preparing a separate copy of the project");
         case "planning":
             return describe("The planner", "is planning");
         case "advising":
             return describe("A specialist", MomentHeadlines[run.moment]);
         case "planapproval":
-            return "The plan needs your approval";
+            return t("The plan needs your approval");
         case "hiring":
-            return "The team wants a second developer";
+            return t("The team wants a second developer");
         case "building":
-            return describe("The developer", `is building (round ${run.attempt} of ${run.maxattempts})`);
+            return `${describe("The developer", "is building")} (${t("round {0} of {1}", run.attempt, run.maxattempts)})`;
         case "merging":
             return names.length > 0
                 ? describe("", "is joining the work of both developers")
-                : "Joining the work of both developers";
+                : t("Joining the work of both developers");
         case "testing":
-            return "Running the tests";
+            return t("Running the tests");
         case "reviewing":
             return describe("The reviewer", "is reviewing");
         case "delivery":
-            return "The work needs your approval";
+            return t("The work needs your approval");
         case "blocked":
-            return "The team needs your decision";
+            return t("The team needs your decision");
         case "done":
-            return "Delivered";
+            return t("Delivered");
         case "cancelled":
-            return "Ended";
+            return t("Ended");
     }
     return run.stage;
 }
 
 export function getSpeakerName(run: OfficeRun, from: string): string {
     if (from === "user") {
-        return "You";
+        return t("You");
     }
     if (from === "office") {
-        return "Office";
+        return t("Office");
     }
     return run.team?.find((a) => a.id === from)?.name ?? from;
 }
@@ -424,7 +451,7 @@ export type TeamNote = { ts: number; from: string; to: string; text: string };
 export function getTeamNotes(run: OfficeRun): TeamNote[] {
     const notes = (run.notes ?? []).map(({ ts, from, to, text }) => ({ ts, from, to: getSpeakerName(run, to), text }));
     const opinions = (run.opinions ?? []).flatMap((opinion) =>
-        (opinion.notes ?? []).map((text) => ({ ts: opinion.ts ?? 0, from: opinion.agentid, to: "everyone", text }))
+        (opinion.notes ?? []).map((text) => ({ ts: opinion.ts ?? 0, from: opinion.agentid, to: t("everyone"), text }))
     );
     return [...opinions, ...notes].sort((a, b) => a.ts - b.ts);
 }
@@ -461,10 +488,13 @@ export function shellQuote(text: string): string {
     return `'${text.replace(/'/g, `'\\''`)}'`;
 }
 
+const NotInstalledError = "it isn't installed on this computer";
+
+// A program that isn't installed is no problem: the list of programs already says so.
 export function getModelErrors(models: OfficeModels): string {
     return Object.entries(models?.engines ?? {})
-        .filter(([, engine]) => !isBlank(engine.error))
-        .map(([key, engine]) => `${EngineLabels[key] ?? key}: ${engine.error}.`)
+        .filter(([, engine]) => !isBlank(engine.error) && engine.error !== NotInstalledError)
+        .map(([key, engine]) => `${EngineLabels[key] ?? key}: ${tMessage(engine.error)}.`)
         .join(" ");
 }
 

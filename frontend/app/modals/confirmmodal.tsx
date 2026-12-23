@@ -8,11 +8,12 @@ import { useEffect, useRef } from "react";
 type ConfirmModalProps = {
     message: string;
     okLabel?: string;
+    cancelLabel?: string;
     onOk: () => void;
     onCancel?: () => void;
 };
 
-const ConfirmModal = ({ message, okLabel, onOk, onCancel }: ConfirmModalProps) => {
+const ConfirmModal = ({ message, okLabel, cancelLabel, onOk, onCancel }: ConfirmModalProps) => {
     const settledRef = useRef(false);
     const close = () => modalsModel.popModal();
     const cancel = () => {
@@ -34,7 +35,7 @@ const ConfirmModal = ({ message, okLabel, onOk, onCancel }: ConfirmModalProps) =
         <Modal
             className="message-modal max-w-[560px] pt-6 pb-4 px-5"
             okLabel={okLabel ?? "OK"}
-            cancelLabel="Cancel"
+            cancelLabel={cancelLabel ?? "Cancel"}
             onOk={() => {
                 settledRef.current = true;
                 close();

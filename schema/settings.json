@@ -58,6 +58,14 @@
             "system"
           ]
         },
+        "app:language": {
+          "type": "string",
+          "enum": [
+            "en",
+            "pt",
+            "es"
+          ]
+        },
         "term:*": {
           "type": "boolean"
         },

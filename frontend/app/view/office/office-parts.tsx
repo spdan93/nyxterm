@@ -1,6 +1,7 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
+import { t } from "@/app/i18n/i18n";
 import { cn, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
@@ -44,17 +45,19 @@ export const ModelPicker = ({
                 value={current?.id ?? value}
                 onChange={(e) => onChange(e.target.value)}
             >
-                <option value="">{defaultModel != null ? `Default (${defaultModel.label})` : "Default"}</option>
+                <option value="">{defaultModel != null ? t("Default ({0})", defaultModel.label) : t("Default")}</option>
                 {engineModels?.models?.map((item) => (
                     <option key={item.id} value={item.id}>
                         {item.label}
                     </option>
                 ))}
-                {!isBlank(value) && current == null && <option value={value}>{value} (not in the list)</option>}
+                {!isBlank(value) && current == null && (
+                    <option value={value}>{t("{0} (not in the list)", value)}</option>
+                )}
             </select>
             <span className="text-muted">
                 {isBlank(engineModels?.models?.[0]?.id) &&
-                    (finding ? "Finding models…" : "Use Find models to see more.")}
+                    t(finding ? "Finding models…" : "Use Find models to see more.")}
                 {(current ?? (isBlank(value) ? defaultModel : null))?.description}
             </span>
         </>

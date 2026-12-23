@@ -2,6 +2,7 @@
     "app:defaultnewblock": "term",
     "app:tabbar": "top",
     "app:theme": "dark",
+    "app:language": "en",
     "app:confirmquit": true,
     "app:contextmenu": true,
     "term:showsplitbuttons": false,

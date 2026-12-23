@@ -1,6 +1,7 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
+import { t } from "@/app/i18n/i18n";
 import { isBlank } from "@/util/util";
 import type { ScenePose } from "./officescene";
 
@@ -187,7 +188,7 @@ export function drawMonitor(canvas: HTMLCanvasElement, info: MonitorInfo, frame:
         const [background, color, message] = poseText;
         r(background, 0, 0, W, H);
         c.textAlign = "center";
-        text(message, W / 2, H / 2, color, ui(26, 600), W);
+        text(t(message), W / 2, H / 2, color, ui(26, 600), W);
         c.textAlign = "left";
         return;
     }

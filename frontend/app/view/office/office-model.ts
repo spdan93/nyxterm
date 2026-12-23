@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
+import { t } from "@/app/i18n/i18n";
 import { getBlockComponentModel, globalStore } from "@/app/store/global";
 import { modalsModel } from "@/app/store/modalmodel";
 import type { TabModel } from "@/app/store/tab-model";
@@ -14,7 +15,6 @@ import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import { CustomLooks } from "./characters";
 import { OfficeView } from "./office";
-import { getModelErrors } from "./office-util";
 
 const SlowRpcTimeoutMs = 30000;
 const ModelsRpcTimeoutMs = 60000;
@@ -143,7 +143,6 @@ export class OfficeViewModel implements ViewModel {
         try {
             const models = await RpcApi.OfficeModelsCommand(TabRpcClient, true, { timeout: ModelsRpcTimeoutMs });
             globalStore.set(this.modelsAtom, models);
-            globalStore.set(this.modelsErrorAtom, getModelErrors(models));
         } catch (e) {
             globalStore.set(this.modelsErrorAtom, String(e?.message ?? e));
         } finally {
@@ -233,8 +232,8 @@ export class OfficeViewModel implements ViewModel {
         const agent: OfficeAgent = {
             id,
             role: "custom",
-            name: "New agent",
-            title: "Specialist",
+            name: t("New agent"),
+            title: t("Specialist"),
             look: looks[numCustom % looks.length],
             moments: ["review"],
             engine: "claude",
@@ -249,8 +248,9 @@ export class OfficeViewModel implements ViewModel {
 
     confirmDeleteAgent(agent: OfficeAgent) {
         modalsModel.pushModal("ConfirmModal", {
-            message: `Delete ${agent.name}? Goals that already have this agent keep it.`,
-            okLabel: "Delete",
+            message: t("Delete {0}? Goals that already have this agent keep it.", agent.name),
+            okLabel: t("Delete"),
+            cancelLabel: t("Cancel"),
             onOk: () => {
                 this.setTeam(globalStore.get(this.formAtom).team.filter((item) => item.id !== agent.id));
                 globalStore.set(this.editedAgentAtom, "");
@@ -376,9 +376,11 @@ export class OfficeViewModel implements ViewModel {
 
     confirmCancel() {
         modalsModel.pushModal("ConfirmModal", {
-            message:
-                "End this goal? It can't be resumed after this. The agents close, and any unfinished work is kept on the office branch.",
-            okLabel: "End goal",
+            message: t(
+                "End this goal? It can't be resumed after this. The agents close, and any unfinished work is kept on the office branch."
+            ),
+            okLabel: t("End goal"),
+            cancelLabel: t("Cancel"),
             onOk: () => this.act("cancel"),
         });
     }

@@ -1,6 +1,7 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
+import { t } from "@/app/i18n/i18n";
 import { cn, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
@@ -43,8 +44,8 @@ const MemberCard = ({
             <input
                 type="checkbox"
                 className="shrink-0 cursor-pointer disabled:cursor-default"
-                aria-label={`${agent.name} is in the team`}
-                title={profile?.core ? "Always in the team" : undefined}
+                aria-label={t("{0} is in the team", agent.name)}
+                title={profile?.core ? t("Always in the team") : undefined}
                 checked={!agent.out}
                 disabled={profile?.core}
                 onChange={(e) => model.updateAgent(agent.id, { out: !e.target.checked })}
@@ -81,8 +82,8 @@ const ProfileFacts = ({ profile }: { profile: OfficeProfile }) => (
             ["Never", profile.never],
         ].map(([label, text]) => (
             <React.Fragment key={label}>
-                <dt className="text-muted">{label}</dt>
-                <dd>{text}</dd>
+                <dt className="text-muted">{t(label)}</dt>
+                <dd>{t(text)}</dd>
             </React.Fragment>
         ))}
     </dl>
@@ -93,7 +94,7 @@ const CustomFields = ({ model, agent }: { model: OfficeViewModel; agent: OfficeA
     return (
         <>
             <fieldset className="flex flex-col gap-1 text-xs text-secondary">
-                <legend>Takes part</legend>
+                <legend>{t("Takes part")}</legend>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                     {CustomMoments.map((moment) => (
                         <label key={moment} className="flex cursor-pointer items-center gap-1.5">
@@ -109,14 +110,14 @@ const CustomFields = ({ model, agent }: { model: OfficeViewModel; agent: OfficeA
                                     })
                                 }
                             />
-                            {MomentLabels[moment]}
+                            {t(MomentLabels[moment])}
                         </label>
                     ))}
                 </div>
-                {moments.length === 0 && <span className="text-warning">Choose at least one.</span>}
+                {moments.length === 0 && <span className="text-warning">{t("Choose at least one.")}</span>}
             </fieldset>
             <fieldset className="flex flex-col gap-1 text-xs text-secondary">
-                <legend>Look</legend>
+                <legend>{t("Look")}</legend>
                 <div className="flex flex-wrap gap-1.5">
                     {Object.keys(CustomLooks).map((look) => (
                         <button
@@ -126,7 +127,7 @@ const CustomFields = ({ model, agent }: { model: OfficeViewModel; agent: OfficeA
                                 "cursor-pointer rounded border-2",
                                 agent.look === look ? "border-accent" : "border-transparent hover:border-border"
                             )}
-                            aria-label={`Look ${look}`}
+                            aria-label={t("Look {0}", look)}
                             aria-pressed={agent.look === look}
                             onClick={() => model.updateAgent(agent.id, { look })}
                         >
@@ -153,20 +154,23 @@ const MemberEditor = ({
     return (
         <section
             className="flex flex-col gap-3 rounded border border-accent p-3"
-            aria-label={`Settings of ${agent.name}`}
+            aria-label={t("Settings of {0}", agent.name)}
         >
             <div className="flex gap-3">
                 <Portrait look={getAgentLook(agent)} className="h-18 w-18" />
                 <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium">{getAgentTitle(agent)}</div>
                     <div className="mb-2 text-xs text-muted">
-                        {profile?.motto ?? "Made by you. Gives an opinion on their own subject and never edits files."}
+                        {t(
+                            profile?.motto ??
+                                "Made by you. Gives an opinion on their own subject and never edits files."
+                        )}
                     </div>
                     {!isCustom && <ProfileFacts profile={profile} />}
                 </div>
             </div>
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
-                <Field label="Name">
+                <Field label={t("Name")}>
                     <input
                         className={InputClass}
                         maxLength={24}
@@ -175,17 +179,17 @@ const MemberEditor = ({
                     />
                 </Field>
                 {isCustom && (
-                    <Field label="Role">
+                    <Field label={t("Role")}>
                         <input
                             className={InputClass}
                             maxLength={40}
-                            placeholder="Report specialist"
+                            placeholder={t("Report specialist")}
                             value={agent.title ?? ""}
                             onChange={(e) => model.updateAgent(agent.id, { title: e.target.value })}
                         />
                     </Field>
                 )}
-                <Field label="Program">
+                <Field label={t("Program")}>
                     <select
                         className={cn(InputClass, "cursor-pointer")}
                         value={agent.engine}
@@ -194,12 +198,12 @@ const MemberEditor = ({
                         {Object.entries(EngineLabels).map(([key, label]) => (
                             <option key={key} value={key}>
                                 {label}
-                                {info?.engines != null && !info.engines[key] ? " (not installed)" : ""}
+                                {info?.engines != null && !info.engines[key] ? ` (${t("not installed")})` : ""}
                             </option>
                         ))}
                     </select>
                 </Field>
-                <Field label="Model">
+                <Field label={t("Model")}>
                     <ModelPicker
                         model={model}
                         engine={agent.engine}
@@ -209,13 +213,13 @@ const MemberEditor = ({
                 </Field>
             </div>
             {isCustom && <CustomFields model={model} agent={agent} />}
-            <Field label="Personality and expertise">
+            <Field label={t("Personality and expertise")}>
                 <textarea
                     className={cn(InputClass, "resize-y")}
                     rows={4}
                     maxLength={2000}
-                    placeholder={isCustom ? "What they know, what they look at first and how they talk" : undefined}
-                    value={agent.persona ?? ""}
+                    placeholder={isCustom ? t("What they know, what they look at first and how they talk") : undefined}
+                    value={isCustom ? (agent.persona ?? "") : t(agent.persona)}
                     onChange={(e) => model.updateAgent(agent.id, { persona: e.target.value })}
                 />
             </Field>
@@ -227,12 +231,12 @@ const MemberEditor = ({
                         checked={agent.skills ?? false}
                         onChange={(e) => model.updateAgent(agent.id, { skills: e.target.checked })}
                     />
-                    Can use the skills installed on this computer. Uses more tokens.
+                    {t("Can use the skills installed on this computer. Uses more tokens.")}
                 </label>
             )}
             <div className="flex flex-wrap gap-2">
                 <button type="button" className={PlainButton} onClick={() => model.closeEditor()}>
-                    Close
+                    {t("Close")}
                 </button>
                 {!isCustom && (
                     <button
@@ -241,12 +245,12 @@ const MemberEditor = ({
                         disabled={agent.persona === profile.persona && agent.name === profile.name}
                         onClick={() => model.updateAgent(agent.id, { persona: profile.persona, name: profile.name })}
                     >
-                        Restore original
+                        {t("Restore original")}
                     </button>
                 )}
                 {isCustom && (
                     <button type="button" className={PlainButton} onClick={() => model.confirmDeleteAgent(agent)}>
-                        Delete agent
+                        {t("Delete agent")}
                     </button>
                 )}
             </div>
@@ -265,19 +269,19 @@ export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
     const edited = team.find((agent) => agent.id === editedId);
     const preset = TeamPresets.find((item) => matchesPreset(team, item));
     return (
-        <section className="flex flex-col gap-2" aria-label="Team">
+        <section className="flex flex-col gap-2" aria-label={t("Team")}>
             <div className="flex flex-wrap items-center gap-2">
-                <h3 className="mr-1 text-sm font-medium">Team</h3>
+                <h3 className="mr-1 text-sm font-medium">{t("Team")}</h3>
                 {TeamPresets.map((item) => (
                     <button
                         key={item.label}
                         type="button"
                         className={cn(PlainButton, "px-2 py-0.5 text-xs", item === preset && "border-accent")}
                         aria-pressed={item === preset}
-                        title={item.hint}
+                        title={t(item.hint)}
                         onClick={() => model.choosePreset(item.roles)}
                     >
-                        {item.label}
+                        {t(item.label)}
                     </button>
                 ))}
                 <button
@@ -285,13 +289,16 @@ export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
                     className={cn(PlainButton, "ml-auto px-2 py-0.5 text-xs")}
                     onClick={() => model.addAgent()}
                 >
-                    New agent
+                    {t("New agent")}
                 </button>
             </div>
             <div className="text-xs text-muted">
-                {team.filter((agent) => !agent.out).length} agents, up to {countTurns(team, profiles)} turns when
-                nothing has to be corrected. More agents check more, and use more tokens.
-                {preset != null && ` ${preset.hint}`}
+                {t(
+                    "{0} agents, up to {1} turns when nothing has to be corrected. More agents check more, and use more tokens.",
+                    team.filter((agent) => !agent.out).length,
+                    countTurns(team, profiles)
+                )}
+                {preset != null && ` ${t(preset.hint)}`}
             </div>
             <ul className="grid grid-cols-1 gap-2 @w600:grid-cols-3">
                 {team.map((agent) => (
