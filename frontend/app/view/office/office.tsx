@@ -24,6 +24,7 @@ import {
     getBoardTasks,
     getGoalState,
     getHeadline,
+    getMonitorInfo,
     getSpeakerName,
     getStageStep,
     getStatusLabel,
@@ -36,7 +37,8 @@ import {
     shellQuote,
     StageSteps,
 } from "./office-util";
-import { OfficeScene, SceneHeight, ScenePosition, SceneWidth } from "./officescene";
+import { OfficeScene, SceneHeight, SceneWidth, type ScenePosition } from "./officescene";
+import { drawMonitor, getScreenKind, MonitorHeight, MonitorWidth } from "./officescreens";
 
 const StopButton =
     "rounded bg-error/80 hover:bg-error transition-colors cursor-pointer px-3 py-1.5 text-sm font-medium text-white";
@@ -326,25 +328,38 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
     const prevTurnRef = React.useRef<string>(run.turnagentid);
     const tabActive = jotai.useAtomValue(staticTabActiveAtom);
     const [selected, setSelected] = jotai.useAtom(model.selectedAtom);
+    const [chat, setChat] = React.useState<{ id: string; text: string }>(null);
 
     React.useEffect(() => {
-        const scene = new OfficeScene(canvasRef.current, (positions: ScenePosition[]) => {
-            for (const { id, x, y } of positions) {
+        const moveTags = (positions: ScenePosition[]) => {
+            for (const { id, x, y, atDesk } of positions) {
                 const tag = tagRefs.current[id];
-                if (tag != null) {
-                    tag.style.left = `${(x / SceneWidth) * 100}%`;
-                    tag.style.top = `${(y / SceneHeight) * 100}%`;
+                if (tag == null) {
+                    continue;
                 }
+                tag.style.left = `${(x / SceneWidth) * 100}%`;
+                tag.style.top = `${(y / SceneHeight) * 100}%`;
+                // a balloon above someone at a desk would cover the monitor
+                tag.dataset.below = String(atDesk && y < SceneHeight / 2);
+                tag.dataset.side = x < 60 ? "left" : x > SceneWidth - 60 ? "right" : "middle";
             }
-        });
+        };
+        const onChat = (id: string, text: string) => setChat(id == null ? null : { id, text });
+        const scene = new OfficeScene(canvasRef.current, moveTags, onChat);
         sceneRef.current = scene;
         return () => scene.dispose();
     }, []);
     React.useEffect(() => {
         const scene = sceneRef.current;
         scene.setState(
-            run.team.map((agent) => ({ id: agent.id, look: getAgentLook(agent), pose: getAgentPose(run, agent) })),
-            getBoardTasks(run)
+            run.team.map((agent) => ({
+                id: agent.id,
+                look: getAgentLook(agent),
+                screen: getScreenKind(agent.role),
+                pose: getAgentPose(run, agent),
+            })),
+            getBoardTasks(run),
+            canResume(run)
         );
         const prevTurn = prevTurnRef.current;
         if (!isBlank(run.turnagentid) && run.turnagentid !== prevTurn) {
@@ -376,14 +391,14 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
                     aria-label="Office with the agents"
                 />
                 {run.team.map((agent) => {
-                    const bubble = getAgentBubble(run, agent);
+                    const bubble = getAgentBubble(run, agent) ?? (chat?.id === agent.id ? { text: chat.text } : null);
                     return (
                         <button
                             key={agent.id}
                             ref={(elem) => {
                                 tagRefs.current[agent.id] = elem;
                             }}
-                            className="absolute h-[22%] w-[12%] -translate-x-1/2 -translate-y-full cursor-pointer"
+                            className="group absolute h-[17%] w-[7%] -translate-x-1/2 -translate-y-full cursor-pointer"
                             aria-label={`${agent.name}, ${getStatusLabel(run, agent)}`}
                             onClick={() => setSelected(agent.id)}
                             onDoubleClick={() => model.openTerminal(agent.id)}
@@ -399,7 +414,10 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
                             {bubble != null && (
                                 <span
                                     className={cn(
-                                        "absolute bottom-full left-1/2 -translate-x-1/2 rounded-md px-2 py-1 text-xs whitespace-nowrap text-black",
+                                        "absolute bottom-full left-1/2 z-10 -translate-x-1/2 rounded-md px-2 py-1 text-xs whitespace-nowrap text-black",
+                                        "group-data-[below=true]:top-[calc(100%+20px)] group-data-[below=true]:bottom-auto",
+                                        "group-data-[side=left]:left-0 group-data-[side=left]:translate-x-0",
+                                        "group-data-[side=right]:right-0 group-data-[side=right]:left-auto group-data-[side=right]:translate-x-0",
                                         bubble.ask ? "bg-warning font-medium" : "bg-white"
                                     )}
                                 >
@@ -411,6 +429,75 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
                 })}
             </div>
         </div>
+    );
+};
+
+// Everyone at a glance, below the room.
+const TeamStrip = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
+    const [selected, setSelected] = jotai.useAtom(model.selectedAtom);
+    return (
+        <div className="grid max-h-[40%] shrink-0 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-1.5 overflow-y-auto border-t border-border p-2">
+            {run.team.map((agent) => (
+                <button
+                    key={agent.id}
+                    className={cn(
+                        "flex min-w-0 cursor-pointer items-center gap-2 rounded border p-1.5 text-left text-xs",
+                        selected === agent.id ? "border-accent bg-hoverbg" : "border-border hover:bg-hover"
+                    )}
+                    aria-pressed={selected === agent.id}
+                    onClick={() => setSelected(agent.id)}
+                    onDoubleClick={() => model.openTerminal(agent.id)}
+                >
+                    <Portrait look={getAgentLook(agent)} className="h-8 w-8" />
+                    <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-sm font-medium">{agent.name}</span>
+                        <span className="truncate text-secondary">{getStatusLabel(run, agent)}</span>
+                        <span className="truncate text-muted">
+                            {countTokens(agent.usage) === 0
+                                ? "Not used yet"
+                                : `${formatCost(agent.usage)}, ${formatTokens(countTokens(agent.usage))}`}
+                        </span>
+                    </span>
+                </button>
+            ))}
+        </div>
+    );
+};
+
+const MonitorFrameMs = 250;
+
+const AgentMonitor = ({ run, agent, visible }: { run: OfficeRun; agent: OfficeAgent; visible: boolean }) => {
+    const canvasRef = React.useRef<HTMLCanvasElement>(null);
+    const frameRef = React.useRef(0);
+    const tabActive = jotai.useAtomValue(staticTabActiveAtom);
+    const shown = visible && tabActive;
+    React.useEffect(() => {
+        if (!shown) {
+            return;
+        }
+        const info = getMonitorInfo(run, agent);
+        const draw = () => drawMonitor(canvasRef.current, info, frameRef.current);
+        draw();
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        // the numbers of a dashboard only change with the run
+        if (info.pose !== "working" || info.kind === "dash" || still) {
+            return;
+        }
+        const timer = setInterval(() => {
+            frameRef.current += 2;
+            draw();
+        }, MonitorFrameMs);
+        return () => clearInterval(timer);
+    }, [run, agent, shown]);
+    return (
+        <canvas
+            ref={canvasRef}
+            width={MonitorWidth}
+            height={MonitorHeight}
+            className="aspect-[640/380] w-full shrink-0 rounded border border-border"
+            role="img"
+            aria-label={`The screen of ${agent.name}`}
+        />
     );
 };
 
@@ -804,7 +891,7 @@ const Log = ({ run }: { run: OfficeRun }) => {
         bottomRef.current?.scrollIntoView({ block: "nearest" });
     }, [count, run.stage, run.question]);
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto text-sm select-text" aria-label="Messages">
+        <div className="flex min-h-32 flex-1 flex-col gap-2 overflow-y-auto text-sm select-text" aria-label="Messages">
             {(run.log ?? []).map((entry, idx) => (
                 <div key={idx}>
                     <span className="font-medium text-accent-300">{getSpeakerName(run, entry.from)}</span>{" "}
@@ -824,13 +911,13 @@ const Log = ({ run }: { run: OfficeRun }) => {
     );
 };
 
-const SidePanel = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
+const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun; visible: boolean }) => {
     const selected = jotai.useAtomValue(model.selectedAtom);
     const error = jotai.useAtomValue(model.errorAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
     const agent = run.team.find((a) => a.id === selected) ?? run.team[0];
     return (
-        <aside className="flex min-h-0 flex-col gap-3 border-t border-border p-3 @max-w600:flex-1 @w600:w-[300px] @w600:shrink-0 @w600:border-t-0 @w600:border-l">
+        <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto border-t border-border p-3 @max-w600:flex-1 @w600:w-[300px] @w600:shrink-0 @w600:border-t-0 @w600:border-l">
             <div className="flex items-center gap-2 text-sm font-medium">
                 <span className="min-w-0 flex-1">{getHeadline(run)}</span>
                 {run.autonomous && (
@@ -860,6 +947,9 @@ const SidePanel = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) =
                         Terminal
                     </button>
                 )}
+            </div>
+            <div className="hidden shrink-0 @w600:flex">
+                <AgentMonitor run={run} agent={agent} visible={visible} />
             </div>
             <Log run={run} />
             <div className="flex flex-wrap gap-2">
@@ -918,7 +1008,12 @@ const RunView = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
             <div className="flex min-h-0 flex-1 flex-col @w600:flex-row">
                 <div className="relative min-h-[45%] min-w-0 flex-1">
                     <div className={paneClass("room")}>
-                        <Room key={run.runid} model={model} run={run} visible={tab === "room" && !showForm} />
+                        <div className="flex h-full flex-col">
+                            <div className="min-h-0 flex-1">
+                                <Room key={run.runid} model={model} run={run} visible={tab === "room" && !showForm} />
+                            </div>
+                            <TeamStrip model={model} run={run} />
+                        </div>
                     </div>
                     <div className={paneClass("terminals")}>
                         <AgentTerminals model={model} run={run} />
@@ -929,7 +1024,7 @@ const RunView = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                         </div>
                     )}
                 </div>
-                <SidePanel model={model} run={run} />
+                <SidePanel model={model} run={run} visible={!showForm} />
             </div>
         </div>
     );

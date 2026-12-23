@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { isBlank } from "@/util/util";
+import { getCharacter } from "./characters";
 import type { ScenePose, SceneTask } from "./officescene";
+import { getScreenKind, type MonitorInfo } from "./officescreens";
 
 // for goals from before agents had a title
 const RoleTitles: Record<string, string> = {
@@ -218,10 +220,52 @@ export function getAgentPose(run: OfficeRun, agent: OfficeAgent): ScenePose {
     if (agent.role === "planner" && run.stage === "planapproval") {
         return "board";
     }
-    if (isBlank(run.interrupted) && run.turnagentid === agent.id) {
-        return "working";
+    if (run.turnagentid === agent.id && RunningStages.includes(run.stage)) {
+        return isBlank(run.interrupted) ? "working" : "halted";
     }
-    return "resting";
+    const watches = agent.id === getLeader(run)?.id && ["building", "testing", "reviewing"].includes(run.stage);
+    return watches && isWorking(run) ? "board" : "resting";
+}
+
+export function getLeader(run: OfficeRun): OfficeAgent {
+    return run.team.find((agent) => agent.role === "manager") ?? run.team.find((agent) => agent.role === "planner");
+}
+
+const MonitorTitles: Record<string, string> = {
+    planner: "Plan",
+    reviewer: "Criteria to check",
+    architect: "Design of the change",
+    designer: "Screens",
+};
+
+export function getMonitorInfo(run: OfficeRun, agent: OfficeAgent): MonitorInfo {
+    const usage = getTotalUsage(run);
+    const lastTest = run.tests?.findLast((test) => test.attempt > 0);
+    const files = run.diffstat?.match(/(\d+) files? changed/)?.[1];
+    const opinion = run.opinions?.findLast((item) => item.agentid === agent.id);
+    let lines = [opinion?.summary, ...(opinion?.issues ?? []), ...(opinion?.notes ?? [])];
+    if (agent.role === "planner") {
+        lines = [run.plan?.summary, ...(run.plan?.tasks ?? [])];
+    } else if (agent.role === "reviewer") {
+        const review = run.reviews?.at(-1);
+        lines = [review?.summary, ...(review?.issues ?? []), ...(run.plan?.criteria ?? [])];
+    }
+    lines = lines.filter((line) => !isBlank(line));
+    return {
+        kind: getScreenKind(agent.role),
+        pose: getAgentPose(run, agent),
+        title: agent.role === "builder" ? (run.branch ?? run.goal) : (MonitorTitles[agent.role] ?? "Goal"),
+        color: getCharacter(getAgentLook(agent)).shirt,
+        figures: [
+            ["Stage", StageSteps.find((step) => step.key === getStageStep(run))?.label ?? "-"],
+            ["Tasks", String(run.plan?.tasks?.length ?? 0)],
+            ["Round", `${run.attempt} of ${run.maxattempts}`],
+            ["Tests", lastTest == null ? "Not run" : lastTest.passed ? "Passed" : "Failed"],
+            ["Files changed", files ?? "0"],
+            ["Cost", formatCost(usage)],
+        ],
+        lines: lines.length > 0 ? lines : [run.goal],
+    };
 }
 
 export function getAgentBubble(run: OfficeRun, agent: OfficeAgent): { text: string; ask?: boolean } {
