@@ -17,7 +17,8 @@ const require = createRequire(import.meta.url);
 const { _electron } = require(process.env.PLAYWRIGHT ?? "playwright-core");
 
 const Port = 8123;
-const OfficeButton = 'text="office"';
+// in a small window the button has only the icon, and a hidden copy of the full one stays in the page
+const OfficeButton = "i.fa-building-user:visible";
 const Root = path.resolve(import.meta.dirname, "../..");
 const OutDir = path.resolve(process.argv[2] ?? "office-e2e");
 const Home = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "office e2e "));
