@@ -10,15 +10,25 @@ import { drawPortrait, getCharacter, PortraitSize } from "./characters";
 import type { OfficeTab, OfficeViewModel } from "./office-model";
 import {
     canResume,
+    countTokens,
     EngineLabels,
     findModel,
+    formatCost,
+    formatDuration,
+    formatMemory,
+    formatTokens,
     getAgentBubble,
     getAgentPose,
     getBoardTasks,
+    getGoalState,
     getHeadline,
     getSpeakerName,
     getStatusLabel,
+    getTotalUsage,
+    isBusy,
     isFinished,
+    isGoalFinished,
+    isWorking,
     RoleLabels,
     shellQuote,
     StageSteps,
@@ -29,6 +39,8 @@ const AccentButton =
     "bg-accent/80 text-primary rounded hover:bg-accent transition-colors cursor-pointer px-3 py-1.5 text-sm font-medium disabled:opacity-50 disabled:cursor-default";
 const PlainButton =
     "border border-border rounded hover:bg-hoverbg transition-colors cursor-pointer px-3 py-1.5 text-sm disabled:opacity-50 disabled:cursor-default";
+const StopButton =
+    "rounded bg-error/80 hover:bg-error transition-colors cursor-pointer px-3 py-1.5 text-sm font-medium text-white";
 const InputClass =
     "w-full rounded border border-border bg-black/30 px-2 py-1.5 text-sm text-primary outline-none focus:border-accent placeholder:text-muted";
 const Tabs: { key: OfficeTab; label: string }[] = [
@@ -184,13 +196,147 @@ const TeamMemberForm = ({ model, agent }: { model: OfficeViewModel; agent: Offic
     );
 };
 
+const LimitInput = ({ value, onChange }: { value: number; onChange: (value: number) => void }) => (
+    <input
+        type="number"
+        min={0}
+        step="any"
+        className={InputClass}
+        value={Number.isFinite(value) ? value : ""}
+        onChange={(e) => onChange(e.target.valueAsNumber)}
+    />
+);
+
+const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
+    const goals = jotai.useAtomValue(model.goalsAtom);
+    const busy = jotai.useAtomValue(model.busyAtom);
+    if (goals.length === 0) {
+        return null;
+    }
+    return (
+        <section className="flex shrink-0 flex-col gap-1.5" aria-label="Saved goals">
+            <h3 className="text-sm font-medium">Saved goals</h3>
+            <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+                {goals.map((goal) => (
+                    <li key={goal.runid} className="flex items-center gap-3 rounded border border-border px-3 py-2">
+                        <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm" title={goal.goal}>
+                                {goal.goal}
+                            </div>
+                            <div className="truncate text-xs text-muted" title={goal.dir}>
+                                <span className={cn(!isGoalFinished(goal) && "text-warning")}>
+                                    {getGoalState(goal)}
+                                </span>{" "}
+                                · {goal.dir.split("/").pop()} · US$ {goal.costusd.toFixed(2)} ·{" "}
+                                {formatRelativeTime(goal.updatedts)}
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            className={cn(PlainButton, "shrink-0")}
+                            disabled={busy}
+                            onClick={() => model.openGoal(goal.runid)}
+                        >
+                            Open
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+};
+
+const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
+    const [open, setOpen] = jotai.useAtom(model.meterOpenAtom);
+    const busy = jotai.useAtomValue(model.busyAtom);
+    const [limit, setLimit] = React.useState<number>(null);
+    const usage = getTotalUsage(run);
+    const memory = run.team.reduce((sum, agent) => sum + (agent.memorybytes ?? 0), 0);
+    const share = run.costlimit > 0 ? usage.costusd / run.costlimit : 0;
+    return (
+        <div className="shrink-0 border-b border-border bg-black/20 text-xs text-secondary">
+            <button
+                className="flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5 text-left hover:bg-hover"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+            >
+                <span className={cn("text-primary", share >= 0.8 && "text-warning")}>
+                    {formatCost(usage)}
+                    {run.costlimit > 0 && ` of ${run.costlimit.toFixed(2)}`}
+                </span>
+                <span>{formatTokens(countTokens(usage))} tokens</span>
+                <span>{formatDuration(run.activems)}</span>
+                <span>{formatMemory(memory)}</span>
+                {run.limits?.map((item) => (
+                    <span key={item.engine + item.window} className={cn(item.usedpct >= 80 && "text-warning")}>
+                        {EngineLabels[item.engine]} {item.window} {Math.round(item.usedpct)}%
+                    </span>
+                ))}
+                <i className={cn(makeIconClass(open ? "chevron-up" : "chevron-down", true), "ml-auto")} />
+            </button>
+            {open && (
+                <div className="flex flex-col gap-2 px-3 pb-3">
+                    <table className="w-full text-left">
+                        <thead className="text-muted">
+                            <tr>
+                                <th className="font-normal">Agent</th>
+                                <th className="font-normal">Cost</th>
+                                <th className="font-normal">New</th>
+                                <th className="font-normal">From cache</th>
+                                <th className="font-normal">Written</th>
+                                <th className="font-normal">Memory</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {run.team.map((agent) => (
+                                <tr key={agent.id}>
+                                    <td>{agent.name}</td>
+                                    <td>{formatCost(agent.usage)}</td>
+                                    <td>{formatTokens(agent.usage?.inputtokens ?? 0)}</td>
+                                    <td>{formatTokens(agent.usage?.cachedtokens ?? 0)}</td>
+                                    <td>{formatTokens(agent.usage?.outputtokens ?? 0)}</td>
+                                    <td>{formatMemory(agent.memorybytes)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    <div className="text-muted">
+                        The cost is what the API would charge. On a plan you don&apos;t pay it; the plan percentages are
+                        what counts.
+                        {usage.noprice && " Some tokens come from a model without a known price, so they aren't in it."}
+                    </div>
+                    {!isFinished(run) && (
+                        <form
+                            className="flex items-center gap-2"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                model.act("setlimit", { costlimit: limit }, () => setLimit(null));
+                            }}
+                        >
+                            <span className="shrink-0">Cost limit (US$, 0 for none)</span>
+                            <div className="w-24">
+                                <LimitInput value={limit ?? run.costlimit ?? 0} onChange={setLimit} />
+                            </div>
+                            <button
+                                className={cn(PlainButton, "py-1 text-xs")}
+                                disabled={busy || limit == null || !Number.isFinite(limit)}
+                            >
+                                Save
+                            </button>
+                        </form>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const GoalForm = ({ model }: { model: OfficeViewModel }) => {
     const form = jotai.useAtomValue(model.formAtom);
     const info = jotai.useAtomValue(model.infoAtom);
     const run = jotai.useAtomValue(model.runAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
     const error = jotai.useAtomValue(model.errorAtom);
-    const setComposing = jotai.useSetAtom(model.composingAtom);
     const ready = info != null && isBlank(info.error) && !isBlank(form.goal);
     return (
         <form
@@ -200,6 +346,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                 model.start();
             }}
         >
+            <SavedGoals model={model} />
             <Field label="Goal">
                 <textarea
                     className={cn(InputClass, "min-h-20 resize-y")}
@@ -264,13 +411,21 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                     </span>
                 </span>
             </label>
+            <div className="max-w-80">
+                <Field
+                    label="Cost limit for this goal (US$)"
+                    hint="At this value the office stops and asks you. It counts what the API would charge, even on a plan. 0 means no limit."
+                >
+                    <LimitInput value={form.costlimit} onChange={(costlimit) => model.updateForm({ costlimit })} />
+                </Field>
+            </div>
             {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
             <div className="flex items-center gap-2">
                 <button type="submit" className={AccentButton} disabled={!ready || busy}>
                     {busy ? "Starting…" : "Start"}
                 </button>
                 {run != null && (
-                    <button type="button" className={PlainButton} onClick={() => setComposing(false)}>
+                    <button type="button" className={PlainButton} onClick={() => model.openGoal(run.runid)}>
                         Back
                     </button>
                 )}
@@ -554,11 +709,13 @@ type AskProps = {
     placeholder?: string;
     main?: { label: string; action: string; needsText?: boolean };
     other?: { label: string; action: string };
+    needsLimit?: boolean;
 };
 
 function getAsk(run: OfficeRun): AskProps {
     if (canResume(run)) {
-        return { text: run.interrupted, main: { label: "Resume", action: "resume" } };
+        const overLimit = run.costlimit > 0 && getTotalUsage(run).costusd >= run.costlimit;
+        return { text: run.interrupted, main: { label: "Resume", action: "resume" }, needsLimit: overLimit };
     }
     if (run.question != null) {
         return {
@@ -598,6 +755,7 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
     const setTab = jotai.useSetAtom(model.tabAtom);
     const [text, setText] = React.useState("");
     const [newModel, setNewModel] = React.useState<string>(null);
+    const [newLimit, setNewLimit] = React.useState<number>(null);
     const ask = getAsk(run);
     if (ask == null) {
         return null;
@@ -607,8 +765,17 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
         setText("");
         setNewModel(null);
     };
+    const limit = newLimit ?? run.costlimit * 2;
     const send = (action: string) =>
-        model.act(action, text, onSent, stoppedAgent != null && newModel != null ? newModel : undefined);
+        model.act(
+            action,
+            {
+                text,
+                model: stoppedAgent != null && newModel != null ? newModel : undefined,
+                costlimit: ask.needsLimit ? limit : undefined,
+            },
+            onSent
+        );
     const hasWork = run.stage === "planapproval" || run.stage === "delivery" || run.stage === "blocked";
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
@@ -639,6 +806,11 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                     </Field>
                 </>
             )}
+            {ask.needsLimit && (
+                <Field label="New cost limit (US$, 0 for none)">
+                    <LimitInput value={limit} onChange={setNewLimit} />
+                </Field>
+            )}
             {ask.placeholder != null && (
                 <textarea
                     className={cn(InputClass, "resize-y")}
@@ -651,7 +823,9 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
             <div className="flex flex-wrap gap-2">
                 <button
                     className={AccentButton}
-                    disabled={busy || (ask.main.needsText && isBlank(text))}
+                    disabled={
+                        busy || (ask.main.needsText && isBlank(text)) || (ask.needsLimit && !Number.isFinite(limit))
+                    }
                     onClick={() => send(ask.main.action)}
                 >
                     {ask.main.label}
@@ -719,7 +893,7 @@ const Log = ({ run }: { run: OfficeRun }) => {
 const SidePanel = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const selected = jotai.useAtomValue(model.selectedAtom);
     const error = jotai.useAtomValue(model.errorAtom);
-    const setComposing = jotai.useSetAtom(model.composingAtom);
+    const busy = jotai.useAtomValue(model.busyAtom);
     const agent = run.team.find((a) => a.id === selected) ?? run.team[0];
     return (
         <aside className="flex min-h-0 flex-col gap-3 border-t border-border p-3 @max-w600:flex-1 @w600:w-[300px] @w600:shrink-0 @w600:border-t-0 @w600:border-l">
@@ -754,14 +928,29 @@ const SidePanel = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) =
                 )}
             </div>
             <Log run={run} />
-            <div className="flex">
-                {isFinished(run) ? (
-                    <button className={AccentButton} onClick={() => setComposing(true)}>
-                        New goal
+            <div className="flex flex-wrap gap-2">
+                {isBusy(run) && (
+                    <button
+                        className={StopButton}
+                        title="Close every agent now. The work stays, and you can resume."
+                        onClick={() => model.stopAll()}
+                    >
+                        Stop everything
                     </button>
-                ) : (
+                )}
+                {!isWorking(run) && (
+                    <button
+                        className={isFinished(run) ? AccentButton : PlainButton}
+                        title="Close the agents and put this goal away. You can open it again from the lobby."
+                        disabled={busy}
+                        onClick={() => model.act("lobby")}
+                    >
+                        Back to lobby
+                    </button>
+                )}
+                {!isFinished(run) && (
                     <button className={PlainButton} onClick={() => model.confirmCancel()}>
-                        Stop
+                        End goal
                     </button>
                 )}
             </div>
@@ -791,6 +980,7 @@ const RunView = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                 ))}
                 <FindModels model={model} />
             </div>
+            <Meter key={run.runid} model={model} run={run} />
             <div className="flex min-h-0 flex-1 flex-col @w600:flex-row">
                 <div className="relative min-h-[45%] min-w-0 flex-1">
                     <div className={paneClass("room")}>
@@ -828,7 +1018,7 @@ export const OfficeView = ({ model }: ViewComponentProps<OfficeViewModel>) => {
             {showForm && (
                 <div className="absolute inset-0 flex flex-col">
                     <div className="flex shrink-0 items-center gap-2 border-b border-border p-1 pl-4 text-sm">
-                        New goal
+                        Lobby
                         <FindModels model={model} />
                     </div>
                     <GoalForm model={model} />

@@ -590,6 +590,12 @@ func OfficeGetRunCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (
 	return resp, err
 }
 
+// command "officegoals", wshserver.OfficeGoalsCommand
+func OfficeGoalsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeGoal, error) {
+	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeGoal](w, "officegoals", data, opts)
+	return resp, err
+}
+
 // command "officehook", wshserver.OfficeHookCommand
 func OfficeHookCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeHookData, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "officehook", data, opts)
@@ -599,6 +605,12 @@ func OfficeHookCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeHookData, opt
 // command "officemodels", wshserver.OfficeModelsCommand
 func OfficeModelsCommand(w *wshutil.WshRpc, data bool, opts *wshrpc.RpcOpts) (*wshrpc.OfficeModels, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeModels](w, "officemodels", data, opts)
+	return resp, err
+}
+
+// command "officeopengoal", wshserver.OfficeOpenGoalCommand
+func OfficeOpenGoalCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeOpenGoalData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeRun, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeRun](w, "officeopengoal", data, opts)
 	return resp, err
 }
 

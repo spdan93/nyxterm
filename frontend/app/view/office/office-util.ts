@@ -43,6 +43,79 @@ export function canResume(run: OfficeRun): boolean {
     return run != null && !isBlank(run.interrupted) && RunningStages.includes(run.stage);
 }
 
+export function isWorking(run: OfficeRun): boolean {
+    return RunningStages.includes(run.stage) && isBlank(run.interrupted) && run.question == null;
+}
+
+export function isBusy(run: OfficeRun): boolean {
+    if (run == null || isFinished(run)) {
+        return false;
+    }
+    return isWorking(run) || run.team.some((agent) => !isBlank(agent.status) && agent.status !== "offline");
+}
+
+export function getTotalUsage(run: OfficeRun): OfficeUsage {
+    const total: OfficeUsage = { inputtokens: 0, cachedtokens: 0, outputtokens: 0, costusd: 0, noprice: false };
+    for (const { usage } of run.team) {
+        if (usage == null) {
+            continue;
+        }
+        total.inputtokens += usage.inputtokens;
+        total.cachedtokens += usage.cachedtokens;
+        total.outputtokens += usage.outputtokens;
+        total.costusd += usage.costusd;
+        total.noprice ||= usage.noprice ?? false;
+    }
+    return total;
+}
+
+export function countTokens(usage: OfficeUsage): number {
+    return usage == null ? 0 : usage.inputtokens + usage.cachedtokens + usage.outputtokens;
+}
+
+export function formatTokens(count: number): string {
+    if (count < 1000) {
+        return String(count);
+    }
+    return count < 1e6 ? `${Math.round(count / 1000)}k` : `${(count / 1e6).toFixed(1)}M`;
+}
+
+export function formatCost(usage: OfficeUsage): string {
+    if (usage == null) {
+        return "US$ 0.00";
+    }
+    if (usage.noprice && usage.costusd === 0) {
+        return "no price";
+    }
+    return `US$ ${usage.costusd.toFixed(2)}${usage.noprice ? "+" : ""}`;
+}
+
+export function formatDuration(ms: number): string {
+    const minutes = Math.floor((ms ?? 0) / 60000);
+    return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+export function formatMemory(bytes: number): string {
+    const mb = (bytes ?? 0) / (1024 * 1024);
+    return mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`;
+}
+
+const GoalStateLabels: Record<string, string> = {
+    planapproval: "Plan waiting for you",
+    delivery: "Work waiting for you",
+    blocked: "Waiting for your decision",
+    done: "Delivered",
+    cancelled: "Ended",
+};
+
+export function getGoalState(goal: OfficeGoal): string {
+    return goal.hasquestion ? "Question waiting for you" : (GoalStateLabels[goal.stage] ?? "Stopped");
+}
+
+export function isGoalFinished(goal: OfficeGoal): boolean {
+    return goal.stage === "done" || goal.stage === "cancelled";
+}
+
 function hasQuestion(run: OfficeRun, agent: OfficeAgent): boolean {
     return run.question?.agentid === agent.id && isBlank(run.interrupted);
 }
@@ -96,6 +169,12 @@ export function getBoardTasks(run: OfficeRun): SceneTask[] {
 
 export function getHeadline(run: OfficeRun): string {
     const agent = run.team?.find((a) => a.id === run.turnagentid);
+    if (canResume(run)) {
+        return run.stopped === "user" ? "The office is stopped" : "The office paused";
+    }
+    if (run.question != null) {
+        return "The team has a question for you";
+    }
     switch (run.stage) {
         case "preparing":
             return "Preparing a separate copy of the project";
@@ -116,7 +195,7 @@ export function getHeadline(run: OfficeRun): string {
         case "done":
             return "Delivered";
         case "cancelled":
-            return "Cancelled";
+            return "Ended";
     }
     return run.stage;
 }

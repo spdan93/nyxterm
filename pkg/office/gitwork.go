@@ -138,31 +138,102 @@ func worktreePath(repoRoot string) string {
 	return filepath.Join(wavebase.GetHomeDir(), worktreeRootName, fmt.Sprintf("%s-%x", filepath.Base(repoRoot), sum[:4]))
 }
 
-// prepareWorktree puts the project's office worktree on a new branch. It never discards anything: a worktree
-// that still has uncommitted changes is an error the user has to look at.
-func prepareWorktree(ctx context.Context, run *wshrpc.OfficeRun) error {
+func getWorktreeBranch(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
+	return gitLine(ctx, run.Worktree, "rev-parse", "--abbrev-ref", "HEAD")
+}
+
+// prepareWorktree puts the project's office worktree on the run's branch, and says if it was on another one. It
+// never discards anything: a worktree that still has uncommitted changes is an error the user has to look at.
+func prepareWorktree(ctx context.Context, run *wshrpc.OfficeRun) (bool, error) {
 	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
 	defer cancelFn()
-	if curBranch, err := gitLine(ctx, run.Worktree, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+	branchArgs := []string{"-b", run.Branch, run.BaseCommit}
+	if _, err := gitLine(ctx, run.Dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+run.Branch); err == nil {
+		branchArgs = []string{run.Branch}
+	}
+	if curBranch, err := getWorktreeBranch(ctx, run); err == nil {
 		if curBranch == run.Branch {
-			return nil
+			return false, nil
 		}
 		status, err := gitLine(ctx, run.Worktree, "status", "--porcelain")
 		if err != nil {
-			return err
+			return false, err
 		}
 		if status != "" {
-			return fmt.Errorf("the office folder %s has uncommitted changes from an earlier run on branch %s; commit or discard them there first", run.Worktree, curBranch)
+			return false, fmt.Errorf("the office folder %s has uncommitted changes from an earlier run on branch %s; commit or discard them there first", run.Worktree, curBranch)
 		}
-		_, err = runGit(ctx, run.Worktree, "checkout", "-b", run.Branch, run.BaseCommit)
-		return err
+		_, err = runGit(ctx, run.Worktree, append([]string{"checkout"}, branchArgs...)...)
+		return true, err
 	}
 	if err := os.MkdirAll(filepath.Dir(run.Worktree), 0700); err != nil {
-		return err
+		return false, err
 	}
 	runGit(ctx, run.Dir, "worktree", "prune")
-	_, err := runGit(ctx, run.Dir, "worktree", "add", "-b", run.Branch, run.Worktree, run.BaseCommit)
-	return err
+	addArgs := []string{"worktree", "add"}
+	if len(branchArgs) == 1 {
+		addArgs = append(addArgs, run.Worktree, run.Branch)
+	} else {
+		addArgs = append(addArgs, "-b", run.Branch, run.Worktree, run.BaseCommit)
+	}
+	_, err := runGit(ctx, run.Dir, addArgs...)
+	return true, err
+}
+
+// claimWorktree gives the project's folder to this run. Unfinished files of another goal are first saved as a
+// commit on that goal's own branch, and this run's own saved files are taken out of theirs.
+func (rs *runState) claimWorktree(ctx context.Context) (bool, error) {
+	run := rs.snapshot()
+	if curBranch, err := getWorktreeBranch(ctx, run); err == nil && curBranch != run.Branch {
+		for _, other := range mgr.allRuns() {
+			if snap := other.snapshot(); snap.Worktree == run.Worktree && snap.Branch == curBranch && !isFinishedStage(snap.Stage) {
+				if err := other.putFilesAway(ctx); err != nil {
+					return false, err
+				}
+			}
+		}
+	}
+	swapped, err := prepareWorktree(ctx, run)
+	if err != nil || run.WipCommit == "" {
+		return swapped, err
+	}
+	if head, err := gitLine(ctx, run.Worktree, "rev-parse", "HEAD"); err != nil {
+		return swapped, err
+	} else if head == run.WipCommit {
+		if _, err := runGit(ctx, run.Worktree, "reset", "--soft", "HEAD~1"); err != nil {
+			return swapped, err
+		}
+	}
+	return swapped, rs.setWipCommit("")
+}
+
+func (rs *runState) setWipCommit(commit string) error {
+	return rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.WipCommit = commit
+		return nil, nil
+	})
+}
+
+func (rs *runState) putFilesAway(ctx context.Context) error {
+	rs.closing.Wait()
+	run := rs.snapshot()
+	head, err := gitLine(ctx, run.Worktree, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	commit, err := commitWork(ctx, run, "WIP (paused): "+firstLine(run.Goal, 50), true)
+	if err != nil || commit == head {
+		return err
+	}
+	return rs.setWipCommit(commit)
+}
+
+// commitUnfinished saves the files of a cancelled run. When another goal took the folder, they already are on the
+// run's branch.
+func commitUnfinished(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
+	if curBranch, err := getWorktreeBranch(ctx, run); err == nil && curBranch != run.Branch {
+		return gitLine(ctx, run.Dir, "rev-parse", "refs/heads/"+run.Branch)
+	}
+	return commitWork(ctx, run, "WIP (cancelled): "+firstLine(run.Goal, 50), true)
 }
 
 // snapshotTree stages everything and returns the resulting tree id, which identifies the exact content that was

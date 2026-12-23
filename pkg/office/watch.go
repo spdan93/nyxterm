@@ -31,7 +31,14 @@ func watchAgents() {
 	}()
 	for {
 		time.Sleep(watchInterval)
+		var procs procTable
 		for _, rs := range mgr.allRuns() {
+			if rs.isBusy() {
+				if procs == nil {
+					procs = makeProcTable()
+				}
+				rs.updateMeter(procs)
+			}
 			if blockId := rs.watchedBlock(); blockId != "" {
 				rs.checkStalled(blockId, getOutputState(blockId))
 			}
@@ -234,6 +241,7 @@ func (rs *runState) agentRecovered(run *wshrpc.OfficeRun, agentId string) {
 		return
 	}
 	run.Interrupted = ""
+	run.Stopped = ""
 	rt.relaunch = false
 	rt.outputStart = -1
 	rs.resetWatch(agentId)

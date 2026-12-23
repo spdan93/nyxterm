@@ -356,6 +356,7 @@ declare global {
         action: string;
         text?: string;
         model?: string;
+        costlimit?: number;
     };
 
     // wshrpc.CommandOfficeHookData
@@ -363,6 +364,13 @@ declare global {
         blockid: string;
         event: string;
         text?: string;
+    };
+
+    // wshrpc.CommandOfficeOpenGoalData
+    type CommandOfficeOpenGoalData = {
+        runid: string;
+        blockid: string;
+        tabid: string;
     };
 
     // wshrpc.CommandOfficeProjectInfoData
@@ -380,6 +388,7 @@ declare global {
         setupcmd?: string;
         team: OfficeAgent[];
         autonomous?: boolean;
+        costlimit?: number;
     };
 
     // wshrpc.CommandOfficeToolData
@@ -1213,6 +1222,12 @@ declare global {
         blockid?: string;
         status?: string;
         says?: string;
+        sessionid?: string;
+        transcript?: string;
+        usage?: OfficeUsage;
+        pastusage?: OfficeUsage;
+        sessionusage?: OfficeUsage;
+        memorybytes?: number;
     };
 
     // wshrpc.OfficeEngineModels
@@ -1221,6 +1236,17 @@ declare global {
         defaultmodel?: string;
         models?: OfficeModel[];
         error?: string;
+    };
+
+    // wshrpc.OfficeGoal
+    type OfficeGoal = {
+        runid: string;
+        goal: string;
+        dir: string;
+        stage: string;
+        hasquestion?: boolean;
+        costusd: number;
+        updatedts: number;
     };
 
     // wshrpc.OfficeLogEntry
@@ -1252,6 +1278,14 @@ declare global {
         criteria: string[];
     };
 
+    // wshrpc.OfficePlanLimit
+    type OfficePlanLimit = {
+        engine: string;
+        window: string;
+        usedpct: number;
+        resetsts?: number;
+    };
+
     // wshrpc.OfficeProjectInfo
     type OfficeProjectInfo = {
         isrepo: boolean;
@@ -1263,6 +1297,7 @@ declare global {
         engines?: {[key: string]: boolean};
         team: OfficeAgent[];
         autonomous?: boolean;
+        costlimit: number;
         error?: string;
     };
 
@@ -1312,7 +1347,14 @@ declare global {
         diffstat?: string;
         commit?: string;
         log?: OfficeLogEntry[];
+        stopped?: string;
+        parked?: boolean;
+        wipcommit?: string;
+        costlimit?: number;
+        activems?: number;
+        limits?: OfficePlanLimit[];
         createdts: number;
+        openedts: number;
         updatedts: number;
     };
 
@@ -1322,6 +1364,15 @@ declare global {
         passed: boolean;
         output?: string;
         durationms: number;
+    };
+
+    // wshrpc.OfficeUsage
+    type OfficeUsage = {
+        inputtokens: number;
+        cachedtokens: number;
+        outputtokens: number;
+        costusd: number;
+        noprice?: boolean;
     };
 
     // wshrpc.PathCommandData

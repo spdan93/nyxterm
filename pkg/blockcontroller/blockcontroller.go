@@ -296,6 +296,15 @@ func DestroyBlockController(blockId string) {
 	deleteController(blockId)
 }
 
+// GetLocalPid returns the process a block started on this computer, or 0 when there is none running.
+func GetLocalPid(blockId string) int {
+	sc, ok := getController(blockId).(*ShellController)
+	if !ok {
+		return 0
+	}
+	return sc.getLocalPid()
+}
+
 func sendConnMonitorInputNotification(controller Controller) {
 	connName := controller.GetConnName()
 	if connName == "" || conncontroller.IsLocalConnName(connName) || conncontroller.IsWslConnName(connName) {

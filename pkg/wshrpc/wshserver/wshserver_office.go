@@ -30,6 +30,14 @@ func (ws *WshServer) OfficeActionCommand(ctx context.Context, data wshrpc.Comman
 	return office.Act(data)
 }
 
+func (ws *WshServer) OfficeGoalsCommand(ctx context.Context, blockId string) ([]*wshrpc.OfficeGoal, error) {
+	return office.ListGoals(blockId), nil
+}
+
+func (ws *WshServer) OfficeOpenGoalCommand(ctx context.Context, data wshrpc.CommandOfficeOpenGoalData) (*wshrpc.OfficeRun, error) {
+	return office.OpenGoal(data)
+}
+
 func (ws *WshServer) OfficeDiffCommand(ctx context.Context, runId string) (string, error) {
 	return office.GetDiff(ctx, runId)
 }

@@ -45,6 +45,14 @@ const (
 	OfficeAction_Continue = "continue"
 	OfficeAction_Resume   = "resume"
 	OfficeAction_Cancel   = "cancel"
+	OfficeAction_Stop     = "stop"     // closes every agent now and keeps the goal where it is
+	OfficeAction_Lobby    = "lobby"    // stops, and puts the goal away so that the office is free
+	OfficeAction_SetLimit = "setlimit" // only changes the cost limit
+)
+
+const (
+	OfficeStopped_User  = "user"
+	OfficeStopped_Limit = "limit"
 )
 
 type WshRpcOfficeInterface interface {
@@ -53,6 +61,8 @@ type WshRpcOfficeInterface interface {
 	OfficeModelsCommand(ctx context.Context, refresh bool) (*OfficeModels, error)
 	OfficeStartCommand(ctx context.Context, data CommandOfficeStartData) (*OfficeRun, error)
 	OfficeActionCommand(ctx context.Context, data CommandOfficeActionData) (*OfficeRun, error)
+	OfficeGoalsCommand(ctx context.Context, blockId string) ([]*OfficeGoal, error)
+	OfficeOpenGoalCommand(ctx context.Context, data CommandOfficeOpenGoalData) (*OfficeRun, error)
 	OfficeDiffCommand(ctx context.Context, runId string) (string, error)
 	OfficeToolCommand(ctx context.Context, data CommandOfficeToolData) (string, error)
 	OfficeHookCommand(ctx context.Context, data CommandOfficeHookData) error
@@ -72,8 +82,26 @@ type OfficeProjectInfo struct {
 	Engines  map[string]bool `json:"engines,omitempty"`
 	Team     []*OfficeAgent  `json:"team"`
 	// the user's last choice
-	Autonomous bool   `json:"autonomous,omitempty"`
-	Error      string `json:"error,omitempty"`
+	Autonomous bool    `json:"autonomous,omitempty"`
+	CostLimit  float64 `json:"costlimit"`
+	Error      string  `json:"error,omitempty"`
+}
+
+// OfficeGoal is a goal that was put away and can be opened again.
+type OfficeGoal struct {
+	RunId       string  `json:"runid"`
+	Goal        string  `json:"goal"`
+	Dir         string  `json:"dir"`
+	Stage       string  `json:"stage"`
+	HasQuestion bool    `json:"hasquestion,omitempty"`
+	CostUsd     float64 `json:"costusd"`
+	UpdatedTs   int64   `json:"updatedts"`
+}
+
+type CommandOfficeOpenGoalData struct {
+	RunId   string `json:"runid"`
+	BlockId string `json:"blockid"`
+	TabId   string `json:"tabid"`
 }
 
 type OfficeModel struct {
@@ -104,7 +132,8 @@ type CommandOfficeStartData struct {
 	SetupCmd string         `json:"setupcmd,omitempty"`
 	Team     []*OfficeAgent `json:"team"`
 	// lets the agents run anything without asking for permission
-	Autonomous bool `json:"autonomous,omitempty"`
+	Autonomous bool    `json:"autonomous,omitempty"`
+	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
 }
 
 type CommandOfficeActionData struct {
@@ -112,7 +141,8 @@ type CommandOfficeActionData struct {
 	Action string `json:"action"`
 	Text   string `json:"text,omitempty"`
 	// a new model for the agent on turn, used when resuming
-	Model *string `json:"model,omitempty"`
+	Model     *string  `json:"model,omitempty"`
+	CostLimit *float64 `json:"costlimit,omitempty"`
 }
 
 type CommandOfficeToolData struct {
@@ -127,6 +157,29 @@ type CommandOfficeHookData struct {
 	Text    string `json:"text,omitempty"`
 }
 
+// OfficeStatusLine is what Claude Code tells its status line command, reduced to what the meter needs.
+type OfficeStatusLine struct {
+	SessionId  string             `json:"sessionid"`
+	Transcript string             `json:"transcript"`
+	CostUsd    float64            `json:"costusd"`
+	Limits     []*OfficePlanLimit `json:"limits,omitempty"`
+}
+
+type OfficeUsage struct {
+	InputTokens  int64   `json:"inputtokens"` // without the ones read from the cache
+	CachedTokens int64   `json:"cachedtokens"`
+	OutputTokens int64   `json:"outputtokens"`
+	CostUsd      float64 `json:"costusd"`           // what the API would charge, also for accounts with a plan
+	NoPrice      bool    `json:"noprice,omitempty"` // some tokens are missing from the cost
+}
+
+type OfficePlanLimit struct {
+	Engine   string  `json:"engine"`
+	Window   string  `json:"window"` // "5h", "7d"
+	UsedPct  float64 `json:"usedpct"`
+	ResetsTs int64   `json:"resetsts,omitempty"`
+}
+
 type OfficeAgent struct {
 	Id      string `json:"id"`
 	Name    string `json:"name"`
@@ -137,6 +190,13 @@ type OfficeAgent struct {
 	BlockId string `json:"blockid,omitempty"`
 	Status  string `json:"status,omitempty"`
 	Says    string `json:"says,omitempty"`
+	// the program's own id for the conversation, and the file it keeps it in
+	SessionId    string       `json:"sessionid,omitempty"`
+	Transcript   string       `json:"transcript,omitempty"`
+	Usage        *OfficeUsage `json:"usage,omitempty"`
+	PastUsage    *OfficeUsage `json:"pastusage,omitempty"` // conversations before the current one
+	SessionUsage *OfficeUsage `json:"sessionusage,omitempty"`
+	MemoryBytes  int64        `json:"memorybytes,omitempty"`
 }
 
 type OfficePlan struct {
@@ -202,6 +262,13 @@ type OfficeRun struct {
 	DiffStat    string              `json:"diffstat,omitempty"`
 	Commit      string              `json:"commit,omitempty"`
 	Log         []*OfficeLogEntry   `json:"log,omitempty"`
+	Stopped     string              `json:"stopped,omitempty"` // set when the office was stopped on purpose
+	Parked      bool                `json:"parked,omitempty"`  // put away, so its office shows the lobby
+	WipCommit   string              `json:"wipcommit,omitempty"`
+	CostLimit   float64             `json:"costlimit,omitempty"`
+	ActiveMs    int64               `json:"activems,omitempty"`
+	Limits      []*OfficePlanLimit  `json:"limits,omitempty"`
 	CreatedTs   int64               `json:"createdts"`
+	OpenedTs    int64               `json:"openedts"`
 	UpdatedTs   int64               `json:"updatedts"`
 }

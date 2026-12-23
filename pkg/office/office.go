@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,7 @@ const (
 	maxAttempts   = 3
 	maxGoalLen    = 20000
 	maxLogEntries = 300
+	maxDoneGoals  = 5
 	runFileName   = "run.json"
 	teamFileName  = "team.json"
 	prefsFileName = "prefs.json"
@@ -40,6 +42,8 @@ const (
 	fromUser      = "user"
 	logGood       = "good"
 	logBad        = "bad"
+
+	defaultCostLimit = 15.0
 )
 
 // agentRuntime is what we know about an agent's terminal in this app session; it isn't persisted.
@@ -57,6 +61,10 @@ type agentRuntime struct {
 	quietChecks  int
 	noTaskChecks int
 	gotTask      bool
+
+	resumed  bool            // continues an earlier conversation
+	launchTs int64           // ms
+	procs    map[int32]int64 // every process seen under this terminal, with its start time
 }
 
 // effect is slow work started by a state change. It runs after the lock is released, and epoch tells it which
@@ -71,11 +79,21 @@ type runState struct {
 	// cancelled when the stage changes, which kills commands the old stage left running
 	stageCtx    context.Context
 	stageCancel context.CancelFunc
+	resuming    bool
+	// terminals that are being closed
+	closing sync.WaitGroup
+
+	meterLock  sync.Mutex
+	readers    map[string]*usageReader // by file
+	meterTs    time.Time
+	meterShown string
 }
 
 type manager struct {
 	lock sync.Mutex
-	runs map[string]*runState
+	// held while deciding who may work in a project's folder, so two goals can't both take it
+	startLock sync.Mutex
+	runs      map[string]*runState
 }
 
 var mgr = &manager{runs: make(map[string]*runState)}
@@ -114,6 +132,9 @@ func (m *manager) loadRuns() {
 			log.Printf("[office] skipping invalid run file %s: %v\n", fileName, err)
 			continue
 		}
+		if run.OpenedTs == 0 {
+			run.OpenedTs = run.CreatedTs
+		}
 		rs := makeRunState(&run)
 		rs.markRestarted()
 		m.runs[run.RunId] = rs
@@ -121,7 +142,7 @@ func (m *manager) loadRuns() {
 }
 
 func makeRunState(run *wshrpc.OfficeRun) *runState {
-	rs := &runState{run: run, agents: make(map[string]*agentRuntime)}
+	rs := &runState{run: run, agents: make(map[string]*agentRuntime), readers: make(map[string]*usageReader)}
 	for _, agent := range run.Team {
 		rs.agents[agent.Id] = &agentRuntime{}
 	}
@@ -133,8 +154,9 @@ func (rs *runState) markRestarted() {
 	for _, agent := range rs.run.Team {
 		agent.Status = wshrpc.OfficeAgentStatus_Offline
 		agent.Says = ""
+		agent.MemoryBytes = 0
 	}
-	if isRunningStage(rs.run.Stage) && rs.run.Interrupted == "" {
+	if isRunning(rs.run) {
 		rs.run.Interrupted = "NyxTerm was closed while this was running."
 	}
 }
@@ -146,6 +168,11 @@ func isRunningStage(stage string) bool {
 		return true
 	}
 	return false
+}
+
+// isRunning is about the work moving on by itself. A run that waits for an answer isn't running.
+func isRunning(run *wshrpc.OfficeRun) bool {
+	return isRunningStage(run.Stage) && run.Interrupted == "" && run.Question == nil
 }
 
 func isFinishedStage(stage string) bool {
@@ -173,8 +200,8 @@ func (m *manager) latestRunForBlock(blockId string) *runState {
 	var rtnTs int64
 	for _, rs := range m.allRuns() {
 		run := rs.snapshot()
-		if run.BlockId == blockId && run.CreatedTs > rtnTs {
-			rtn, rtnTs = rs, run.CreatedTs
+		if run.BlockId == blockId && run.OpenedTs > rtnTs {
+			rtn, rtnTs = rs, run.OpenedTs
 		}
 	}
 	return rtn
@@ -192,22 +219,41 @@ func (m *manager) findAgent(agentBlockId string) (*runState, string) {
 	return nil, ""
 }
 
-// addRun checks for conflicts and registers the run in one step, so two quick starts can't both win.
-func (m *manager) addRun(run *wshrpc.OfficeRun) (*runState, error) {
-	m.lock.Lock()
-	defer m.lock.Unlock()
-	for _, rs := range m.runs {
-		other := rs.snapshot()
-		if isFinishedStage(other.Stage) {
-			continue
-		}
-		if other.BlockId == run.BlockId {
-			return nil, fmt.Errorf("this office is already working on something")
-		}
-		if other.Worktree == run.Worktree {
-			return nil, fmt.Errorf("another office is already working on %s (goal: %s)", run.Dir, firstLine(other.Goal, 60))
+// isBusy says if a run has agents open or work going on.
+func (rs *runState) isBusy() bool {
+	rs.lock.Lock()
+	defer rs.lock.Unlock()
+	for _, rt := range rs.agents {
+		if rt.launched {
+			return true
 		}
 	}
+	return isRunning(rs.run)
+}
+
+// checkFree must be called with startLock held.
+func (m *manager) checkFree(run *wshrpc.OfficeRun) error {
+	for _, rs := range m.allRuns() {
+		other := rs.snapshot()
+		if other.RunId == run.RunId || isFinishedStage(other.Stage) {
+			continue
+		}
+		if other.BlockId == run.BlockId && !other.Parked {
+			return fmt.Errorf("this office is already working on something")
+		}
+		if other.Worktree == run.Worktree && rs.isBusy() {
+			return fmt.Errorf("another office is already working on %s (goal: %s)", run.Dir, firstLine(other.Goal, 60))
+		}
+	}
+	return nil
+}
+
+func (m *manager) addRun(run *wshrpc.OfficeRun) (*runState, error) {
+	if err := m.checkFree(run); err != nil {
+		return nil, err
+	}
+	m.lock.Lock()
+	defer m.lock.Unlock()
 	rs := makeRunState(run)
 	m.runs[run.RunId] = rs
 	return rs, nil
@@ -393,11 +439,12 @@ func loadTeam() []*wshrpc.OfficeAgent {
 }
 
 type officePrefs struct {
-	Autonomous bool `json:"autonomous"`
+	Autonomous bool    `json:"autonomous"`
+	CostLimit  float64 `json:"costlimit"`
 }
 
 func loadPrefs() officePrefs {
-	var rtn officePrefs
+	rtn := officePrefs{CostLimit: defaultCostLimit}
 	data, err := os.ReadFile(filepath.Join(getOfficeDir(), prefsFileName))
 	if err == nil {
 		json.Unmarshal(data, &rtn)
@@ -431,7 +478,8 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 }
 
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
-	rtn := &wshrpc.OfficeProjectInfo{Team: loadTeam(), Autonomous: loadPrefs().Autonomous}
+	prefs := loadPrefs()
+	rtn := &wshrpc.OfficeProjectInfo{Team: loadTeam(), Autonomous: prefs.Autonomous, CostLimit: prefs.CostLimit}
 	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(dir))
 	if err != nil || !filepath.IsAbs(dir) {
 		rtn.Error = "Enter the full path of a project folder."
@@ -473,6 +521,9 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if len(goal) > maxGoalLen {
 		return nil, fmt.Errorf("the goal is too long")
 	}
+	if data.CostLimit < 0 {
+		return nil, fmt.Errorf("the cost limit can't be negative")
+	}
 	team, err := validateTeam(data.Team)
 	if err != nil {
 		return nil, err
@@ -495,6 +546,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		return nil, err
 	}
 	runId := uuid.NewString()
+	now := time.Now().UnixMilli()
 	run := &wshrpc.OfficeRun{
 		RunId: runId, BlockId: data.BlockId, TabId: data.TabId,
 		Dir: info.Root, SubDir: strings.TrimSuffix(subDir, "/"), Goal: goal,
@@ -502,21 +554,91 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch, BaseCommit: baseCommit,
-		Team: team, Autonomous: data.Autonomous, CreatedTs: time.Now().UnixMilli(),
+		Team: team, Autonomous: data.Autonomous, CostLimit: data.CostLimit, CreatedTs: now, OpenedTs: now,
 	}
+	mgr.startLock.Lock()
+	defer mgr.startLock.Unlock()
 	oldRun := GetRunForBlock(data.BlockId)
 	rs, err := mgr.addRun(run)
 	if err != nil {
 		return nil, err
 	}
 	saveTeam(team)
-	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous})
+	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous, CostLimit: data.CostLimit})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}
 	err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		addLog(run, fromUser, "", goal)
 		return rs.enterPreparing(run), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rs.snapshot(), nil
+}
+
+// ListGoals returns the goals that can be opened in an office: everything unfinished that was put away, and the
+// last ones that ended.
+func ListGoals(blockId string) []*wshrpc.OfficeGoal {
+	rtn := []*wshrpc.OfficeGoal{}
+	var runs []*wshrpc.OfficeRun
+	for _, rs := range mgr.allRuns() {
+		if run := rs.snapshot(); run.Parked || run.BlockId == blockId {
+			runs = append(runs, run)
+		}
+	}
+	sort.Slice(runs, func(i, j int) bool { return runs[i].UpdatedTs > runs[j].UpdatedTs })
+	numDone := 0
+	for _, run := range runs {
+		if isFinishedStage(run.Stage) {
+			if numDone++; numDone > maxDoneGoals {
+				continue
+			}
+		}
+		rtn = append(rtn, &wshrpc.OfficeGoal{
+			RunId: run.RunId, Goal: firstLine(run.Goal, 200), Dir: run.Dir, Stage: run.Stage, HasQuestion: run.Question != nil,
+			CostUsd: totalUsage(run).CostUsd, UpdatedTs: run.UpdatedTs,
+		})
+	}
+	return rtn
+}
+
+// OpenGoal shows a goal in an office. It doesn't start anything.
+func OpenGoal(data wshrpc.CommandOfficeOpenGoalData) (*wshrpc.OfficeRun, error) {
+	if data.BlockId == "" || data.TabId == "" {
+		return nil, fmt.Errorf("blockid and tabid are required")
+	}
+	mgr.startLock.Lock()
+	defer mgr.startLock.Unlock()
+	rs := mgr.getRun(data.RunId)
+	if rs == nil {
+		return nil, fmt.Errorf("run not found")
+	}
+	run := rs.snapshot()
+	if run.BlockId != data.BlockId && !run.Parked {
+		return nil, fmt.Errorf("this goal is open in another office")
+	}
+	current := mgr.latestRunForBlock(data.BlockId)
+	if current != nil && current != rs {
+		if other := current.snapshot(); !other.Parked && !isFinishedStage(other.Stage) {
+			return nil, fmt.Errorf("this office is already working on something")
+		}
+	}
+	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.Parked = false
+		run.OpenedTs = time.Now().UnixMilli()
+		run.TabId = data.TabId
+		if run.BlockId == data.BlockId {
+			return nil, nil
+		}
+		// terminals live inside the office that opened them
+		old := cloneRun(run)
+		run.BlockId = data.BlockId
+		for _, agent := range run.Team {
+			agent.BlockId = ""
+		}
+		return func(epoch int) { removeAgentBlocks(old) }, nil
 	})
 	if err != nil {
 		return nil, err
@@ -544,7 +666,9 @@ func handleBlockClose(event *wps.WaveEvent) {
 	for _, rs := range mgr.allRuns() {
 		run := rs.snapshot()
 		if run.BlockId == blockId && !isFinishedStage(run.Stage) {
-			rs.update(-1, rs.cancel)
+			rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+				return rs.park(run, "The Office was closed while this was running."), nil
+			})
 		}
 	}
 }

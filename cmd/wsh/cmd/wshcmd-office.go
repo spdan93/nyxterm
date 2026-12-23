@@ -18,6 +18,7 @@ const (
 	officeMcpDefaultProtocol = "2025-06-18"
 	officeRpcTimeoutMs       = 30000
 	officeMaxMcpLine         = 10 * 1024 * 1024
+	officeStatusTimeoutMs    = 3000
 )
 
 var officeFlagRole string
@@ -45,9 +46,17 @@ var officeHookCmd = &cobra.Command{
 	PreRunE: preRunSetupRpcClient,
 }
 
+var officeStatusLineCmd = &cobra.Command{
+	Use:     "statusline",
+	Short:   "Status line of Claude Code in an office, which also feeds the office's meter",
+	Args:    cobra.NoArgs,
+	RunE:    officeStatusLineRun,
+	PreRunE: preRunSetupRpcClient,
+}
+
 func init() {
 	officeMcpCmd.Flags().StringVar(&officeFlagRole, "role", "", "the agent's role")
-	officeCmd.AddCommand(officeMcpCmd, officeHookCmd)
+	officeCmd.AddCommand(officeMcpCmd, officeHookCmd, officeStatusLineCmd)
 	rootCmd.AddCommand(officeCmd)
 }
 
@@ -191,6 +200,56 @@ func readFailureText() string {
 		}
 	}
 	return ""
+}
+
+type claudeRateLimit struct {
+	UsedPercentage float64 `json:"used_percentage"`
+	ResetsAt       int64   `json:"resets_at"`
+}
+
+type claudeStatus struct {
+	SessionId      string `json:"session_id"`
+	TranscriptPath string `json:"transcript_path"`
+	Model          struct {
+		DisplayName string `json:"display_name"`
+	} `json:"model"`
+	Cost struct {
+		TotalCostUsd float64 `json:"total_cost_usd"`
+	} `json:"cost"`
+	RateLimits struct {
+		FiveHour *claudeRateLimit `json:"five_hour"`
+		SevenDay *claudeRateLimit `json:"seven_day"`
+	} `json:"rate_limits"`
+}
+
+func makeOfficeStatusLine(status *claudeStatus) *wshrpc.OfficeStatusLine {
+	rtn := &wshrpc.OfficeStatusLine{SessionId: status.SessionId, Transcript: status.TranscriptPath, CostUsd: status.Cost.TotalCostUsd}
+	addLimit := func(window string, limit *claudeRateLimit) {
+		if limit == nil {
+			return
+		}
+		rtn.Limits = append(rtn.Limits, &wshrpc.OfficePlanLimit{
+			Engine: wshrpc.OfficeEngine_Claude, Window: window, UsedPct: limit.UsedPercentage, ResetsTs: limit.ResetsAt * 1000,
+		})
+	}
+	addLimit("5h", status.RateLimits.FiveHour)
+	addLimit("7d", status.RateLimits.SevenDay)
+	return rtn
+}
+
+func officeStatusLineRun(cmd *cobra.Command, args []string) error {
+	var status claudeStatus
+	if err := json.NewDecoder(os.Stdin).Decode(&status); err != nil {
+		return fmt.Errorf("reading the status: %w", err)
+	}
+	fmt.Printf("NyxTerm Office · %s\n", status.Model.DisplayName)
+	data, err := json.Marshal(makeOfficeStatusLine(&status))
+	if err != nil {
+		return err
+	}
+	return wshclient.OfficeHookCommand(RpcClient, wshrpc.CommandOfficeHookData{
+		BlockId: os.Getenv("NYXTERM_BLOCKID"), Event: "usage", Text: string(data),
+	}, &wshrpc.RpcOpts{Timeout: officeStatusTimeoutMs})
 }
 
 func officeHookRun(cmd *cobra.Command, args []string) error {

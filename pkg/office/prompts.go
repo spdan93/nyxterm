@@ -13,6 +13,7 @@ import (
 const (
 	firstPrompt  = "Call the office get_task tool and do what it says."
 	turnPrompt   = "You have a new task. Call the office get_task tool and do what it says."
+	resumePrompt = "The office was stopped and is open again. Call the office get_task tool and go on from where you were."
 	answerPrompt = "The user answered your question. Call the office get_task tool and continue."
 )
 

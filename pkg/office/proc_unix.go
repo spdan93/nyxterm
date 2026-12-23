@@ -15,6 +15,8 @@ import (
 func setupProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Cancel = func() error {
+		// what started its own session is no longer in the group
+		defer killProcs(makeProcTable().tree(cmd.Process.Pid))
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 }

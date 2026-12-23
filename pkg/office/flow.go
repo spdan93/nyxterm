@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
 	rs.stageCtx, rs.stageCancel = context.WithCancel(context.Background())
 	run.Stage = stage
 	run.Interrupted = ""
+	run.Stopped = ""
 	run.Blocked = ""
 	run.Question = nil
 	run.TurnAgentId = ""
@@ -55,7 +57,7 @@ func (rs *runState) enterPreparing(run *wshrpc.OfficeRun) effect {
 func (rs *runState) prepare(epoch int) {
 	run := rs.snapshot()
 	ctx := rs.getStageCtx()
-	if err := prepareWorktree(ctx, run); err != nil {
+	if _, err := rs.claimWorktree(ctx); err != nil {
 		rs.interrupt(epoch, fmt.Sprintf("Couldn't create the separate copy of the project: %v", err))
 		return
 	}
@@ -229,19 +231,65 @@ func (rs *runState) cancel(run *wshrpc.OfficeRun) (effect, error) {
 			return
 		}
 		snap := rs.snapshot()
-		commit, err := commitWork(context.Background(), snap, "WIP (cancelled): "+firstLine(snap.Goal, 50), true)
+		commit, err := commitUnfinished(context.Background(), snap)
 		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 			if err != nil {
 				addLog(run, fromOffice, logBad, fmt.Sprintf("Couldn't save the unfinished work: %v. The files are still in %s.", err, run.Worktree))
 				return nil, nil
 			}
 			run.Commit = commit
+			run.WipCommit = ""
 			if commit != run.BaseCommit {
 				addLog(run, fromOffice, "", fmt.Sprintf("The unfinished work is saved on branch %s.", run.Branch))
 			}
 			return nil, nil
 		})
 	}, nil
+}
+
+// stopAll closes every agent and command at once. The run stays exactly where it is, for resume or for the
+// decision it was waiting for.
+func (rs *runState) stopAll(run *wshrpc.OfficeRun, kind string, reason string) effect {
+	rs.epoch++
+	if rs.stageCancel != nil {
+		rs.stageCancel()
+	}
+	rs.stageCtx, rs.stageCancel = context.WithCancel(context.Background())
+	if isRunning(run) {
+		run.Interrupted = reason
+		run.Stopped = kind
+	}
+	return rs.stopAgents(run)
+}
+
+// park puts the run away, which leaves its office free for another goal.
+func (rs *runState) park(run *wshrpc.OfficeRun, reason string) effect {
+	run.Parked = true
+	if isFinishedStage(run.Stage) {
+		return nil
+	}
+	return rs.stopAll(run, wshrpc.OfficeStopped_User, reason)
+}
+
+// withWorktree makes sure that the project's folder has this run's files before its agents go on. Another goal may
+// have used it in the meantime.
+func (rs *runState) withWorktree(eff effect) effect {
+	return func(epoch int) {
+		run := rs.snapshot()
+		ctx := rs.getStageCtx()
+		swapped, err := rs.claimWorktree(ctx)
+		if err != nil {
+			rs.interrupt(epoch, fmt.Sprintf("Couldn't bring back the files of this goal: %v", err))
+			return
+		}
+		if swapped && run.SetupCmd != "" && run.Stage != wshrpc.OfficeStage_Preparing && run.Stage != wshrpc.OfficeStage_Delivery {
+			if result := runUserCommand(ctx, workDir(run), run.SetupCmd, setupTimeout); !result.Passed {
+				rs.interrupt(epoch, fmt.Sprintf("The setup command (%s) failed:\n%s", run.SetupCmd, tailText(result.Output, 2000)))
+				return
+			}
+		}
+		eff(epoch)
+	}
 }
 
 func (rs *runState) resume(run *wshrpc.OfficeRun, model *string) (effect, error) {
@@ -256,8 +304,11 @@ func (rs *runState) resume(run *wshrpc.OfficeRun, model *string) (effect, error)
 		}
 		if rt.relaunch {
 			*rt = agentRuntime{turnSeq: rt.turnSeq}
+			forgetSession(agent)
 		}
 	}
+	rs.resuming = true
+	defer func() { rs.resuming = false }()
 	switch run.Stage {
 	case wshrpc.OfficeStage_Preparing:
 		return rs.enterPreparing(run), nil
@@ -278,6 +329,15 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, action string, text string
 	switch {
 	case action == wshrpc.OfficeAction_Cancel && !isFinishedStage(run.Stage):
 		return rs.cancel(run)
+	case action == wshrpc.OfficeAction_Stop && !isFinishedStage(run.Stage):
+		addLog(run, fromUser, "", "Stop everything.")
+		return rs.stopAll(run, wshrpc.OfficeStopped_User, "You stopped the office. Everything is closed and the work so far is kept."), nil
+	case action == wshrpc.OfficeAction_Lobby:
+		return rs.park(run, "You stopped the office. Everything is closed and the work so far is kept."), nil
+	case action == wshrpc.OfficeAction_SetLimit:
+		return nil, nil
+	case overLimit(run) && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
+		return nil, fmt.Errorf("this goal reached its cost limit. Raise the limit to go on")
 	case action == wshrpc.OfficeAction_Resume:
 		return rs.resume(run, model)
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
@@ -326,8 +386,26 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	if rs == nil {
 		return nil, fmt.Errorf("run not found")
 	}
+	if data.CostLimit != nil && *data.CostLimit < 0 {
+		return nil, fmt.Errorf("the cost limit can't be negative")
+	}
+	mgr.startLock.Lock()
+	defer mgr.startLock.Unlock()
+	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit}, data.Action)
+	if usesFolder {
+		if err := mgr.checkFree(rs.snapshot()); err != nil {
+			return nil, err
+		}
+	}
 	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-		return rs.userAction(run, data.Action, data.Text, data.Model)
+		if data.CostLimit != nil {
+			run.CostLimit = *data.CostLimit
+		}
+		eff, err := rs.userAction(run, data.Action, data.Text, data.Model)
+		if eff != nil && usesFolder {
+			eff = rs.withWorktree(eff)
+		}
+		return eff, err
 	})
 	if err != nil {
 		return nil, err

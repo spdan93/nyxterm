@@ -45,7 +45,7 @@ func makeTestRun(t *testing.T, stage string) *runState {
 	}
 	run := &wshrpc.OfficeRun{RunId: "test", BlockId: "office", Dir: dir, Goal: "Do it", Stage: stage, Attempt: 1, MaxAttempts: maxAttempts,
 		Team: team, Worktree: worktreePath(dir), Branch: "office/do-it-1", BaseCommit: base}
-	if err := prepareWorktree(context.Background(), run); err != nil {
+	if _, err := prepareWorktree(context.Background(), run); err != nil {
 		t.Fatal(err)
 	}
 	return makeRunState(run)
@@ -158,7 +158,7 @@ func TestWorktreeWithLeftoversIsNotDiscarded(t *testing.T) {
 	os.WriteFile(file, []byte("work"), 0600)
 	next := cloneRun(rs.run)
 	next.Branch = "office/next-2"
-	if err := prepareWorktree(context.Background(), next); err == nil {
+	if _, err := prepareWorktree(context.Background(), next); err == nil {
 		t.Fatal("expected an error")
 	}
 	eff, err := rs.cancel(rs.run)
@@ -169,7 +169,7 @@ func TestWorktreeWithLeftoversIsNotDiscarded(t *testing.T) {
 	if rs.run.Commit == rs.run.BaseCommit || rs.run.Commit == "" {
 		t.Fatal("the unfinished work was not saved")
 	}
-	if err := prepareWorktree(context.Background(), next); err != nil {
+	if _, err := prepareWorktree(context.Background(), next); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -292,11 +292,11 @@ func TestAutonomousArgs(t *testing.T) {
 	for _, autonomous := range []bool{false, true} {
 		rs.run.Autonomous = autonomous
 		for _, agent := range rs.run.Team {
-			claudeArgs, err := makeClaudeArgs(rs.run, agent, t.TempDir())
+			claudeArgs, err := makeClaudeArgs(rs.run, agent, t.TempDir(), firstPrompt)
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, args := range [][]string{claudeArgs, makeCodexArgs(rs.run, agent)} {
+			for _, args := range [][]string{claudeArgs, makeCodexArgs(rs.run, agent, firstPrompt)} {
 				if strings.Contains(strings.Join(args, " "), "--dangerously-") != autonomous {
 					t.Errorf("autonomous=%v %s: %v", autonomous, agent.Role, args)
 				}

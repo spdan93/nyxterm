@@ -153,6 +153,19 @@ func (sc *ShellController) SendInput(inputUnion *BlockInputUnion) error {
 	return nil
 }
 
+func (sc *ShellController) getLocalPid() int {
+	sc.Lock.Lock()
+	defer sc.Lock.Unlock()
+	if sc.ShellProc == nil || sc.ProcStatus != Status_Running {
+		return 0
+	}
+	cmd, ok := sc.ShellProc.Cmd.(shellexec.CmdWrap)
+	if !ok || sc.ConnName != "" && !conncontroller.IsLocalConnName(sc.ConnName) {
+		return 0
+	}
+	return cmd.Cmd.Process.Pid
+}
+
 func (sc *ShellController) WithLock(f func()) {
 	sc.Lock.Lock()
 	defer sc.Lock.Unlock()
@@ -519,6 +532,10 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 		bc.ProcStatus = Status_Running
 		return true
 	})
+	if getController(bc.BlockId) != Controller(bc) {
+		// the block was closed while its process was starting, so nobody else would stop it
+		shellProc.Close()
+	}
 	return shellProc, nil
 }
 
