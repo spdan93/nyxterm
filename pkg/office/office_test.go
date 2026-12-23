@@ -215,6 +215,7 @@ func TestResolveModel(t *testing.T) {
 		{"claude", "My-Model", "My-Model"},
 		{"codex", "GPT 5.5", "gpt-5.5"},
 		{"codex", "gpt5.5 codex", "gpt-5.5-codex"},
+		{"codex", "gpt 6.1 sol", "gpt-6.1-sol"},
 		{"codex", "Other", "Other"},
 	} {
 		if got := resolveModel(tc[0], tc[1]); got != tc[2] {
@@ -253,15 +254,15 @@ func TestSilentAgentPausesTheRun(t *testing.T) {
 	reviewer.BlockId = "term"
 	rs.agents[reviewer.Id].gotTask = true
 	for i := 1; i <= maxNoTaskChecks*2; i++ {
-		rs.checkStalled("term", int64(i))
+		rs.checkStalled("term", outputState{ts: int64(i)})
 	}
 	if rs.run.Interrupted != "" {
 		t.Fatal("an agent with output was taken as stuck")
 	}
 	for i := 0; i < maxQuietChecks; i++ {
-		rs.checkStalled("term", 1000)
+		rs.checkStalled("term", outputState{ts: 1000})
 	}
-	rs.checkStalled("term", 1000)
+	rs.checkStalled("term", outputState{ts: 1000})
 	if rs.run.Interrupted == "" {
 		t.Fatal("a silent agent wasn't noticed")
 	}
@@ -301,5 +302,21 @@ func TestAutonomousArgs(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestFindCodexError(t *testing.T) {
+	want := "The 'gpt x' model is not supported when using Codex with a ChatGPT account."
+	for name, output := range map[string]string{
+		"0.155": "\x1b[K\x1b[38;5;1;49m■ {\"type\":\"error\",\"error\":{\"message\":\"The\x1b[39m\x1b[0m\r\n\x1b[K\x1b[38;5;1;49m'gpt x' model is not supported when using Codex with a ChatGPT" +
+			"\x1b[39m\r\n\x1b[38;5;1;49maccount.\",\"code\":\"model_not_found\"}}\x1b[39m\x1b[r\x1b[22;3H\x1b[22;2H\x1b[K\x1b[24;1H› Ask Codex",
+		"0.179": "\x1b[17;1H\x1b[38;5;1;49m■ The 'gpt x' model is not supported when using Codex with a\x1b[18;1HChatGPT account.\x1b[34;1H\x1b[39;49m \x1b[37;3H",
+	} {
+		if got := findCodexError(output); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := findCodexError("\x1b[39m■ a list item"); got != "" {
+		t.Errorf("normal text was taken as an error: %q", got)
 	}
 }

@@ -5,7 +5,7 @@ import { SubBlock } from "@/app/block/block";
 import { clearBadgesForBlockOnFocus, getBlockBadgeAtom } from "@/app/store/badge";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { getBlockMetaKeyAtom } from "@/app/store/global";
-import { cn, makeIconClass } from "@/util/util";
+import { cn, HiddenPaneClass, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import type { BlockGroupViewModel } from "./blockgroup-model";
@@ -79,7 +79,7 @@ const ChildSlot = React.memo(function ChildSlot({
     }, [model, childId, childView]);
     // hidden children stay mounted (and sized) so shells keep their screen and editors keep unsaved text
     return (
-        <div className={cn("absolute inset-0 flex flex-col", !active && "invisible pointer-events-none")}>
+        <div className={cn("absolute inset-0 flex flex-col", !active && HiddenPaneClass)}>
             <SubBlock nodeModel={nodeModel} />
         </div>
     );

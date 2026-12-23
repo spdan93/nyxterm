@@ -3,7 +3,7 @@
 
 import { SubBlock } from "@/app/block/block";
 import { staticTabActiveAtom } from "@/app/store/tabactive";
-import { cn, fireAndForget, formatRelativeTime, isBlank, makeIconClass } from "@/util/util";
+import { cn, fireAndForget, formatRelativeTime, HiddenPaneClass, isBlank, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import { drawPortrait, getCharacter, PortraitSize } from "./characters";
@@ -402,10 +402,7 @@ const AgentTerminals = ({ model, run }: { model: OfficeViewModel; run: OfficeRun
                     .map((agent) => (
                         <div
                             key={agent.blockid}
-                            className={cn(
-                                "absolute inset-0 flex flex-col",
-                                agent.id !== selected && "invisible pointer-events-none"
-                            )}
+                            className={cn("absolute inset-0 flex flex-col", agent.id !== selected && HiddenPaneClass)}
                         >
                             <SubBlock nodeModel={model.getChildNodeModel(agent.id, agent.blockid)} />
                         </div>
@@ -775,9 +772,9 @@ const SidePanel = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) =
 const RunView = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const [tab, setTab] = jotai.useAtom(model.tabAtom);
     const showForm = jotai.useAtomValue(model.showFormAtom);
-    const paneClass = (key: OfficeTab) => cn("absolute inset-0", tab !== key && "invisible pointer-events-none");
+    const paneClass = (key: OfficeTab) => cn("absolute inset-0", tab !== key && HiddenPaneClass);
     return (
-        <div className={cn("absolute inset-0 flex flex-col", showForm && "invisible pointer-events-none")}>
+        <div className={cn("absolute inset-0 flex flex-col", showForm && HiddenPaneClass)}>
             <div className="flex shrink-0 gap-1 border-b border-border p-1">
                 {Tabs.map((item) => (
                     <button

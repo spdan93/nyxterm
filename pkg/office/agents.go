@@ -323,6 +323,7 @@ func (rs *runState) notifyAgent(run *wshrpc.OfficeRun, agentId string, prompt st
 }
 
 func (rs *runState) typePrompt(epoch int, blockId string, agentName string, prompt string) {
+	rs.setOutputStart(blockId, getOutputState(blockId).size)
 	if err := typeInTerminal(blockId, prompt); err != nil {
 		rs.interrupt(epoch, fmt.Sprintf("Couldn't write to the terminal of %s: %v", agentName, err))
 	}
@@ -404,12 +405,8 @@ func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event stri
 		rt.idle = true
 		return rs.agentStopped(run, agent, rt)
 	case Hook_Failed:
-		reason := fmt.Sprintf("%s had to stop.", agent.Name)
-		if text = firstLine(text, 300); text != "" {
-			reason = fmt.Sprintf("%s had to stop: %s", agent.Name, text)
-		}
 		rt.pending = false
-		rs.agentFailed(run, agentId, reason)
+		rs.agentFailed(run, agentId, failureReason(agent, text))
 	}
 	return nil
 }

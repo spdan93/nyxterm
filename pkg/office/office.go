@@ -52,6 +52,7 @@ type agentRuntime struct {
 	turnSeq  int
 	relaunch bool // resuming needs a new terminal, because this one stopped reacting
 
+	outputStart  int64 // where the current turn starts in the terminal's output, or -1 for "from now on"
 	outputTs     int64
 	quietChecks  int
 	noTaskChecks int

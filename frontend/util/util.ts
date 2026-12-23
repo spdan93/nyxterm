@@ -468,6 +468,10 @@ function parseDataUrl(dataUrl: string): ParsedDataUrl {
     return { mimeType, buffer };
 }
 
+// Hides a pane that stays mounted and keeps its size. Moving it out of view matters: a terminal under "invisible" alone
+// still draws, and since nothing is shown WebGL never clears its canvas, so every frame piles up on the next one.
+const HiddenPaneClass = "invisible pointer-events-none -translate-x-[200vw]";
+
 function formatRelativeTime(timestamp: number): string {
     if (!timestamp) {
         return "never";
@@ -520,6 +524,7 @@ export {
     getPrefixedSettings,
     getPromiseState,
     getPromiseValue,
+    HiddenPaneClass,
     isBlank,
     isLocalConnName,
     isSshConnName,
