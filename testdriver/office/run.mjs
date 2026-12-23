@@ -4,7 +4,7 @@
 // Runs a whole goal in the Office of the built app, with the real Claude Code and Codex and made-up answers.
 // Needs both programs, playwright-core, "npx electron-vite build --mode development", and nyxtermsrv and wsh in
 // dist/bin. Usage: node testdriver/office/run.mjs [folder for the screenshots]
-// AUTONOMOUS=1 turns on the autonomous mode.
+// AUTONOMOUS=1 turns on the autonomous mode, without any command that Claude Code would check on its server.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -57,6 +57,8 @@ function makeEnv() {
         ...process.env,
         HOME: Home,
         USERPROFILE: Home,
+        // on Windows, Codex doesn't look at USERPROFILE
+        CODEX_HOME: path.join(Home, ".codex"),
         APPDATA: path.join(Home, "AppData", "Roaming"),
         LOCALAPPDATA: path.join(Home, "AppData", "Local"),
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${Port}`,

@@ -20,12 +20,6 @@ function decide(last, dir) {
         const input = { file_path: `${dir}/sum.js`, content: `// ${numReviews}\nexports.sum = (a, b) => a + b;\n` };
         return { tool: "Write", input };
     }
-    if (process.env.AUTONOMOUS && /sum\.js has been updated|File created/.test(last)) {
-        return { tool: "Bash", input: { command: "npm pkg set version=1.0.1", description: "Set the version" } };
-    }
-    if (/completed with no output/.test(last)) {
-        return { tool: "submit_work", input: { summary: "Added sum.js." } };
-    }
     if (/sum\.js/.test(last) && /created|updated|written/i.test(last)) {
         return { tool: "submit_work", input: { summary: "Added sum.js." } };
     }
@@ -36,11 +30,6 @@ function decide(last, dir) {
         return { tool: "submit_review", input: { approved, summary: approved ? "All good." : "Almost.", issues } };
     }
     return { text: "ok" };
-}
-
-// In auto mode, Claude Code asks a model about each command before it runs.
-function isCommandReview(body) {
-    return /You are a security monitor/.test(JSON.stringify(body.system ?? ""));
 }
 
 function answerClaude(body, id, send) {
@@ -101,11 +90,10 @@ export function startMock(port) {
         const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         await new Promise((resolve) => setTimeout(resolve, AnswerDelayMs));
         if (isClaude && !body.stream) {
-            const text = isCommandReview(body) ? "<severity>0</severity>" : "ok";
             const usage = { input_tokens: 10, output_tokens: 5 };
             const message = { id: `msg_${count++}`, type: "message", role: "assistant", model: body.model, usage };
             res.setHeader("content-type", "application/json");
-            res.end(JSON.stringify({ ...message, content: [{ type: "text", text }], stop_reason: "end_turn" }));
+            res.end(JSON.stringify({ ...message, content: [{ type: "text", text: "ok" }], stop_reason: "end_turn" }));
             return;
         }
         res.setHeader("content-type", "text/event-stream");
