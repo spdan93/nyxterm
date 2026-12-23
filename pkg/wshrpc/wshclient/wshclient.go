@@ -620,6 +620,12 @@ func OfficeProjectInfoCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeProjec
 	return resp, err
 }
 
+// command "officesaveteam", wshserver.OfficeSaveTeamCommand
+func OfficeSaveTeamCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeSaveTeamData, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeAgent, error) {
+	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeAgent](w, "officesaveteam", data, opts)
+	return resp, err
+}
+
 // command "officestart", wshserver.OfficeStartCommand
 func OfficeStartCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeStartData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeRun, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeRun](w, "officestart", data, opts)

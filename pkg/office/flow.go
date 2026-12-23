@@ -30,6 +30,9 @@ func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
 	run.Interrupted = ""
 	run.Stopped = ""
 	run.Blocked = ""
+	run.CanAccept = false
+	run.Moment = ""
+	run.Queue = nil
 	run.Question = nil
 	run.TurnAgentId = ""
 }
@@ -84,7 +87,8 @@ func (rs *runState) prepare(epoch int) {
 				addLog(run, fromOffice, logBad, "The tests already fail before any change. The work can only be delivered once they pass.")
 			}
 		}
-		return rs.enterPlanning(run, ""), nil
+		run.Feedback = ""
+		return rs.enterAdvising(run, wshrpc.OfficeMoment_BeforePlan, specialistsFor(run, wshrpc.OfficeMoment_BeforePlan)), nil
 	})
 }
 
@@ -114,11 +118,7 @@ func (rs *runState) enterReviewing(run *wshrpc.OfficeRun) effect {
 // enterCorrection sends the work back to the builder, or stops and calls the user when the rounds are used up.
 func (rs *runState) enterCorrection(run *wshrpc.OfficeRun, reason string, feedback string) effect {
 	if run.Attempt >= run.MaxAttempts {
-		rs.setStage(run, wshrpc.OfficeStage_Blocked)
-		run.Blocked = fmt.Sprintf("%s after %d rounds.", reason, run.Attempt)
-		run.Feedback = feedback
-		addLog(run, fromOffice, logBad, run.Blocked+" I stopped here so you can decide.")
-		return nil
+		return rs.enterStuck(run, fmt.Sprintf("%s after %d rounds.", reason, run.Attempt), feedback)
 	}
 	run.Attempt++
 	return rs.enterBuilding(run, feedback)
@@ -166,17 +166,24 @@ func (rs *runState) finishReview(epoch int, review *wshrpc.OfficeReview) {
 		return
 	}
 	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
-		run.Reviews = append(run.Reviews, review)
-		if !review.Approved {
-			return rs.enterCorrection(run, "The reviewer still asks for changes", formatReview(review)), nil
-		}
-		if tree != run.TestedTree {
-			addLog(run, fromOffice, logBad, "Files changed after the tests, so I'm running them again.")
-			return rs.enterTesting(run), nil
-		}
-		rs.setStage(run, wshrpc.OfficeStage_Delivery)
-		return nil, nil
+		return rs.applyReview(run, review, tree), nil
 	})
+}
+
+func (rs *runState) applyReview(run *wshrpc.OfficeRun, review *wshrpc.OfficeReview, tree string) effect {
+	const objection = "The reviewer still asks for changes"
+	run.Reviews = append(run.Reviews, review)
+	if !review.Approved {
+		if countRejections(run) >= maxObjections && canRule(run) {
+			return rs.enterRuling(run, objection, formatReview(review))
+		}
+		return rs.enterCorrection(run, objection, formatReview(review))
+	}
+	if tree != run.TestedTree {
+		addLog(run, fromOffice, logBad, "Files changed after the tests, so I'm running them again.")
+		return rs.enterTesting(run)
+	}
+	return rs.enterChecks(run)
 }
 
 func formatReview(review *wshrpc.OfficeReview) string {
@@ -320,6 +327,8 @@ func (rs *runState) resume(run *wshrpc.OfficeRun, model *string) (effect, error)
 		return rs.enterTesting(run), nil
 	case wshrpc.OfficeStage_Reviewing:
 		return rs.enterReviewing(run), nil
+	case wshrpc.OfficeStage_Advising:
+		return rs.enterAdvising(run, run.Moment, run.Queue), nil
 	}
 	return nil, fmt.Errorf("can't resume from %s", run.Stage)
 }
@@ -344,10 +353,11 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, action string, text string
 		addLog(run, fromUser, logGood, "Plan approved.")
 		run.Attempt = 1
 		stopPlanner := rs.stopAgent(run, wshrpc.OfficeRole_Planner)
-		startBuilder := rs.enterBuilding(run, text)
+		run.Feedback = text
+		startNext := rs.enterAdvising(run, wshrpc.OfficeMoment_AfterPlan, specialistsFor(run, wshrpc.OfficeMoment_AfterPlan))
 		return func(epoch int) {
 			stopPlanner(epoch)
-			startBuilder(epoch)
+			startNext(epoch)
 		}, nil
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery:
 		run.Interrupted = ""
@@ -362,6 +372,7 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, action string, text string
 	case action == wshrpc.OfficeAction_Reject && run.Stage == wshrpc.OfficeStage_Delivery:
 		addLog(run, fromUser, "", text)
 		run.Attempt = 1
+		run.CycleStart = len(run.Opinions)
 		return rs.enterBuilding(run, "The user looked at the result and asks for changes: "+text), nil
 	case action == wshrpc.OfficeAction_Continue && run.Stage == wshrpc.OfficeStage_Blocked:
 		run.Attempt = 1
@@ -371,11 +382,16 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, action string, text string
 			feedback += "\n\nGuidance from the user: " + text
 		}
 		return rs.enterBuilding(run, feedback), nil
+	case action == wshrpc.OfficeAction_Accept && run.Stage == wshrpc.OfficeStage_Blocked && run.CanAccept:
+		addLog(run, fromUser, logGood, "Accept the work as it is.")
+		overruleObjections(run)
+		rs.setStage(run, wshrpc.OfficeStage_Delivery)
+		return nil, nil
 	case action == wshrpc.OfficeAction_Answer && run.Question != nil && run.Interrupted == "":
 		addLog(run, fromUser, "", text)
 		question := run.Question
 		run.Question = nil
-		run.Feedback = strings.TrimSpace(run.Feedback + fmt.Sprintf("\n\nYou asked the user: %s\nThe user answered: %s", question.Text, text))
+		run.Feedback = strings.TrimSpace(run.Feedback + fmt.Sprintf("\n\n%s asked the user: %s\nThe user answered: %s", getAgent(run, question.AgentId).Name, question.Text, text))
 		return rs.wakeAgent(run, question.AgentId), nil
 	}
 	return nil, fmt.Errorf("this isn't possible right now")
@@ -412,19 +428,20 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	}
 	run := rs.snapshot()
 	if data.Model != nil {
-		if team, err := validateTeam(run.Team); err == nil {
-			saveTeam(team)
+		if agent := getAgent(run, run.TurnAgentId); agent != nil {
+			saveAgentModel(agent.Id, agent.Model)
 		}
 	}
 	return run, nil
 }
 
 const (
-	Tool_GetTask      = "get_task"
-	Tool_SubmitPlan   = "submit_plan"
-	Tool_SubmitWork   = "submit_work"
-	Tool_SubmitReview = "submit_review"
-	Tool_AskUser      = "ask_user"
+	Tool_GetTask       = "get_task"
+	Tool_SubmitPlan    = "submit_plan"
+	Tool_SubmitWork    = "submit_work"
+	Tool_SubmitReview  = "submit_review"
+	Tool_SubmitOpinion = "submit_opinion"
+	Tool_AskUser       = "ask_user"
 )
 
 const endTurnNote = " End your turn now; you'll get a message here if there is more to do."
@@ -436,6 +453,11 @@ type toolArgs struct {
 	Approved *bool    `json:"approved"`
 	Issues   []string `json:"issues"`
 	Question string   `json:"question"`
+	Skip     []string `json:"skip"`
+	Decision string   `json:"decision"`
+	Verdict  string   `json:"verdict"`
+	Notes    []string `json:"notes"`
+	Document string   `json:"document"`
 }
 
 func cleanList(items []string) []string {
@@ -443,6 +465,17 @@ func cleanList(items []string) []string {
 	for _, item := range items {
 		if item = strings.TrimSpace(item); item != "" {
 			rtn = append(rtn, item)
+		}
+	}
+	return rtn
+}
+
+// findSkipped keeps the ids that the planner may leave out. An agent that the user made is always called.
+func findSkipped(run *wshrpc.OfficeRun, ids []string) []string {
+	var rtn []string
+	for _, agent := range run.Team {
+		if slices.Contains(ids, agent.Id) && !isCore(agent.Role) && agent.Role != wshrpc.OfficeRole_Custom {
+			rtn = append(rtn, agent.Id)
 		}
 	}
 	return rtn
@@ -499,17 +532,24 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 		addLog(run, agentId, "", question)
 		return "The user will see your question. End your turn now; the answer arrives here as a new message.", nil, nil
 	}
+	if tool == Tool_SubmitOpinion && run.Stage == wshrpc.OfficeStage_Advising {
+		return rs.submitOpinion(run, agentId, args)
+	}
 	if args.Summary == "" {
 		return "", nil, fmt.Errorf("summary is required")
 	}
 	switch {
 	case tool == Tool_SubmitPlan && run.Stage == wshrpc.OfficeStage_Planning:
-		plan := &wshrpc.OfficePlan{Summary: args.Summary, Tasks: cleanList(args.Tasks), Criteria: cleanList(args.Criteria)}
+		plan := &wshrpc.OfficePlan{Summary: args.Summary, Tasks: cleanList(args.Tasks), Criteria: cleanList(args.Criteria),
+			Skip: findSkipped(run, args.Skip), Decision: strings.TrimSpace(args.Decision)}
 		if len(plan.Tasks) == 0 || len(plan.Criteria) == 0 {
 			return "", nil, fmt.Errorf("tasks and criteria each need at least one item")
 		}
 		run.Plan = plan
 		addLog(run, agentId, "", plan.Summary)
+		if cto := getAgentByRole(run, wshrpc.OfficeRole_Cto); cto != nil && plan.Decision != "" && !wasHeard(run, wshrpc.OfficeMoment_Decision) {
+			return "Plan received. The CTO looks at the decision first." + endTurnNote, rs.enterAdvising(run, wshrpc.OfficeMoment_Decision, []string{cto.Id}), nil
+		}
 		rs.setStage(run, wshrpc.OfficeStage_PlanApproval)
 		return "Plan received. The user will review it." + endTurnNote, nil, nil
 	case tool == Tool_SubmitWork && run.Stage == wshrpc.OfficeStage_Building:

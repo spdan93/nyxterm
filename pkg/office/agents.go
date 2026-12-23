@@ -110,7 +110,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	files := map[string]string{
 		"settings.json": jsonStr(settings),
 		"mcp.json":      jsonStr(mcp),
-		"prompt.md":     makeSystemPrompt(agent),
+		"prompt.md":     makeSystemPrompt(run, agent),
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(agentDir, name), []byte(content), 0600); err != nil {
@@ -146,6 +146,9 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	if agent.Model != "" {
 		args = append(args, "--model", resolveModel(agent.Engine, agent.Model))
 	}
+	if effort := agentEffort(run, agent); effort != "" {
+		args = append(args, "--effort", effort)
+	}
 	if hasConversation(agent) {
 		args = append(args, "--resume", agent.SessionId)
 	}
@@ -167,7 +170,7 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 	}
 	args = append(args, permissions...)
 	args = append(args,
-		"-c", "developer_instructions="+jsonStr(makeSystemPrompt(agent)+"\n\n"+codexMarker(run, agent)),
+		"-c", "developer_instructions="+jsonStr(makeSystemPrompt(run, agent)+"\n\n"+codexMarker(run, agent)),
 		"-c", "mcp_servers.office.command="+jsonStr(getWshPath()),
 		"-c", "mcp_servers.office.args="+jsonStr([]string{"office", "mcp", "--role", agent.Role}),
 		"-c", `mcp_servers.office.env_vars=["NYXTERM_JWT","NYXTERM_BLOCKID"]`,
@@ -176,6 +179,9 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 	)
 	if agent.Model != "" {
 		args = append(args, "--model", resolveModel(agent.Engine, agent.Model))
+	}
+	if effort := agentEffort(run, agent); effort != "" {
+		args = append(args, "-c", "model_reasoning_effort="+jsonStr(effort))
 	}
 	args = append(args, "--")
 	if hasConversation(agent) {
@@ -305,7 +311,10 @@ func typeInTerminal(blockId string, text string) error {
 
 // giveTurn makes the agent responsible for the current stage and returns the work to let it know.
 func (rs *runState) giveTurn(run *wshrpc.OfficeRun, role string) effect {
-	agent := getAgentByRole(run, role)
+	return rs.giveTurnTo(run, getAgentByRole(run, role))
+}
+
+func (rs *runState) giveTurnTo(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) effect {
 	run.TurnAgentId = agent.Id
 	rs.agents[agent.Id].nudges = 0
 	if rs.resuming {
@@ -453,6 +462,10 @@ func (rs *runState) agentStopped(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgen
 	}
 	if run.Question != nil && run.Question.AgentId == agent.Id {
 		return nil
+	}
+	if run.TurnAgentId != agent.Id && !isCore(agent.Role) {
+		// specialists start over the next time they are called, so there is no reason to keep them in memory
+		return rs.stopAgent(run, agent.Id)
 	}
 	if run.TurnAgentId != agent.Id || run.Interrupted != "" {
 		agent.Status = wshrpc.OfficeAgentStatus_Idle

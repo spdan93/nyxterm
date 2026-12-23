@@ -4,11 +4,88 @@
 import { isBlank } from "@/util/util";
 import type { ScenePose, SceneTask } from "./officescene";
 
-export const RoleLabels: Record<string, string> = {
-    planner: "Planner",
-    builder: "Developer",
-    reviewer: "Reviewer",
+// for goals from before agents had a title
+const RoleTitles: Record<string, string> = {
+    planner: "Product Owner - Planner",
+    builder: "Developer - TL",
+    reviewer: "Reviewer - QA",
 };
+
+export const MomentLabels: Record<string, string> = {
+    beforeplan: "Before the plan",
+    decision: "Decision about the plan",
+    afterplan: "After the plan",
+    review: "In the review",
+    delivery: "At delivery",
+    ruling: "Settling a disagreement",
+    stuck: "When the work got stuck",
+};
+
+const MomentHeadlines: Record<string, string> = {
+    beforeplan: "is preparing the plan",
+    decision: "is deciding about the plan",
+    afterplan: "is preparing the work",
+    review: "is checking the work",
+    delivery: "is checking the delivery",
+    ruling: "is settling a disagreement",
+    stuck: "is looking at the options",
+};
+
+const MomentSteps: Record<string, string> = {
+    beforeplan: "plan",
+    decision: "plan",
+    afterplan: "build",
+    review: "review",
+    delivery: "deliver",
+    ruling: "review",
+    stuck: "review",
+};
+
+export type TeamPreset = { label: string; hint: string; roles: string[] };
+
+export const TeamPresets: TeamPreset[] = [
+    { label: "Essential", hint: "Plan, code and one review. Good for fixes and small changes.", roles: [] },
+    {
+        label: "Reinforced",
+        hint: "Design and screens are thought out before the plan and checked at the end.",
+        roles: ["architect", "designer"],
+    },
+    {
+        label: "Complete",
+        hint: "Adds someone to order the work and someone to decide on risks. Plan, design and review think harder.",
+        roles: ["architect", "designer", "manager", "cto"],
+    },
+    {
+        label: "Maximum",
+        hint: "Every area looks at the goal. For something big or expensive to get wrong.",
+        roles: ["architect", "designer", "manager", "cto", "cpo", "cmo", "coo"],
+    },
+];
+
+export function getAgentTitle(agent: OfficeAgent): string {
+    return isBlank(agent.title) ? (RoleTitles[agent.role] ?? agent.role) : agent.title;
+}
+
+export function getAgentLook(agent: OfficeAgent): string {
+    return agent.role === "custom" ? (agent.look ?? "") : agent.role;
+}
+
+// How many times agents are called in a goal where nothing has to be corrected.
+export function countTurns(team: OfficeAgent[], profiles: OfficeProfile[]): number {
+    return team
+        .filter((agent) => !agent.out)
+        .reduce((sum, agent) => {
+            const profile = profiles?.find((item) => item.role === agent.role);
+            return sum + (profile?.turns ?? agent.moments?.length ?? 0);
+        }, 0);
+}
+
+export function matchesPreset(team: OfficeAgent[], preset: TeamPreset): boolean {
+    return team.every((agent) => {
+        const isCore = agent.role in RoleTitles;
+        return isCore || !agent.out === preset.roles.includes(agent.role);
+    });
+}
 
 export const EngineLabels: Record<string, string> = {
     claude: "Claude Code",
@@ -33,7 +110,14 @@ export const StageSteps: StageStep[] = [
     { key: "deliver", label: "Deliver", stages: ["delivery", "done"] },
 ];
 
-const RunningStages = ["preparing", "planning", "building", "testing", "reviewing"];
+export function getStageStep(run: OfficeRun): string {
+    if (run.stage === "advising") {
+        return MomentSteps[run.moment];
+    }
+    return StageSteps.find((step) => step.stages.includes(run.stage))?.key;
+}
+
+const RunningStages = ["preparing", "planning", "advising", "building", "testing", "reviewing"];
 
 export function isFinished(run: OfficeRun): boolean {
     return run == null || run.stage === "done" || run.stage === "cancelled";
@@ -159,7 +243,8 @@ export function getAgentBubble(run: OfficeRun, agent: OfficeAgent): { text: stri
 export function getBoardTasks(run: OfficeRun): SceneTask[] {
     const count = run?.plan?.tasks?.length ?? 0;
     let state: SceneTask = "todo";
-    if (run?.stage === "building" || run?.stage === "testing" || run?.stage === "reviewing") {
+    const checking = run?.stage === "advising" && getStageStep(run) !== "plan" && run.moment !== "afterplan";
+    if (checking || run?.stage === "building" || run?.stage === "testing" || run?.stage === "reviewing") {
         state = "doing";
     } else if (run?.stage === "delivery" || run?.stage === "done") {
         state = "done";
@@ -180,6 +265,8 @@ export function getHeadline(run: OfficeRun): string {
             return "Preparing a separate copy of the project";
         case "planning":
             return `${agent?.name ?? "The planner"} is planning`;
+        case "advising":
+            return `${agent?.name ?? "A specialist"} ${MomentHeadlines[run.moment]}`;
         case "planapproval":
             return "The plan needs your approval";
         case "building":

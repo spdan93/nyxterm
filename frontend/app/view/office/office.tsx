@@ -6,95 +6,45 @@ import { staticTabActiveAtom } from "@/app/store/tabactive";
 import { cn, fireAndForget, formatRelativeTime, HiddenPaneClass, isBlank, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
-import { drawPortrait, getCharacter, PortraitSize } from "./characters";
 import type { OfficeTab, OfficeViewModel } from "./office-model";
+import { AccentButton, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
+import { TeamSection } from "./office-team";
 import {
     canResume,
     countTokens,
     EngineLabels,
-    findModel,
     formatCost,
     formatDuration,
     formatMemory,
     formatTokens,
     getAgentBubble,
+    getAgentLook,
     getAgentPose,
+    getAgentTitle,
     getBoardTasks,
     getGoalState,
     getHeadline,
     getSpeakerName,
+    getStageStep,
     getStatusLabel,
     getTotalUsage,
     isBusy,
     isFinished,
     isGoalFinished,
     isWorking,
-    RoleLabels,
+    MomentLabels,
     shellQuote,
     StageSteps,
 } from "./office-util";
 import { OfficeScene, SceneHeight, ScenePosition, SceneWidth } from "./officescene";
 
-const AccentButton =
-    "bg-accent/80 text-primary rounded hover:bg-accent transition-colors cursor-pointer px-3 py-1.5 text-sm font-medium disabled:opacity-50 disabled:cursor-default";
-const PlainButton =
-    "border border-border rounded hover:bg-hoverbg transition-colors cursor-pointer px-3 py-1.5 text-sm disabled:opacity-50 disabled:cursor-default";
 const StopButton =
     "rounded bg-error/80 hover:bg-error transition-colors cursor-pointer px-3 py-1.5 text-sm font-medium text-white";
-const InputClass =
-    "w-full rounded border border-border bg-black/30 px-2 py-1.5 text-sm text-primary outline-none focus:border-accent placeholder:text-muted";
 const Tabs: { key: OfficeTab; label: string }[] = [
     { key: "room", label: "Office" },
     { key: "terminals", label: "Terminals" },
     { key: "work", label: "Work" },
 ];
-
-const Field = ({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) => (
-    <label className="flex flex-col gap-1 text-xs text-secondary">
-        <span>{label}</span>
-        {children}
-        {hint && <span className="text-muted">{hint}</span>}
-    </label>
-);
-
-const ModelPicker = ({
-    model,
-    engine,
-    value,
-    onChange,
-}: {
-    model: OfficeViewModel;
-    engine: string;
-    value: string;
-    onChange: (value: string) => void;
-}) => {
-    const engineModels = jotai.useAtomValue(model.modelsAtom)?.engines?.[engine];
-    const finding = jotai.useAtomValue(model.findingModelsAtom);
-    const current = findModel(engineModels, value);
-    const defaultModel = findModel(engineModels, engineModels?.defaultmodel);
-    return (
-        <>
-            <select
-                className={cn(InputClass, "cursor-pointer")}
-                value={current?.id ?? value}
-                onChange={(e) => onChange(e.target.value)}
-            >
-                <option value="">{defaultModel != null ? `Default (${defaultModel.label})` : "Default"}</option>
-                {engineModels?.models?.map((item) => (
-                    <option key={item.id} value={item.id}>
-                        {item.label}
-                    </option>
-                ))}
-                {!isBlank(value) && current == null && <option value={value}>{value} (not in the list)</option>}
-            </select>
-            <span className="text-muted">
-                {isBlank(engineModels?.models?.[0]?.id) &&
-                    (finding ? "Finding models…" : "Use Find models to see more.")}
-                {(current ?? (isBlank(value) ? defaultModel : null))?.description}
-            </span>
-        </>
-    );
-};
 
 const FindModels = ({ model }: { model: OfficeViewModel }) => {
     const models = jotai.useAtomValue(model.modelsAtom);
@@ -123,76 +73,6 @@ const FindModels = ({ model }: { model: OfficeViewModel }) => {
                 {finding ? "Finding models…" : "Find models"}
             </button>
         </div>
-    );
-};
-
-const Portrait = ({ role, className }: { role: string; className?: string }) => {
-    const canvasRef = React.useRef<HTMLCanvasElement>(null);
-    React.useEffect(() => drawPortrait(canvasRef.current, role), [role]);
-    return (
-        <canvas
-            ref={canvasRef}
-            width={PortraitSize}
-            height={PortraitSize}
-            className={cn("shrink-0 rounded [image-rendering:pixelated]", className)}
-            aria-hidden
-        />
-    );
-};
-
-const TeamMemberForm = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => {
-    const info = jotai.useAtomValue(model.infoAtom);
-    return (
-        <fieldset className="flex min-w-0 flex-col gap-2 rounded border border-border p-3">
-            <legend className="px-1 text-sm font-medium">{RoleLabels[agent.role]}</legend>
-            <div className="flex gap-3">
-                <Portrait role={agent.role} className="h-18 w-18" />
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <Field label="Name">
-                        <input
-                            className={InputClass}
-                            maxLength={24}
-                            value={agent.name}
-                            onChange={(e) => model.updateAgent(agent.id, { name: e.target.value })}
-                        />
-                    </Field>
-                    <div className="text-xs text-muted">{getCharacter(agent.role).motto}</div>
-                </div>
-            </div>
-            <div className="flex flex-col gap-2">
-                <Field label="Program">
-                    <select
-                        className={cn(InputClass, "cursor-pointer")}
-                        value={agent.engine}
-                        onChange={(e) => model.updateAgent(agent.id, { engine: e.target.value, model: "" })}
-                    >
-                        {Object.entries(EngineLabels).map(([key, label]) => (
-                            <option key={key} value={key}>
-                                {label}
-                                {info?.engines != null && !info.engines[key] ? " (not installed)" : ""}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
-                <Field label="Model">
-                    <ModelPicker
-                        model={model}
-                        engine={agent.engine}
-                        value={agent.model ?? ""}
-                        onChange={(value) => model.updateAgent(agent.id, { model: value })}
-                    />
-                </Field>
-            </div>
-            <Field label="Personality and expertise">
-                <textarea
-                    className={cn(InputClass, "resize-y")}
-                    rows={5}
-                    placeholder="Optional"
-                    value={agent.persona ?? ""}
-                    onChange={(e) => model.updateAgent(agent.id, { persona: e.target.value })}
-                />
-            </Field>
-        </fieldset>
     );
 };
 
@@ -397,11 +277,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                     />
                 </Field>
             </div>
-            <div className="grid grid-cols-1 gap-3 @w600:grid-cols-3">
-                {form.team.map((agent) => (
-                    <TeamMemberForm key={agent.id} model={model} agent={agent} />
-                ))}
-            </div>
+            <TeamSection model={model} />
             <label className="flex cursor-pointer items-start gap-2 text-sm">
                 <input
                     type="checkbox"
@@ -467,7 +343,7 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
     React.useEffect(() => {
         const scene = sceneRef.current;
         scene.setState(
-            run.team.map((agent) => ({ id: agent.id, role: agent.role, pose: getAgentPose(run, agent) })),
+            run.team.map((agent) => ({ id: agent.id, look: getAgentLook(agent), pose: getAgentPose(run, agent) })),
             getBoardTasks(run)
         );
         const prevTurn = prevTurnRef.current;
@@ -543,7 +419,7 @@ const AgentTerminals = ({ model, run }: { model: OfficeViewModel; run: OfficeRun
     const current = run.team.find((agent) => agent.id === selected);
     return (
         <div className="flex h-full flex-col">
-            <div className="flex shrink-0 gap-1 border-b border-border p-1">
+            <div className="flex shrink-0 flex-wrap gap-1 border-b border-border p-1">
                 {run.team.map((agent) => (
                     <button
                         key={agent.id}
@@ -598,6 +474,57 @@ function getDiffLineClass(line: string): string {
     return line.startsWith("@@") ? "text-accent-300" : "text-secondary";
 }
 
+const Opinions = ({ run }: { run: OfficeRun }) => {
+    const opinions = (run.opinions ?? []).filter((opinion) => opinion.verdict !== "nothing");
+    if (opinions.length === 0) {
+        return null;
+    }
+    return (
+        <Section title="From the specialists">
+            {opinions.map((opinion, idx) => (
+                <div key={idx} className="flex flex-col gap-1 text-secondary">
+                    <div>
+                        <span className="font-medium text-primary">{getSpeakerName(run, opinion.agentid)}</span>{" "}
+                        <span className={cn("text-xs", opinion.verdict === "block" ? "text-warning" : "text-muted")}>
+                            {MomentLabels[opinion.moment]}
+                            {opinion.verdict === "block" && (opinion.overruled ? ", objection set aside" : ", objects")}
+                        </span>
+                        <div className="whitespace-pre-wrap">{opinion.summary}</div>
+                    </div>
+                    {opinion.issues?.length > 0 && (
+                        <ul className="list-disc pl-5">
+                            {opinion.issues.map((issue, i) => (
+                                <li key={i}>{issue}</li>
+                            ))}
+                        </ul>
+                    )}
+                    {!isBlank(opinion.document) && (
+                        <div className="flex flex-col gap-1 rounded bg-black/30 p-2">
+                            <div className="max-h-80 overflow-y-auto whitespace-pre-wrap">{opinion.document}</div>
+                            <button
+                                className={cn(PlainButton, "self-start py-0.5 text-xs")}
+                                onClick={() => navigator.clipboard.writeText(opinion.document)}
+                            >
+                                Copy
+                            </button>
+                        </div>
+                    )}
+                    {opinion.notes?.length > 0 && (
+                        <details>
+                            <summary className="cursor-pointer text-xs text-muted">Notes to the team</summary>
+                            <ul className="list-disc pl-5 text-xs">
+                                {opinion.notes.map((note, i) => (
+                                    <li key={i}>{note}</li>
+                                ))}
+                            </ul>
+                        </details>
+                    )}
+                </div>
+            ))}
+        </Section>
+    );
+};
+
 const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const diff = jotai.useAtomValue(model.diffAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
@@ -623,6 +550,7 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                     </ul>
                 </Section>
             )}
+            <Opinions run={run} />
             {run.tests?.length > 0 && (
                 <Section title="Tests">
                     {run.tests.map((test, idx) => (
@@ -687,7 +615,7 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
 };
 
 const Stages = ({ run }: { run: OfficeRun }) => {
-    const current = StageSteps.findIndex((step) => step.stages.includes(run.stage));
+    const current = StageSteps.findIndex((step) => step.key === getStageStep(run));
     return (
         <div className="flex gap-1">
             {StageSteps.map((step, idx) => {
@@ -714,7 +642,7 @@ type AskProps = {
     text: React.ReactNode;
     placeholder?: string;
     main?: { label: string; action: string; needsText?: boolean };
-    other?: { label: string; action: string };
+    other?: { label: string; action: string; needsText?: boolean };
     needsLimit?: boolean;
 };
 
@@ -735,7 +663,7 @@ function getAsk(run: OfficeRun): AskProps {
             text: run.plan?.summary,
             placeholder: "What should change in the plan?",
             main: { label: "Approve plan", action: "approve" },
-            other: { label: "Ask for changes", action: "reject" },
+            other: { label: "Ask for changes", action: "reject", needsText: true },
         };
     }
     if (run.stage === "delivery") {
@@ -743,14 +671,16 @@ function getAsk(run: OfficeRun): AskProps {
             text: isBlank(run.interrupted) ? run.worksummary : run.interrupted,
             placeholder: "What should change in the work?",
             main: { label: "Approve delivery", action: "approve" },
-            other: { label: "Ask for changes", action: "reject" },
+            other: { label: "Ask for changes", action: "reject", needsText: true },
         };
     }
     if (run.stage === "blocked") {
+        const advice = run.opinions?.findLast((opinion) => opinion.moment === "stuck")?.summary;
         return {
-            text: run.blocked,
+            text: isBlank(advice) ? run.blocked : `${run.blocked}\n\n${advice}`,
             placeholder: "Guidance for the developer (optional)",
             main: { label: "Try again", action: "continue" },
+            other: run.canaccept ? { label: "Accept as it is", action: "accept" } : undefined,
         };
     }
     return null;
@@ -837,7 +767,7 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                 {ask.other != null && (
                     <button
                         className={PlainButton}
-                        disabled={busy || isBlank(text)}
+                        disabled={busy || (ask.other.needsText && isBlank(text))}
                         onClick={() => send(ask.other.action)}
                     >
                         {ask.other.label}
@@ -917,9 +847,9 @@ const SidePanel = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) =
             <Delivered run={run} />
             {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
             <div className="flex items-center gap-2 text-xs text-secondary">
-                <Portrait role={agent.role} className="h-8 w-8" />
+                <Portrait look={getAgentLook(agent)} className="h-8 w-8" />
                 <div className="min-w-0 flex-1 truncate">
-                    <span className="text-sm text-primary">{agent.name}</span> · {RoleLabels[agent.role]} ·{" "}
+                    <span className="text-sm text-primary">{agent.name}</span> · {getAgentTitle(agent)} ·{" "}
                     {EngineLabels[agent.engine]} · {getStatusLabel(run, agent)}
                 </div>
                 {!isBlank(agent.blockid) && (

@@ -378,6 +378,11 @@ declare global {
         dir: string;
     };
 
+    // wshrpc.CommandOfficeSaveTeamData
+    type CommandOfficeSaveTeamData = {
+        team: OfficeAgent[];
+    };
+
     // wshrpc.CommandOfficeStartData
     type CommandOfficeStartData = {
         blockid: string;
@@ -1216,6 +1221,10 @@ declare global {
         id: string;
         name: string;
         role: string;
+        title?: string;
+        look?: string;
+        moments?: string[];
+        out?: boolean;
         engine: string;
         model?: string;
         persona?: string;
@@ -1263,6 +1272,7 @@ declare global {
         resolvedid?: string;
         label: string;
         description?: string;
+        efforts?: string[];
     };
 
     // wshrpc.OfficeModels
@@ -1271,11 +1281,26 @@ declare global {
         engines: {[key: string]: OfficeEngineModels};
     };
 
+    // wshrpc.OfficeOpinion
+    type OfficeOpinion = {
+        agentid: string;
+        moment: string;
+        attempt: number;
+        verdict: string;
+        summary: string;
+        notes?: string[];
+        issues?: string[];
+        document?: string;
+        overruled?: boolean;
+    };
+
     // wshrpc.OfficePlan
     type OfficePlan = {
         summary: string;
         tasks: string[];
         criteria: string[];
+        skip?: string[];
+        decision?: string;
     };
 
     // wshrpc.OfficePlanLimit
@@ -1284,6 +1309,21 @@ declare global {
         window: string;
         usedpct: number;
         resetsts?: number;
+    };
+
+    // wshrpc.OfficeProfile
+    type OfficeProfile = {
+        role: string;
+        title: string;
+        name: string;
+        core?: boolean;
+        motto: string;
+        when: string;
+        does: string;
+        gives: string;
+        never: string;
+        persona: string;
+        turns: number;
     };
 
     // wshrpc.OfficeProjectInfo
@@ -1296,6 +1336,7 @@ declare global {
         setupcmd?: string;
         engines?: {[key: string]: boolean};
         team: OfficeAgent[];
+        profiles: OfficeProfile[];
         autonomous?: boolean;
         costlimit: number;
         error?: string;
@@ -1313,6 +1354,7 @@ declare global {
         approved: boolean;
         summary: string;
         issues?: string[];
+        overruled?: boolean;
     };
 
     // wshrpc.OfficeRun
@@ -1328,6 +1370,12 @@ declare global {
         stage: string;
         interrupted?: string;
         blocked?: string;
+        canaccept?: boolean;
+        moment?: string;
+        queue?: string[];
+        opinions?: OfficeOpinion[];
+        cyclestart?: number;
+        stuckreason?: string;
         attempt: number;
         maxattempts: number;
         worktree?: string;

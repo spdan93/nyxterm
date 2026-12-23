@@ -624,6 +624,12 @@ export class RpcApiType {
         return client.wshRpcCall("officeprojectinfo", data, opts);
     }
 
+    // command "officesaveteam" [call]
+    OfficeSaveTeamCommand(client: WshClient, data: CommandOfficeSaveTeamData, opts?: RpcOpts): Promise<OfficeAgent[]> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officesaveteam", data, opts);
+        return client.wshRpcCall("officesaveteam", data, opts);
+    }
+
     // command "officestart" [call]
     OfficeStartCommand(client: WshClient, data: CommandOfficeStartData, opts?: RpcOpts): Promise<OfficeRun> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officestart", data, opts);

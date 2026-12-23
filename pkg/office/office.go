@@ -1,7 +1,7 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
-// Package office runs a small team of coding agents through a fixed workflow: plan, build, test, review, deliver.
+// Package office runs a team of coding agents through a fixed workflow: plan, build, test, review, deliver.
 // The workflow lives here and not in a "manager" agent, so the rules (who may approve what, how many correction
 // rounds, when the user is asked) hold no matter what an agent answers.
 package office
@@ -36,7 +36,6 @@ const (
 	maxLogEntries = 300
 	maxDoneGoals  = 5
 	runFileName   = "run.json"
-	teamFileName  = "team.json"
 	prefsFileName = "prefs.json"
 	fromOffice    = "office"
 	fromUser      = "user"
@@ -162,7 +161,7 @@ func (rs *runState) markRestarted() {
 func isRunningStage(stage string) bool {
 	switch stage {
 	case wshrpc.OfficeStage_Preparing, wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_Building,
-		wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Reviewing:
+		wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Reviewing, wshrpc.OfficeStage_Advising:
 		return true
 	}
 	return false
@@ -379,63 +378,6 @@ func firstLine(text string, maxLen int) string {
 	return text
 }
 
-func validateTeam(team []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
-	var rtn []*wshrpc.OfficeAgent
-	for _, role := range []string{wshrpc.OfficeRole_Planner, wshrpc.OfficeRole_Builder, wshrpc.OfficeRole_Reviewer} {
-		var found *wshrpc.OfficeAgent
-		for _, agent := range team {
-			if agent != nil && agent.Role == role {
-				found = agent
-			}
-		}
-		if found == nil {
-			return nil, fmt.Errorf("the team needs a %s", role)
-		}
-		if found.Engine != wshrpc.OfficeEngine_Claude && found.Engine != wshrpc.OfficeEngine_Codex {
-			return nil, fmt.Errorf("unknown agent program %q", found.Engine)
-		}
-		name := firstLine(found.Name, 24)
-		if name == "" {
-			name = role
-		}
-		rtn = append(rtn, &wshrpc.OfficeAgent{
-			Id: role, Role: role, Name: name, Engine: found.Engine,
-			Model: resolveModel(found.Engine, found.Model), Persona: strings.TrimSpace(found.Persona),
-			Status: wshrpc.OfficeAgentStatus_Offline,
-		})
-	}
-	return rtn, nil
-}
-
-func defaultTeam() []*wshrpc.OfficeAgent {
-	return []*wshrpc.OfficeAgent{
-		{Id: wshrpc.OfficeRole_Planner, Role: wshrpc.OfficeRole_Planner, Name: "Ana", Engine: wshrpc.OfficeEngine_Claude, Persona: defaultPersonas[wshrpc.OfficeRole_Planner]},
-		{Id: wshrpc.OfficeRole_Builder, Role: wshrpc.OfficeRole_Builder, Name: "Beto", Engine: wshrpc.OfficeEngine_Claude, Persona: defaultPersonas[wshrpc.OfficeRole_Builder]},
-		{Id: wshrpc.OfficeRole_Reviewer, Role: wshrpc.OfficeRole_Reviewer, Name: "Duda", Engine: wshrpc.OfficeEngine_Codex, Persona: defaultPersonas[wshrpc.OfficeRole_Reviewer]},
-	}
-}
-
-func loadTeam() []*wshrpc.OfficeAgent {
-	data, err := os.ReadFile(filepath.Join(getOfficeDir(), teamFileName))
-	if err != nil {
-		return defaultTeam()
-	}
-	var team []*wshrpc.OfficeAgent
-	if err := json.Unmarshal(data, &team); err != nil {
-		return defaultTeam()
-	}
-	team, err = validateTeam(team)
-	if err != nil {
-		return defaultTeam()
-	}
-	for _, agent := range team {
-		if agent.Persona == "" {
-			agent.Persona = defaultPersonas[agent.Role]
-		}
-	}
-	return team
-}
-
 type officePrefs struct {
 	Autonomous bool    `json:"autonomous"`
 	CostLimit  float64 `json:"costlimit"`
@@ -448,10 +390,6 @@ func loadPrefs() officePrefs {
 		json.Unmarshal(data, &rtn)
 	}
 	return rtn
-}
-
-func saveTeam(team []*wshrpc.OfficeAgent) {
-	saveOfficeFile(teamFileName, team)
 }
 
 func saveOfficeFile(fileName string, val any) {
@@ -477,7 +415,7 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	prefs := loadPrefs()
-	rtn := &wshrpc.OfficeProjectInfo{Team: loadTeam(), Autonomous: prefs.Autonomous, CostLimit: prefs.CostLimit}
+	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), Autonomous: prefs.Autonomous, CostLimit: prefs.CostLimit}
 	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(dir))
 	if err != nil || !filepath.IsAbs(dir) {
 		rtn.Error = "Enter the full path of a project folder."
@@ -522,7 +460,11 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if data.CostLimit < 0 {
 		return nil, fmt.Errorf("the cost limit can't be negative")
 	}
-	team, err := validateTeam(data.Team)
+	roster, err := cleanRoster(data.Team)
+	if err != nil {
+		return nil, err
+	}
+	team, err := pickTeam(roster)
 	if err != nil {
 		return nil, err
 	}
@@ -561,7 +503,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err != nil {
 		return nil, err
 	}
-	saveTeam(team)
+	saveRoster(roster)
 	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous, CostLimit: data.CostLimit})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)

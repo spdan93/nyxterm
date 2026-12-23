@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
@@ -22,6 +23,8 @@ const (
 )
 
 var officeFlagRole string
+
+var officeOptionalProps = []string{"issues", "notes", "document", "skip", "decision"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -85,7 +88,7 @@ type mcpResponse struct {
 func makeOfficeTool(name string, description string, readOnly bool, props map[string]any) map[string]any {
 	required := make([]string, 0, len(props))
 	for prop := range props {
-		if prop != "issues" {
+		if !slices.Contains(officeOptionalProps, prop) {
 			required = append(required, prop)
 		}
 	}
@@ -112,6 +115,8 @@ func getOfficeTools(role string) []map[string]any {
 			"summary":  str("What will be done and why, what is left out, and any risk"),
 			"tasks":    list("Tasks in order, each naming the files involved"),
 			"criteria": list("Acceptance criteria that can be checked"),
+			"skip":     list("Ids of the teammates with nothing to do in this goal. They won't be called"),
+			"decision": str("Only if the plan depends on a technical choice that is expensive to undo: the question for the CTO, with the options"),
 		}))
 	case wshrpc.OfficeRole_Builder:
 		tools = append(tools, makeOfficeTool("submit_work", "Report that the work is ready for testing and review.", false,
@@ -121,6 +126,15 @@ func getOfficeTools(role string) []map[string]any {
 			"approved": map[string]any{"type": "boolean", "description": "true only if every acceptance criterion is met"},
 			"summary":  str("Your conclusion in one or two sentences"),
 			"issues":   list("What must be fixed: file, problem and fix. Required when not approved"),
+		}))
+	default:
+		tools = append(tools, makeOfficeTool("submit_opinion", "Hand in your part.", false, map[string]any{
+			"verdict": map[string]any{"type": "string", "enum": []string{wshrpc.OfficeVerdict_Ok, wshrpc.OfficeVerdict_Block, wshrpc.OfficeVerdict_Nothing},
+				"description": "ok to go on, block to hold the work back, nothing when the goal doesn't touch your subject"},
+			"summary":  str("For the user, in the language of the goal: your conclusion in one or two sentences"),
+			"notes":    list("For your teammates, in short English: one fact, decision or constraint each, naming the file"),
+			"issues":   list("Only with block: file, evidence and fix"),
+			"document": str("Only for something the user keeps, such as texts, a release note or deploy steps. Under one page"),
 		}))
 	}
 	return tools

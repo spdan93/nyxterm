@@ -30,6 +30,14 @@ const LoungeSpots: Point[] = [
     [296, 100],
     [240, 128],
     [306, 128],
+    [22, 174],
+    [58, 174],
+    [94, 174],
+    [130, 174],
+    [166, 174],
+    [202, 174],
+    [222, 116],
+    [222, 146],
 ];
 const TaskColors = { todo: "#f0b64a", done: "#5fd08a", doing: "#2e9bff" };
 
@@ -40,7 +48,9 @@ export type SceneTask = "todo" | "doing" | "done";
 
 type SceneAgent = {
     id: string;
-    role: string;
+    look: string;
+    // place in the lounge; there are fewer desks, but only one agent works at a time
+    spot: number;
     seat: number;
     x: number;
     y: number;
@@ -51,7 +61,7 @@ type SceneAgent = {
     visiting: string;
 };
 
-export type SceneAgentState = { id: string; role: string; pose: ScenePose };
+export type SceneAgentState = { id: string; look: string; pose: ScenePose };
 export type ScenePosition = { id: string; x: number; y: number };
 
 // The pixel-art room. It draws only when something changed, and its timer runs only while someone is walking or
@@ -90,11 +100,12 @@ export class OfficeScene {
         this.agents = states.map((state, idx) => {
             const existing = this.agents.find((agent) => agent.id === state.id);
             if (existing == null) {
-                const [x, y] = LoungeSpots[idx];
+                const [x, y] = LoungeSpots[idx % LoungeSpots.length];
                 const agent: SceneAgent = {
                     id: state.id,
-                    role: state.role,
-                    seat: idx,
+                    look: state.look,
+                    spot: idx,
+                    seat: idx % Seats.length,
                     x,
                     y,
                     dir: "d",
@@ -133,7 +144,7 @@ export class OfficeScene {
 
     goToPose(agent: SceneAgent) {
         if (agent.pose === "resting") {
-            this.walkTo(agent, LoungeSpots[agent.seat]);
+            this.walkTo(agent, LoungeSpots[agent.spot % LoungeSpots.length]);
             return;
         }
         if (agent.pose === "board") {
@@ -266,7 +277,9 @@ export class OfficeScene {
     draw() {
         this.drawRoom();
         const items: [number, () => void][] = Seats.map((seat, idx) => {
-            const agent = this.agents.find((a) => a.seat === idx && a.path.length === 0 && a.visiting == null);
+            const agent = this.agents.find(
+                (a) => a.seat === idx && a.pose !== "resting" && a.path.length === 0 && a.visiting == null
+            );
             return [seat[2] === "u" ? seat[1] - 20 : seat[1] + 4, () => this.drawDesk(seat, agent)];
         });
         items.push([132, () => this.drawSofa()]);
@@ -357,7 +370,7 @@ export class OfficeScene {
         const f = this.frame;
         const x = Math.round(agent.x);
         const y = Math.round(agent.y);
-        const character = getCharacter(agent.role);
+        const character = getCharacter(agent.look);
         const { shirt, hair, skin } = character;
         const rect = this.rect.bind(this);
         const moving = agent.path.length > 0;

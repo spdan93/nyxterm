@@ -9,6 +9,7 @@ import "context"
 const (
 	OfficeStage_Preparing    = "preparing"
 	OfficeStage_Planning     = "planning"
+	OfficeStage_Advising     = "advising" // a specialist is on turn; the run's moment says what for
 	OfficeStage_PlanApproval = "planapproval"
 	OfficeStage_Building     = "building"
 	OfficeStage_Testing      = "testing"
@@ -20,9 +21,34 @@ const (
 )
 
 const (
-	OfficeRole_Planner  = "planner"
-	OfficeRole_Builder  = "builder"
-	OfficeRole_Reviewer = "reviewer"
+	OfficeRole_Planner   = "planner"
+	OfficeRole_Builder   = "builder"
+	OfficeRole_Reviewer  = "reviewer"
+	OfficeRole_Manager   = "manager"
+	OfficeRole_Architect = "architect"
+	OfficeRole_Designer  = "designer"
+	OfficeRole_Cto       = "cto"
+	OfficeRole_Cpo       = "cpo"
+	OfficeRole_Cmo       = "cmo"
+	OfficeRole_Coo       = "coo"
+	OfficeRole_Custom    = "custom" // made by the user
+)
+
+// when a specialist is called
+const (
+	OfficeMoment_BeforePlan = "beforeplan"
+	OfficeMoment_Decision   = "decision" // the plan needs a choice that is expensive to undo
+	OfficeMoment_AfterPlan  = "afterplan"
+	OfficeMoment_Review     = "review"
+	OfficeMoment_Delivery   = "delivery"
+	OfficeMoment_Ruling     = "ruling" // two agents disagreed twice
+	OfficeMoment_Stuck      = "stuck"
+)
+
+const (
+	OfficeVerdict_Ok      = "ok"
+	OfficeVerdict_Block   = "block"
+	OfficeVerdict_Nothing = "nothing" // the goal doesn't touch this specialist's subject
 )
 
 const (
@@ -43,6 +69,7 @@ const (
 	OfficeAction_Reject   = "reject"
 	OfficeAction_Answer   = "answer"
 	OfficeAction_Continue = "continue"
+	OfficeAction_Accept   = "accept" // takes the work as it is, although an agent still objects
 	OfficeAction_Resume   = "resume"
 	OfficeAction_Cancel   = "cancel"
 	OfficeAction_Stop     = "stop"     // closes every agent now and keeps the goal where it is
@@ -59,6 +86,7 @@ type WshRpcOfficeInterface interface {
 	OfficeGetRunCommand(ctx context.Context, blockId string) (*OfficeRun, error)
 	OfficeProjectInfoCommand(ctx context.Context, data CommandOfficeProjectInfoData) (*OfficeProjectInfo, error)
 	OfficeModelsCommand(ctx context.Context, refresh bool) (*OfficeModels, error)
+	OfficeSaveTeamCommand(ctx context.Context, data CommandOfficeSaveTeamData) ([]*OfficeAgent, error)
 	OfficeStartCommand(ctx context.Context, data CommandOfficeStartData) (*OfficeRun, error)
 	OfficeActionCommand(ctx context.Context, data CommandOfficeActionData) (*OfficeRun, error)
 	OfficeGoalsCommand(ctx context.Context, blockId string) ([]*OfficeGoal, error)
@@ -72,15 +100,20 @@ type CommandOfficeProjectInfoData struct {
 	Dir string `json:"dir"`
 }
 
+type CommandOfficeSaveTeamData struct {
+	Team []*OfficeAgent `json:"team"`
+}
+
 type OfficeProjectInfo struct {
-	IsRepo   bool            `json:"isrepo"`
-	Root     string          `json:"root,omitempty"`
-	Branch   string          `json:"branch,omitempty"`
-	Dirty    bool            `json:"dirty,omitempty"`
-	TestCmd  string          `json:"testcmd,omitempty"`
-	SetupCmd string          `json:"setupcmd,omitempty"`
-	Engines  map[string]bool `json:"engines,omitempty"`
-	Team     []*OfficeAgent  `json:"team"`
+	IsRepo   bool             `json:"isrepo"`
+	Root     string           `json:"root,omitempty"`
+	Branch   string           `json:"branch,omitempty"`
+	Dirty    bool             `json:"dirty,omitempty"`
+	TestCmd  string           `json:"testcmd,omitempty"`
+	SetupCmd string           `json:"setupcmd,omitempty"`
+	Engines  map[string]bool  `json:"engines,omitempty"`
+	Team     []*OfficeAgent   `json:"team"` // everyone, also who is out of the team
+	Profiles []*OfficeProfile `json:"profiles"`
 	// the user's last choice
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit"`
@@ -105,10 +138,11 @@ type CommandOfficeOpenGoalData struct {
 }
 
 type OfficeModel struct {
-	Id          string `json:"id"`                   // what the program accepts
-	ResolvedId  string `json:"resolvedid,omitempty"` // set when id is an alias
-	Label       string `json:"label"`
-	Description string `json:"description,omitempty"`
+	Id          string   `json:"id"`                   // what the program accepts
+	ResolvedId  string   `json:"resolvedid,omitempty"` // set when id is an alias
+	Label       string   `json:"label"`
+	Description string   `json:"description,omitempty"`
+	Efforts     []string `json:"efforts,omitempty"`
 }
 
 type OfficeEngineModels struct {
@@ -180,16 +214,35 @@ type OfficePlanLimit struct {
 	ResetsTs int64   `json:"resetsts,omitempty"`
 }
 
-type OfficeAgent struct {
-	Id      string `json:"id"`
-	Name    string `json:"name"`
+// OfficeProfile is a role that comes with the office. Only the name and the personality can be changed.
+type OfficeProfile struct {
 	Role    string `json:"role"`
-	Engine  string `json:"engine"`
-	Model   string `json:"model,omitempty"`
-	Persona string `json:"persona,omitempty"`
-	BlockId string `json:"blockid,omitempty"`
-	Status  string `json:"status,omitempty"`
-	Says    string `json:"says,omitempty"`
+	Title   string `json:"title"`
+	Name    string `json:"name"`
+	Core    bool   `json:"core,omitempty"` // always in the team
+	Motto   string `json:"motto"`
+	When    string `json:"when"`
+	Does    string `json:"does"`
+	Gives   string `json:"gives"`
+	Never   string `json:"never"`
+	Persona string `json:"persona"`
+	Turns   int    `json:"turns"` // in a goal without corrections, at most
+}
+
+type OfficeAgent struct {
+	Id      string   `json:"id"`
+	Name    string   `json:"name"`
+	Role    string   `json:"role"`
+	Title   string   `json:"title,omitempty"`
+	Look    string   `json:"look,omitempty"`    // the character of an agent made by the user
+	Moments []string `json:"moments,omitempty"` // when an agent made by the user is called
+	Out     bool     `json:"out,omitempty"`     // known, but not in the team
+	Engine  string   `json:"engine"`
+	Model   string   `json:"model,omitempty"`
+	Persona string   `json:"persona,omitempty"`
+	BlockId string   `json:"blockid,omitempty"`
+	Status  string   `json:"status,omitempty"`
+	Says    string   `json:"says,omitempty"`
 	// the program's own id for the conversation, and the file it keeps it in
 	SessionId    string       `json:"sessionid,omitempty"`
 	Transcript   string       `json:"transcript,omitempty"`
@@ -203,6 +256,21 @@ type OfficePlan struct {
 	Summary  string   `json:"summary"`
 	Tasks    []string `json:"tasks"`
 	Criteria []string `json:"criteria"`
+	Skip     []string `json:"skip,omitempty"`     // ids of the teammates with nothing to do in this goal
+	Decision string   `json:"decision,omitempty"` // a question for the CTO
+}
+
+// OfficeOpinion is what a specialist hands in.
+type OfficeOpinion struct {
+	AgentId   string   `json:"agentid"`
+	Moment    string   `json:"moment"`
+	Attempt   int      `json:"attempt"`
+	Verdict   string   `json:"verdict"`
+	Summary   string   `json:"summary"`         // for the user
+	Notes     []string `json:"notes,omitempty"` // for the other agents
+	Issues    []string `json:"issues,omitempty"`
+	Document  string   `json:"document,omitempty"` // something the user keeps, such as texts or deploy steps
+	Overruled bool     `json:"overruled,omitempty"`
 }
 
 type OfficeTestResult struct {
@@ -213,10 +281,11 @@ type OfficeTestResult struct {
 }
 
 type OfficeReview struct {
-	Attempt  int      `json:"attempt"`
-	Approved bool     `json:"approved"`
-	Summary  string   `json:"summary"`
-	Issues   []string `json:"issues,omitempty"`
+	Attempt   int      `json:"attempt"`
+	Approved  bool     `json:"approved"`
+	Summary   string   `json:"summary"`
+	Issues    []string `json:"issues,omitempty"`
+	Overruled bool     `json:"overruled,omitempty"`
 }
 
 type OfficeQuestion struct {
@@ -243,6 +312,12 @@ type OfficeRun struct {
 	Stage       string              `json:"stage"`
 	Interrupted string              `json:"interrupted,omitempty"` // why the current stage stopped, empty while it runs
 	Blocked     string              `json:"blocked,omitempty"`
+	CanAccept   bool                `json:"canaccept,omitempty"` // blocked by an opinion and not by the tests
+	Moment      string              `json:"moment,omitempty"`
+	Queue       []string            `json:"queue,omitempty"` // specialists still to be heard, starting with the one on turn
+	Opinions    []*OfficeOpinion    `json:"opinions,omitempty"`
+	CycleStart  int                 `json:"cyclestart,omitempty"` // the first opinion about the current version of the request
+	StuckReason string              `json:"stuckreason,omitempty"`
 	Attempt     int                 `json:"attempt"`
 	MaxAttempts int                 `json:"maxattempts"`
 	Worktree    string              `json:"worktree,omitempty"`

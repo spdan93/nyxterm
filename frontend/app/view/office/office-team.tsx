@@ -1,0 +1,295 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+import { cn, isBlank } from "@/util/util";
+import * as jotai from "jotai";
+import * as React from "react";
+import { CustomLooks } from "./characters";
+import type { OfficeViewModel } from "./office-model";
+import { Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
+import {
+    countTurns,
+    EngineLabels,
+    findModel,
+    getAgentLook,
+    getAgentTitle,
+    matchesPreset,
+    MomentLabels,
+    TeamPresets,
+} from "./office-util";
+
+const CustomMoments = ["beforeplan", "review", "delivery"];
+
+const MemberCard = ({
+    model,
+    agent,
+    profile,
+}: {
+    model: OfficeViewModel;
+    agent: OfficeAgent;
+    profile: OfficeProfile;
+}) => {
+    const [edited, setEdited] = jotai.useAtom(model.editedAgentAtom);
+    const engineModels = jotai.useAtomValue(model.modelsAtom)?.engines?.[agent.engine];
+    const isEdited = edited === agent.id;
+    const modelLabel = isBlank(agent.model) ? "" : (findModel(engineModels, agent.model)?.label ?? agent.model);
+    return (
+        <li
+            className={cn(
+                "flex min-w-0 items-center gap-2 rounded border p-2",
+                isEdited ? "border-accent" : "border-border"
+            )}
+        >
+            <input
+                type="checkbox"
+                className="shrink-0 cursor-pointer disabled:cursor-default"
+                aria-label={`${agent.name} is in the team`}
+                title={profile?.core ? "Always in the team" : undefined}
+                checked={!agent.out}
+                disabled={profile?.core}
+                onChange={(e) => model.updateAgent(agent.id, { out: !e.target.checked })}
+            />
+            <button
+                type="button"
+                className={cn(
+                    "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left",
+                    agent.out && "opacity-50"
+                )}
+                aria-expanded={isEdited}
+                onClick={() => setEdited(isEdited ? "" : agent.id)}
+            >
+                <Portrait look={getAgentLook(agent)} className="h-11 w-11" />
+                <span className="flex min-w-0 flex-1 flex-col text-xs text-muted">
+                    <span className="truncate text-sm text-primary">{agent.name}</span>
+                    <span className="truncate text-secondary">{getAgentTitle(agent)}</span>
+                    <span className="truncate">
+                        {EngineLabels[agent.engine]}
+                        {modelLabel && ` · ${modelLabel}`}
+                    </span>
+                </span>
+            </button>
+        </li>
+    );
+};
+
+const ProfileFacts = ({ profile }: { profile: OfficeProfile }) => (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-secondary">
+        {[
+            ["When", profile.when],
+            ["Does", profile.does],
+            ["Hands in", profile.gives],
+            ["Never", profile.never],
+        ].map(([label, text]) => (
+            <React.Fragment key={label}>
+                <dt className="text-muted">{label}</dt>
+                <dd>{text}</dd>
+            </React.Fragment>
+        ))}
+    </dl>
+);
+
+const CustomFields = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => {
+    const moments = agent.moments ?? [];
+    return (
+        <>
+            <fieldset className="flex flex-col gap-1 text-xs text-secondary">
+                <legend>Takes part</legend>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    {CustomMoments.map((moment) => (
+                        <label key={moment} className="flex cursor-pointer items-center gap-1.5">
+                            <input
+                                type="checkbox"
+                                className="cursor-pointer"
+                                checked={moments.includes(moment)}
+                                onChange={(e) =>
+                                    model.updateAgent(agent.id, {
+                                        moments: e.target.checked
+                                            ? [...moments, moment]
+                                            : moments.filter((item) => item !== moment),
+                                    })
+                                }
+                            />
+                            {MomentLabels[moment]}
+                        </label>
+                    ))}
+                </div>
+                {moments.length === 0 && <span className="text-warning">Choose at least one.</span>}
+            </fieldset>
+            <fieldset className="flex flex-col gap-1 text-xs text-secondary">
+                <legend>Look</legend>
+                <div className="flex flex-wrap gap-1.5">
+                    {Object.keys(CustomLooks).map((look) => (
+                        <button
+                            key={look}
+                            type="button"
+                            className={cn(
+                                "cursor-pointer rounded border-2",
+                                agent.look === look ? "border-accent" : "border-transparent hover:border-border"
+                            )}
+                            aria-label={`Look ${look}`}
+                            aria-pressed={agent.look === look}
+                            onClick={() => model.updateAgent(agent.id, { look })}
+                        >
+                            <Portrait look={look} className="h-10 w-10" />
+                        </button>
+                    ))}
+                </div>
+            </fieldset>
+        </>
+    );
+};
+
+const MemberEditor = ({
+    model,
+    agent,
+    profile,
+}: {
+    model: OfficeViewModel;
+    agent: OfficeAgent;
+    profile: OfficeProfile;
+}) => {
+    const info = jotai.useAtomValue(model.infoAtom);
+    const isCustom = profile == null;
+    return (
+        <section
+            className="flex flex-col gap-3 rounded border border-accent p-3"
+            aria-label={`Settings of ${agent.name}`}
+        >
+            <div className="flex gap-3">
+                <Portrait look={getAgentLook(agent)} className="h-18 w-18" />
+                <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">{getAgentTitle(agent)}</div>
+                    <div className="mb-2 text-xs text-muted">
+                        {profile?.motto ?? "Made by you. Gives an opinion on their own subject and never edits files."}
+                    </div>
+                    {!isCustom && <ProfileFacts profile={profile} />}
+                </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
+                <Field label="Name">
+                    <input
+                        className={InputClass}
+                        maxLength={24}
+                        value={agent.name}
+                        onChange={(e) => model.updateAgent(agent.id, { name: e.target.value })}
+                    />
+                </Field>
+                {isCustom && (
+                    <Field label="Role">
+                        <input
+                            className={InputClass}
+                            maxLength={40}
+                            placeholder="Report specialist"
+                            value={agent.title ?? ""}
+                            onChange={(e) => model.updateAgent(agent.id, { title: e.target.value })}
+                        />
+                    </Field>
+                )}
+                <Field label="Program">
+                    <select
+                        className={cn(InputClass, "cursor-pointer")}
+                        value={agent.engine}
+                        onChange={(e) => model.updateAgent(agent.id, { engine: e.target.value, model: "" })}
+                    >
+                        {Object.entries(EngineLabels).map(([key, label]) => (
+                            <option key={key} value={key}>
+                                {label}
+                                {info?.engines != null && !info.engines[key] ? " (not installed)" : ""}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+                <Field label="Model">
+                    <ModelPicker
+                        model={model}
+                        engine={agent.engine}
+                        value={agent.model ?? ""}
+                        onChange={(value) => model.updateAgent(agent.id, { model: value })}
+                    />
+                </Field>
+            </div>
+            {isCustom && <CustomFields model={model} agent={agent} />}
+            <Field label="Personality and expertise">
+                <textarea
+                    className={cn(InputClass, "resize-y")}
+                    rows={4}
+                    maxLength={2000}
+                    placeholder={isCustom ? "What they know, what they look at first and how they talk" : undefined}
+                    value={agent.persona ?? ""}
+                    onChange={(e) => model.updateAgent(agent.id, { persona: e.target.value })}
+                />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+                <button type="button" className={PlainButton} onClick={() => model.closeEditor()}>
+                    Close
+                </button>
+                {!isCustom && (
+                    <button
+                        type="button"
+                        className={PlainButton}
+                        disabled={agent.persona === profile.persona && agent.name === profile.name}
+                        onClick={() => model.updateAgent(agent.id, { persona: profile.persona, name: profile.name })}
+                    >
+                        Restore original
+                    </button>
+                )}
+                {isCustom && (
+                    <button type="button" className={PlainButton} onClick={() => model.confirmDeleteAgent(agent)}>
+                        Delete agent
+                    </button>
+                )}
+            </div>
+        </section>
+    );
+};
+
+export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
+    const { team } = jotai.useAtomValue(model.formAtom);
+    const profiles = jotai.useAtomValue(model.infoAtom)?.profiles;
+    const editedId = jotai.useAtomValue(model.editedAgentAtom);
+    if (team.length === 0) {
+        return null;
+    }
+    const getProfile = (agent: OfficeAgent) => profiles?.find((item) => item.role === agent.role);
+    const edited = team.find((agent) => agent.id === editedId);
+    const preset = TeamPresets.find((item) => matchesPreset(team, item));
+    return (
+        <section className="flex flex-col gap-2" aria-label="Team">
+            <div className="flex flex-wrap items-center gap-2">
+                <h3 className="mr-1 text-sm font-medium">Team</h3>
+                {TeamPresets.map((item) => (
+                    <button
+                        key={item.label}
+                        type="button"
+                        className={cn(PlainButton, "px-2 py-0.5 text-xs", item === preset && "border-accent")}
+                        aria-pressed={item === preset}
+                        title={item.hint}
+                        onClick={() => model.choosePreset(item.roles)}
+                    >
+                        {item.label}
+                    </button>
+                ))}
+                <button
+                    type="button"
+                    className={cn(PlainButton, "ml-auto px-2 py-0.5 text-xs")}
+                    onClick={() => model.addAgent()}
+                >
+                    New agent
+                </button>
+            </div>
+            <div className="text-xs text-muted">
+                {team.filter((agent) => !agent.out).length} agents, up to {countTurns(team, profiles)} turns when
+                nothing has to be corrected. More agents check more, and use more tokens.
+                {preset != null && ` ${preset.hint}`}
+            </div>
+            <ul className="grid grid-cols-1 gap-2 @w600:grid-cols-3">
+                {team.map((agent) => (
+                    <MemberCard key={agent.id} model={model} agent={agent} profile={getProfile(agent)} />
+                ))}
+            </ul>
+            {edited != null && (
+                <MemberEditor key={edited.id} model={model} agent={edited} profile={getProfile(edited)} />
+            )}
+        </section>
+    );
+};

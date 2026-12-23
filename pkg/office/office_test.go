@@ -35,7 +35,7 @@ func makeTestRepo(t *testing.T) string {
 func makeTestRun(t *testing.T, stage string) *runState {
 	t.Helper()
 	dir := makeTestRepo(t)
-	team, err := validateTeam(defaultTeam())
+	team, err := pickTeam(defaultRoster())
 	if err != nil {
 		t.Fatal(err)
 	}

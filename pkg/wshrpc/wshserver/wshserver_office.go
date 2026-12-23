@@ -22,6 +22,10 @@ func (ws *WshServer) OfficeModelsCommand(ctx context.Context, refresh bool) (*ws
 	return office.GetModels(ctx, refresh)
 }
 
+func (ws *WshServer) OfficeSaveTeamCommand(ctx context.Context, data wshrpc.CommandOfficeSaveTeamData) ([]*wshrpc.OfficeAgent, error) {
+	return office.SaveTeam(data.Team)
+}
+
 func (ws *WshServer) OfficeStartCommand(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.OfficeRun, error) {
 	return office.Start(ctx, data)
 }

@@ -6,7 +6,6 @@ export const PortraitSize = 32;
 type Rect = (color: string, x: number, y: number, w: number, h: number) => void;
 
 export type Character = {
-    motto: string;
     shirt: string;
     hair: string;
     skin: string;
@@ -19,7 +18,6 @@ export type Character = {
 };
 
 const Planner: Character = {
-    motto: "Thinks before anyone types",
     shirt: "#2e6fd6",
     hair: "#3a2618",
     skin: "#f0c39a",
@@ -68,7 +66,6 @@ const Planner: Character = {
 };
 
 const Developer: Character = {
-    motto: "Small steps, working code",
     shirt: "#f07a3c",
     hair: "#16181d",
     skin: "#c98f62",
@@ -117,7 +114,6 @@ const Developer: Character = {
 };
 
 const Reviewer: Character = {
-    motto: "Asks what happens if it breaks",
     shirt: "#3faa6b",
     hair: "#8a4b20",
     skin: "#8d5a3b",
@@ -179,15 +175,364 @@ const Reviewer: Character = {
     },
 };
 
-const Characters: Record<string, Character> = { planner: Planner, builder: Developer, reviewer: Reviewer };
-
-export function getCharacter(role: string): Character {
-    return Characters[role] ?? Planner;
+const Manager: Character = {
+    shirt: "#e0a93c",
+    hair: "#7a2e2e",
+    skin: "#eab48a",
+    backdrop: "#5a4417",
+    drawPortraitBack: (r) => {
+        r("#7a2e2e", 7, 4, 18, 17);
+        r("#7a2e2e", 6, 8, 20, 12);
+        r("#963c3a", 7, 6, 2, 10);
+    },
+    drawPortraitFront: (r) => {
+        r("#7a2e2e", 8, 4, 16, 6);
+        r("#963c3a", 11, 5, 7, 1);
+        r("#7a2e2e", 8, 10, 6, 2);
+        r("#7a2e2e", 7, 10, 2, 10);
+        r("#7a2e2e", 23, 10, 2, 10);
+        r("#2b2f37", 12, 25, 1, 7);
+        r("#2b2f37", 19, 25, 1, 7);
+        r("#f2f4fa", 14, 29, 4, 3);
+        r("#8a5a34", 22, 20, 9, 12);
+        r("#f4f1e6", 23, 22, 7, 10);
+        r("#4a505c", 25, 19, 3, 2);
+        for (const y of [24, 27, 30]) {
+            r("#3faa6b", 24, y, 1, 1);
+            r("#8a93a5", 26, y, 3, 1);
+        }
+    },
+    drawBody: (r, x, top) => {
+        r("#2b2f37", x - 2, top, 1, 5);
+        r("#2b2f37", x + 1, top, 1, 5);
+        r("#f2f4fa", x - 1, top + 5, 2, 3);
+        r("#8a5a34", x + 5, top + 2, 5, 7);
+        r("#f4f1e6", x + 6, top + 3, 3, 5);
+    },
+    drawHead: (r, x, h, look, back) => {
+        r("#7a2e2e", x - 8, h + 1, 3, 11);
+        r("#7a2e2e", x + 5, h + 1, 3, 11);
+        r("#963c3a", x - 4, h + 1, 5, 1);
+        if (back) r("#7a2e2e", x - 7, h + 9, 14, 3);
+    },
+};
+const Architect: Character = {
+    shirt: "#2d3340",
+    hair: "#c3c9d4",
+    skin: "#f0c8a6",
+    backdrop: "#2f5266",
+    drawPortraitBack: (r) => {
+        r("#c3c9d4", 8, 3, 16, 5);
+    },
+    drawPortraitFront: (r) => {
+        r("#c3c9d4", 8, 4, 16, 4);
+        r("#e3e7ee", 11, 4, 8, 1);
+        r("#c3c9d4", 8, 8, 2, 5);
+        r("#c3c9d4", 22, 8, 2, 5);
+        r("#c3c9d4", 9, 18, 14, 5);
+        r("#e3e7ee", 12, 22, 8, 1);
+        r("#8b4a3f", 14, 20, 4, 1);
+        for (const x of [9, 17]) {
+            r("#14161a", x, 12, 6, 1);
+            r("#14161a", x, 17, 6, 1);
+            r("#14161a", x, 12, 1, 6);
+            r("#14161a", x + 5, 12, 1, 6);
+        }
+        r("#14161a", 15, 14, 2, 1);
+        r("#3b4352", 11, 23, 10, 3);
+        r("#2e6fd6", 23, 18, 5, 14);
+        r("#5c96ee", 24, 18, 1, 14);
+        r("#cfe2ff", 23, 17, 5, 2);
+        r("#2e6fd6", 25, 17, 1, 1);
+    },
+    drawBody: (r, x, top) => {
+        r("#3b4352", x - 3, top - 1, 6, 3);
+        r("#2e6fd6", x + 6, top - 1, 3, 11);
+        r("#cfe2ff", x + 6, top - 2, 3, 1);
+    },
+    drawHead: (r, x, h, look, back) => {
+        if (back) return;
+        r("#c3c9d4", x - 6, h + 10, 12, 3);
+        r("#14161a", x - 5 + look, h + 6, 4, 1);
+        r("#14161a", x + 1 + look, h + 6, 4, 1);
+        r("#14161a", x - 1 + look, h + 7, 2, 1);
+    },
+};
+const Designer: Character = {
+    shirt: "#8a63d2",
+    hair: "#ee6fae",
+    skin: "#d9a075",
+    backdrop: "#462c63",
+    drawPortraitBack: (r) => {
+        r("#ee6fae", 4, 2, 8, 8);
+        r("#ee6fae", 20, 2, 8, 8);
+        r("#ff9ccb", 5, 3, 3, 2);
+        r("#ff9ccb", 21, 3, 3, 2);
+        r("#ee6fae", 7, 5, 18, 10);
+    },
+    drawPortraitFront: (r) => {
+        r("#ee6fae", 8, 4, 16, 6);
+        r("#ff9ccb", 11, 5, 5, 1);
+        r("#ee6fae", 8, 10, 4, 2);
+        r("#ee6fae", 20, 10, 4, 2);
+        r("#6bd6c9", 24, 9, 1, 8);
+        r("#f2f4fa", 24, 17, 1, 2);
+        r("#5f3fa3", 11, 25, 10, 2);
+        r("#f4f1e6", 21, 25, 10, 7);
+        r("#ee6fae", 22, 26, 3, 3);
+        r("#2e9bff", 26, 26, 3, 2);
+        r("#f0b64a", 26, 29, 4, 2);
+        r("#6bd6c9", 22, 30, 3, 1);
+    },
+    drawBody: (r, x, top) => {
+        r("#5f3fa3", x - 3, top, 6, 2);
+        r("#f4f1e6", x - 3, top + 5, 6, 4);
+        r("#ee6fae", x - 2, top + 6, 1, 2);
+        r("#2e9bff", x, top + 6, 1, 2);
+        r("#f0b64a", x + 1, top + 7, 1, 1);
+    },
+    drawHead: (r, x, h) => {
+        r("#ee6fae", x - 9, h - 4, 5, 5);
+        r("#ee6fae", x + 4, h - 4, 5, 5);
+        r("#ff9ccb", x - 8, h - 3, 2, 1);
+        r("#ff9ccb", x + 5, h - 3, 2, 1);
+    },
+};
+const Cto: Character = {
+    shirt: "#24304a",
+    hair: "#1c1f2b",
+    skin: "#e8b48c",
+    backdrop: "#17505c",
+    drawPortraitBack: (r) => {
+        r("#1c1f2b", 6, 3, 20, 24);
+        r("#e6e9f0", 7, 6, 2, 20);
+    },
+    drawPortraitFront: (r) => {
+        r("#1c1f2b", 8, 3, 16, 6);
+        r("#1c1f2b", 7, 8, 2, 14);
+        r("#1c1f2b", 23, 8, 2, 14);
+        r("#e6e9f0", 10, 3, 3, 6);
+        r("#e6e9f0", 8, 9, 1, 8);
+        r("#14161a", 10, 12, 4, 1);
+        r("#14161a", 18, 12, 4, 1);
+        r("#a83b4c", 14, 20, 4, 1);
+        r("#35d0d6", 13, 25, 6, 7);
+        r("#182138", 11, 25, 2, 7);
+        r("#182138", 19, 25, 2, 7);
+        r("#35d0d6", 24, 27, 2, 2);
+    },
+    drawBody: (r, x, top) => {
+        r("#35d0d6", x - 2, top, 4, 7);
+        r("#182138", x - 3, top, 1, 10);
+        r("#182138", x + 2, top, 1, 10);
+    },
+    drawHead: (r, x, h, look, back) => {
+        r("#1c1f2b", x - 8, h + 1, 3, 15);
+        r("#1c1f2b", x + 5, h + 1, 3, 15);
+        r("#e6e9f0", x - 4, h, 2, 4);
+        if (back) {
+            r("#1c1f2b", x - 7, h + 9, 14, 7);
+            r("#e6e9f0", x - 4, h, 2, 14);
+        }
+    },
+};
+const Cpo: Character = {
+    shirt: "#1fa39a",
+    hair: "#dba544",
+    skin: "#f3cda9",
+    backdrop: "#12524c",
+    drawPortraitBack: (r) => {
+        r("#dba544", 6, 3, 20, 10);
+        r("#dba544", 9, 1, 14, 3);
+    },
+    drawPortraitFront: (r) => {
+        r("#dba544", 8, 3, 16, 6);
+        for (const [x, y] of [
+            [8, 3],
+            [12, 2],
+            [17, 4],
+            [21, 3],
+            [14, 6],
+        ])
+            r("#f3c76d", x, y, 2, 2);
+        r("#dba544", 8, 9, 3, 2);
+        r("#dba544", 21, 9, 3, 2);
+        r("#c78f36", 10, 21, 12, 1);
+        r("#fff", 14, 20, 4, 1);
+        r("#167a73", 11, 25, 10, 2);
+        r("#f2f4fa", 13, 24, 6, 2);
+        r("#ffe08a", 24, 18, 6, 6);
+        r("#fff6cf", 25, 19, 2, 2);
+        r("#ffe08a", 25, 24, 4, 1);
+        r("#8a93a5", 25, 25, 4, 3);
+        r("#f3cda9", 24, 28, 6, 2);
+    },
+    drawBody: (r, x, top) => {
+        r("#f2f4fa", x - 2, top, 4, 2);
+        r("#167a73", x - 6, top + 5, 12, 2);
+        r("#ffe08a", x + 6, top - 1, 4, 4);
+        r("#8a93a5", x + 7, top + 3, 2, 2);
+    },
+    drawHead: (r, x, h) => {
+        r("#dba544", x - 7, h - 3, 14, 5);
+        r("#f3c76d", x - 5, h - 2, 2, 2);
+        r("#f3c76d", x + 1, h - 3, 2, 2);
+        r("#f3c76d", x + 4, h, 2, 2);
+    },
+};
+const Cmo: Character = {
+    shirt: "#d63a6a",
+    hair: "#d0552f",
+    skin: "#f5cfb3",
+    backdrop: "#5e2038",
+    drawPortraitBack: (r) => {
+        r("#d0552f", 4, 6, 24, 20);
+        r("#d0552f", 7, 3, 18, 5);
+        r("#ee7a4c", 5, 9, 2, 12);
+        r("#ee7a4c", 25, 12, 2, 9);
+    },
+    drawPortraitFront: (r) => {
+        r("#d0552f", 8, 4, 16, 5);
+        r("#ee7a4c", 10, 5, 8, 1);
+        r("#d0552f", 8, 9, 7, 2);
+        r("#d0552f", 22, 9, 2, 4);
+        r("#d2204b", 14, 20, 4, 1);
+        r("#f0b64a", 6, 17, 2, 4);
+        r("#f0b64a", 24, 17, 2, 4);
+        r("#f2f4fa", 13, 25, 6, 5);
+        r("#f2f4fa", 21, 24, 3, 5);
+        r("#f0b64a", 24, 22, 4, 9);
+        r("#ffd57d", 28, 21, 2, 11);
+    },
+    drawBody: (r, x, top) => {
+        r("#f2f4fa", x - 2, top, 4, 5);
+        r("#f0b64a", x + 7, top + 1, 3, 5);
+        r("#f2f4fa", x + 5, top + 2, 2, 3);
+    },
+    drawHead: (r, x, h, look, back) => {
+        r("#d0552f", x - 9, h + 1, 4, 14);
+        r("#d0552f", x + 5, h + 1, 4, 14);
+        r("#ee7a4c", x - 8, h + 4, 1, 8);
+        r("#ee7a4c", x - 3, h + 1, 5, 1);
+        if (back) {
+            r("#d0552f", x - 8, h + 8, 16, 8);
+            r("#ee7a4c", x - 2, h + 5, 1, 9);
+        }
+    },
+};
+const Coo: Character = {
+    shirt: "#5d7a9c",
+    hair: "#6f4a30",
+    skin: "#7d4f34",
+    backdrop: "#35424f",
+    drawPortraitBack: () => {},
+    drawPortraitFront: (r) => {
+        r("#7d4f34", 9, 5, 14, 3);
+        r("#9a6848", 11, 6, 5, 2);
+        r("#2a1c14", 8, 10, 2, 5);
+        r("#2a1c14", 22, 10, 2, 5);
+        r("#2a1c14", 10, 12, 4, 1);
+        r("#2a1c14", 18, 12, 4, 1);
+        r("#2a1c14", 11, 18, 10, 2);
+        r("#2a1c14", 10, 19, 2, 2);
+        r("#2a1c14", 20, 19, 2, 2);
+        r("#f2f4fa", 12, 25, 8, 2);
+        r("#c7443a", 15, 26, 2, 6);
+        r("#c7443a", 14, 25, 4, 1);
+        r("#cfd6e4", 24, 20, 2, 12);
+        r("#cfd6e4", 22, 17, 2, 4);
+        r("#cfd6e4", 26, 17, 2, 4);
+        r("#cfd6e4", 23, 20, 4, 2);
+    },
+    drawBody: (r, x, top) => {
+        r("#f2f4fa", x - 3, top, 6, 2);
+        r("#c7443a", x - 1, top + 1, 2, 7);
+        r("#cfd6e4", x + 7, top + 1, 1, 8);
+        r("#cfd6e4", x + 6, top - 1, 1, 2);
+        r("#cfd6e4", x + 8, top - 1, 1, 2);
+    },
+    drawHead: (r, x, h, look, back) => {
+        r("#7d4f34", x - 6, h, 12, 5);
+        r("#7d4f34", x - 7, h + 1, 14, 5);
+        r("#9a6848", x - 3, h + 1, 4, 1);
+        if (back) {
+            r("#2a1c14", x - 7, h + 6, 14, 4);
+            return;
+        }
+        r("#2a1c14", x - 4 + look, h + 10, 8, 2);
+    },
+};
+function makeCasual(
+    shirt: string,
+    hood: string,
+    [hair, dark, light]: string[],
+    skin: string,
+    backdrop: string
+): Character {
+    return {
+        shirt,
+        hair,
+        skin,
+        backdrop,
+        drawPortraitBack: (r) => {
+            r(hood, 7, 21, 18, 5);
+        },
+        drawPortraitFront: (r) => {
+            r(hair, 8, 2, 16, 7);
+            r(dark, 7, 8, 18, 3);
+            r(light, 10, 3, 5, 1);
+            r(light, 14, 0, 4, 2);
+            r(dark, 8, 11, 2, 2);
+            r(dark, 22, 11, 2, 2);
+            r("#f2f4fa", 13, 26, 1, 4);
+            r("#f2f4fa", 18, 26, 1, 5);
+            r("#5fd08a", 22, 27, 4, 4);
+            r("#d7ffe5", 23, 28, 2, 1);
+        },
+        drawBody: (r, x, top) => {
+            r(hood, x - 5, top, 10, 2);
+            r("#f2f4fa", x - 2, top + 2, 1, 3);
+            r("#f2f4fa", x + 1, top + 2, 1, 4);
+            r("#5fd08a", x + 3, top + 4, 2, 2);
+        },
+        drawHead: (r, x, h) => {
+            r(hair, x - 7, h - 2, 14, 6);
+            r(dark, x - 8, h + 3, 16, 2);
+            r(light, x - 2, h - 4, 4, 2);
+        },
+    };
 }
 
-export function drawPortrait(canvas: HTMLCanvasElement, role: string) {
+const Characters: Record<string, Character> = {
+    planner: Planner,
+    builder: Developer,
+    reviewer: Reviewer,
+    manager: Manager,
+    architect: Architect,
+    designer: Designer,
+    cto: Cto,
+    cpo: Cpo,
+    cmo: Cmo,
+    coo: Coo,
+};
+
+// The looks that the user can choose for their own agents.
+export const CustomLooks: Record<string, Character> = {
+    violet: makeCasual("#4b5568", "#3b4454", ["#6a55c9", "#5341a8", "#8672e0"], "#f0c39a", "#2c3b52"),
+    red: makeCasual("#c7443a", "#9c332b", ["#2b2f37", "#1a1c21", "#4a505c"], "#c98f62", "#4a2320"),
+    green: makeCasual("#3f8f5b", "#2f6f46", ["#a8622e", "#824a20", "#c98246"], "#f3cda9", "#1f3f2c"),
+    gold: makeCasual("#d99a2b", "#b07a1c", ["#1fa39a", "#167a73", "#4cc4bb"], "#8d5a3b", "#4a3714"),
+    blue: makeCasual("#2e9bff", "#1f73c4", ["#e8dcc0", "#c9ba94", "#fff6df"], "#d9a075", "#173a5c"),
+    pink: makeCasual("#ee6fae", "#c04f88", ["#3a2618", "#281910", "#5a3d2a"], "#7d4f34", "#4f2440"),
+};
+
+export function getCharacter(look: string): Character {
+    return Characters[look] ?? CustomLooks[look] ?? CustomLooks.violet;
+}
+
+export function drawPortrait(canvas: HTMLCanvasElement, look: string) {
     const ctx = canvas.getContext("2d");
-    const character = getCharacter(role);
+    const character = getCharacter(look);
     const r: Rect = (color, x, y, w, h) => {
         ctx.fillStyle = color;
         ctx.fillRect(x, y, w, h);

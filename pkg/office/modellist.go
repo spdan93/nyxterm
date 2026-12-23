@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -62,10 +63,11 @@ func parseClaudeModels(line []byte) (*wshrpc.OfficeEngineModels, error) {
 			Response struct {
 				Version string `json:"claude_code_version"`
 				Models  []struct {
-					Value         string `json:"value"`
-					ResolvedModel string `json:"resolvedModel"`
-					DisplayName   string `json:"displayName"`
-					Description   string `json:"description"`
+					Value         string   `json:"value"`
+					ResolvedModel string   `json:"resolvedModel"`
+					DisplayName   string   `json:"displayName"`
+					Description   string   `json:"description"`
+					Efforts       []string `json:"supportedEffortLevels"`
 				} `json:"models"`
 			} `json:"response"`
 		} `json:"response"`
@@ -86,7 +88,7 @@ func parseClaudeModels(line []byte) (*wshrpc.OfficeEngineModels, error) {
 		if !found {
 			label, description = model.DisplayName, model.Description
 		}
-		rtn.Models = append(rtn.Models, &wshrpc.OfficeModel{Id: model.Value, ResolvedId: model.ResolvedModel, Label: label, Description: description})
+		rtn.Models = append(rtn.Models, &wshrpc.OfficeModel{Id: model.Value, ResolvedId: model.ResolvedModel, Label: label, Description: description, Efforts: model.Efforts})
 	}
 	return rtn, nil
 }
@@ -104,6 +106,9 @@ func parseCodexModels(line []byte) (*wshrpc.OfficeEngineModels, error) {
 				Description string `json:"description"`
 				Hidden      bool   `json:"hidden"`
 				IsDefault   bool   `json:"isDefault"`
+				Efforts     []struct {
+					Effort string `json:"reasoningEffort"`
+				} `json:"supportedReasoningEfforts"`
 			} `json:"data"`
 		} `json:"result"`
 	}
@@ -124,7 +129,11 @@ func parseCodexModels(line []byte) (*wshrpc.OfficeEngineModels, error) {
 		if model.IsDefault {
 			rtn.DefaultModel = model.Model
 		}
-		rtn.Models = append(rtn.Models, &wshrpc.OfficeModel{Id: model.Model, Label: model.DisplayName, Description: model.Description})
+		item := &wshrpc.OfficeModel{Id: model.Model, Label: model.DisplayName, Description: model.Description}
+		for _, effort := range model.Efforts {
+			item.Efforts = append(item.Efforts, effort.Effort)
+		}
+		rtn.Models = append(rtn.Models, item)
 	}
 	return rtn, nil
 }
@@ -185,7 +194,45 @@ func loadModels() *wshrpc.OfficeModels {
 	if rtn.Engines == nil {
 		rtn.Engines = make(map[string]*wshrpc.OfficeEngineModels)
 	}
+	if !hasEfforts(rtn) {
+		// the list was saved before we kept the efforts, so it has to be read again
+		rtn.UpdatedTs = 0
+	}
 	return rtn
+}
+
+func hasEfforts(models *wshrpc.OfficeModels) bool {
+	for _, engine := range models.Engines {
+		for _, model := range engine.Models {
+			if len(model.Efforts) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// highEffort returns the effort for work where thinking longer pays off, or an empty string when the model isn't
+// known to support it. "max" is left out: it costs much more and is meant for rare tasks.
+func highEffort(models *wshrpc.OfficeModels, engine string, model string) string {
+	engineModels := models.Engines[engine]
+	if engineModels == nil {
+		return ""
+	}
+	if model = resolveModel(engine, model); model == "" {
+		model = engineModels.DefaultModel
+	}
+	for _, item := range engineModels.Models {
+		if model == "" || (item.Id != model && item.ResolvedId != model) {
+			continue
+		}
+		for _, effort := range []string{"xhigh", "high"} {
+			if slices.Contains(item.Efforts, effort) {
+				return effort
+			}
+		}
+	}
+	return ""
 }
 
 // GetModels returns the saved list. With refresh it asks every installed program again; a program that fails keeps

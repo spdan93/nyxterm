@@ -12,12 +12,16 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
+import { CustomLooks } from "./characters";
 import { OfficeView } from "./office";
 import { getModelErrors } from "./office-util";
 
 const SlowRpcTimeoutMs = 30000;
 const ModelsRpcTimeoutMs = 60000;
 const ProjectInfoDebounceMs = 400;
+const SaveTeamDebounceMs = 800;
+
+const CoreRoles = { planner: true, builder: true, reviewer: true };
 
 export type OfficeTab = "room" | "terminals" | "work";
 
@@ -39,6 +43,7 @@ export class OfficeViewModel implements ViewModel {
     unsubFns: (() => void)[] = [];
     childNodeModels = new Map<string, BlockNodeModel>();
     infoTimer: ReturnType<typeof setTimeout> = null;
+    teamTimer: ReturnType<typeof setTimeout> = null;
     infoSeq = 0;
     // commands the user typed by hand must survive a refresh of the project's guesses
     editedCmds = new Set<string>();
@@ -60,6 +65,7 @@ export class OfficeViewModel implements ViewModel {
         costlimit: 0,
     });
     infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
+    editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     goalsAtom: jotai.PrimitiveAtom<OfficeGoal[]> = jotai.atom<OfficeGoal[]>([]);
     meterOpenAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
     tabAtom: jotai.PrimitiveAtom<OfficeTab> = jotai.atom<OfficeTab>("room");
@@ -177,9 +183,68 @@ export class OfficeViewModel implements ViewModel {
         this.updateForm({ [key]: value });
     }
 
+    setTeam(team: OfficeAgent[]) {
+        this.updateForm({ team });
+        clearTimeout(this.teamTimer);
+        this.teamTimer = setTimeout(() => this.saveTeam(), SaveTeamDebounceMs);
+    }
+
+    // A team that can't be saved yet, such as an agent without a name, is reported when the goal starts.
+    saveTeam() {
+        this.teamTimer = null;
+        const { team } = globalStore.get(this.formAtom);
+        fireAndForget(async () => {
+            try {
+                await RpcApi.OfficeSaveTeamCommand(TabRpcClient, { team });
+            } catch (e) {
+                console.log("office: team not saved:", String(e?.message ?? e));
+            }
+        });
+    }
+
     updateAgent(agentId: string, changes: Partial<OfficeAgent>) {
-        const team = globalStore.get(this.formAtom).team;
-        this.updateForm({ team: team.map((agent) => (agent.id === agentId ? { ...agent, ...changes } : agent)) });
+        const { team } = globalStore.get(this.formAtom);
+        this.setTeam(team.map((agent) => (agent.id === agentId ? { ...agent, ...changes } : agent)));
+    }
+
+    choosePreset(roles: string[]) {
+        const { team } = globalStore.get(this.formAtom);
+        this.setTeam(
+            team.map((agent) => (agent.role in CoreRoles ? agent : { ...agent, out: !roles.includes(agent.role) }))
+        );
+    }
+
+    addAgent() {
+        const { team } = globalStore.get(this.formAtom);
+        const id = `custom-${crypto.randomUUID()}`;
+        const looks = Object.keys(CustomLooks);
+        const numCustom = team.filter((agent) => agent.role === "custom").length;
+        const agent: OfficeAgent = {
+            id,
+            role: "custom",
+            name: "New agent",
+            title: "Specialist",
+            look: looks[numCustom % looks.length],
+            moments: ["review"],
+            engine: "claude",
+        };
+        this.setTeam([...team, agent]);
+        globalStore.set(this.editedAgentAtom, id);
+    }
+
+    closeEditor() {
+        globalStore.set(this.editedAgentAtom, "");
+    }
+
+    confirmDeleteAgent(agent: OfficeAgent) {
+        modalsModel.pushModal("ConfirmModal", {
+            message: `Delete ${agent.name}? Goals that already have this agent keep it.`,
+            okLabel: "Delete",
+            onOk: () => {
+                this.setTeam(globalStore.get(this.formAtom).team.filter((item) => item.id !== agent.id));
+                globalStore.set(this.editedAgentAtom, "");
+            },
+        });
     }
 
     setDir(dir: string) {
@@ -234,6 +299,7 @@ export class OfficeViewModel implements ViewModel {
                 globalStore.set(this.tabAtom, "room");
                 this.setRun(run);
                 this.updateForm({ goal: "" });
+                this.closeEditor();
             })
         );
     }
@@ -339,6 +405,10 @@ export class OfficeViewModel implements ViewModel {
 
     dispose() {
         clearTimeout(this.infoTimer);
+        if (this.teamTimer != null) {
+            clearTimeout(this.teamTimer);
+            this.saveTeam();
+        }
         this.unsubFns.forEach((fn) => fn());
         this.unsubFns = [];
     }
