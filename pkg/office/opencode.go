@@ -37,8 +37,9 @@ func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.
 		}
 		return "deny"
 	}
-	bash := `"allow"`
-	outside := "allow"
+	// OpenCode has no sandbox and nothing that reviews commands, so this only stops the obvious ones
+	bash := `{"*":"allow","git push*":"deny","sudo *":"deny"}`
+	outside := "deny"
 	if !run.Autonomous {
 		outside = "ask"
 		bash = `{"*":"ask"`
@@ -48,7 +49,7 @@ func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.
 		if isBuilder && run.TestCmd != "" {
 			bash += fmt.Sprintf(`,%s:"allow"`, jsonStr(run.TestCmd))
 		}
-		bash += "}"
+		bash += `,"git push*":"deny"}`
 	}
 	// written by hand, because the order matters and Go sorts the keys of a map
 	return json.RawMessage(fmt.Sprintf(`{"*":"allow","edit":"%s","task":"%s","todowrite":"%s","skill":"%s","question":"deny","external_directory":"%s","bash":%s}`,
@@ -63,11 +64,20 @@ func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentD
 	// a path on Windows starts with a letter, which would be read as the host
 	pluginPath := "/" + strings.TrimPrefix(filepath.ToSlash(filepath.Join(agentDir, opencodePluginName)), "/")
 	pluginUrl := url.URL{Scheme: "file", Path: pluginPath}
+	instructions := []string{filepath.ToSlash(filepath.Join(agentDir, "prompt.md"))}
+	// with the project's settings off, OpenCode doesn't look for these either
+	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
+		path := filepath.Join(agentWorkDir(run, agent), name)
+		if finfo, err := os.Stat(path); err == nil && finfo.Mode().IsRegular() {
+			instructions = append(instructions, filepath.ToSlash(path))
+			break
+		}
+	}
 	return jsonStr(map[string]any{
 		"autoupdate":    false,
 		"share":         "disabled",
 		"default_agent": "build",
-		"instructions":  []string{filepath.ToSlash(filepath.Join(agentDir, "prompt.md"))},
+		"instructions":  instructions,
 		"plugin":        []string{pluginUrl.String()},
 		// a title for the conversation would be one more request
 		"agent": map[string]any{"build": build, "title": map[string]any{"disable": true}},

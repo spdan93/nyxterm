@@ -63,8 +63,13 @@ jobs:
             - run: npx electron-vite build --mode development
             - run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code @openai/codex
             - run: npm install --no-save --no-audit --no-fund playwright-core
-            - run: node testdriver/office/run.mjs office-e2e
+            - run: node testdriver/office/run.mjs office-e2e/asking
               timeout-minutes: 12
+            - run: node testdriver/office/run.mjs office-e2e/autonomous
+              if: always()
+              timeout-minutes: 12
+              env:
+                  AUTONOMOUS: 1
             - uses: actions/upload-artifact@v5
               if: always()
               with:

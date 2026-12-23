@@ -133,8 +133,7 @@ type OfficeProjectInfo struct {
 	Engines  map[string]bool  `json:"engines,omitempty"`
 	Team     []*OfficeAgent   `json:"team"` // everyone, also who is out of the team
 	Profiles []*OfficeProfile `json:"profiles"`
-	// the user's last choice
-	Autonomous bool    `json:"autonomous,omitempty"`
+	// the user's last choice. Autonomous mode isn't here on purpose: it is chosen again for each goal.
 	CostLimit  float64 `json:"costlimit"`
 	MaxActive  int     `json:"maxactive"` // 0 for automatic
 	Fallback   string  `json:"fallback,omitempty"`

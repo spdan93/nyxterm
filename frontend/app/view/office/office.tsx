@@ -345,7 +345,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                     {t("Autonomous mode")}
                     <span className={cn("flex text-xs", form.autonomous ? "text-warning" : "text-muted")}>
                         {t(
-                            "The agents run any command without asking you, with the same access to this computer that you have. You still approve the plan and the delivery."
+                            "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. You still approve the plan and the delivery."
                         )}
                     </span>
                 </span>

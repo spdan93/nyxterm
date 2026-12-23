@@ -339,10 +339,17 @@ func TestAutonomousArgs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, args := range [][]string{claudeArgs, makeCodexArgs(rs.run, agent, firstPrompt)} {
-				if strings.Contains(strings.Join(args, " "), "--dangerously-") != autonomous {
-					t.Errorf("autonomous=%v %s: %v", autonomous, agent.Role, args)
-				}
+			claude := strings.Join(claudeArgs, " ")
+			codex := strings.Join(makeCodexArgs(rs.run, agent, firstPrompt), " ")
+			isBuilder := agent.Role == wshrpc.OfficeRole_Builder
+			if strings.Contains(claude+codex, "--dangerously-") || !strings.Contains(claude, "Bash(git push:*)") {
+				t.Errorf("autonomous=%v %s: %s %s", autonomous, agent.Role, claude, codex)
+			}
+			if strings.Contains(claude, "--permission-mode auto") != autonomous {
+				t.Errorf("autonomous=%v %s: %s", autonomous, agent.Role, claude)
+			}
+			if strings.Contains(codex, "--sandbox workspace-write") != isBuilder || strings.Contains(codex, "network_access=true") != (isBuilder && autonomous) {
+				t.Errorf("autonomous=%v %s: %s", autonomous, agent.Role, codex)
 			}
 		}
 	}

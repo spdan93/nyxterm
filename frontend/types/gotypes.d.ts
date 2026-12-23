@@ -1375,7 +1375,6 @@ declare global {
         engines?: {[key: string]: boolean};
         team: OfficeAgent[];
         profiles: OfficeProfile[];
-        autonomous?: boolean;
         costlimit: number;
         maxactive: number;
         fallback?: string;

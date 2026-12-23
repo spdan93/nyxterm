@@ -153,7 +153,8 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	}
 	permissions := func(mode string) []string {
 		if run.Autonomous {
-			return []string{"--dangerously-skip-permissions"}
+			// Claude Code reviews each action itself, and only asks when it keeps refusing them
+			return []string{"--permission-mode", "auto"}
 		}
 		return []string{"--permission-mode", mode}
 	}
@@ -165,12 +166,15 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	}
 	if agent.Role == wshrpc.OfficeRole_Builder {
 		args = append(args, permissions("acceptEdits")...)
+		args = append(args, "--disallowedTools")
+		args = append(args, allowCommand("git push:*")...)
 		if run.TestCmd != "" {
 			allowed = append(allowed, allowCommand(run.TestCmd)...)
 		}
 	} else {
 		args = append(args, permissions("default")...)
 		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit", "Agent", "Task")
+		args = append(args, allowCommand("git push:*")...)
 	}
 	args = append(args, "--tools", strings.Join(claudeTools(agent), ","))
 	for _, sub := range []string{"diff", "log", "show", "status"} {
@@ -225,8 +229,9 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 		sandbox = "workspace-write"
 	}
 	permissions := []string{"--sandbox", sandbox, "--ask-for-approval", "never"}
-	if run.Autonomous {
-		permissions = []string{"--dangerously-bypass-approvals-and-sandbox"}
+	if run.Autonomous && agent.Role == wshrpc.OfficeRole_Builder {
+		// installing packages needs the network, and writing outside the project's copy stays blocked
+		permissions = append(permissions, "-c", "sandbox_workspace_write.network_access=true")
 	}
 	args := []string{"codex"}
 	if hasConversation(agent) {
@@ -285,6 +290,8 @@ func writeLaunchFile(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt st
 	env := map[string]string{"NYXTERM_BLOCKID": agent.BlockId}
 	if agent.Engine == wshrpc.OfficeEngine_OpenCode {
 		env["OPENCODE_CONFIG_CONTENT"] = makeOpencodeConfig(run, agent, agentDir)
+		// OpenCode runs the plugins that it finds in a project without asking if the user trusts it
+		env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1"
 	}
 	if runtime.GOOS == "windows" {
 		return officelaunch.WriteSpec(agentDir, officelaunch.Spec{Dir: agentWorkDir(run, agent), Args: args, Env: env})
@@ -501,11 +508,7 @@ func (rs *runState) flagSilentStart(launchId int, agentId string) {
 		}
 		agent := getAgent(run, agentId)
 		agent.Status = wshrpc.OfficeAgentStatus_NeedsYou
-		question := "to trust the folder or to log in"
-		if run.Autonomous {
-			question = "to trust the folder, to accept working without permission prompts or to log in"
-		}
-		addLog(run, fromOffice, "", fmt.Sprintf("%s is waiting in the terminal, probably asking you %s. Open it to continue.", agent.Name, question))
+		addLog(run, fromOffice, "", fmt.Sprintf("%s is waiting in the terminal, probably asking you to trust the folder or to log in. Open it to continue.", agent.Name))
 		return nil, nil
 	})
 }

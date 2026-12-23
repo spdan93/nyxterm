@@ -166,17 +166,9 @@ export const OfficeServerTexts: Texts = {
         pt: "Não consegui escrever no terminal de {0}: {1}",
         es: "No pude escribir en el terminal de {0}: {1}",
     },
-    "{0} is waiting in the terminal, probably asking you {1}. Open it to continue.": {
-        pt: "{0} está esperando no terminal, provavelmente pedindo {1}. Abra o terminal para continuar.",
-        es: "{0} está esperando en el terminal, probablemente pidiéndote {1}. Ábrelo para continuar.",
-    },
-    "to trust the folder or to log in": {
-        pt: "para confiar na pasta ou fazer login",
-        es: "confiar en la carpeta o iniciar sesión",
-    },
-    "to trust the folder, to accept working without permission prompts or to log in": {
-        pt: "para confiar na pasta, aceitar o trabalho sem pedidos de permissão ou fazer login",
-        es: "confiar en la carpeta, aceptar el trabajo sin pedir permisos o iniciar sesión",
+    "{0} is waiting in the terminal, probably asking you to trust the folder or to log in. Open it to continue.": {
+        pt: "{0} está esperando no terminal, provavelmente pedindo para confiar na pasta ou fazer login. Abra o terminal para continuar.",
+        es: "{0} está esperando en el terminal, probablemente pidiéndote confiar en la carpeta o iniciar sesión. Ábrelo para continuar.",
     },
     "{0} couldn't answer. Open the terminal to see why, or write again.": {
         pt: "{0} não conseguiu responder. Abra o terminal para ver o motivo, ou escreva de novo.",

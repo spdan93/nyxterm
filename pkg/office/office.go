@@ -403,10 +403,9 @@ func firstLine(text string, maxLen int) string {
 }
 
 type officePrefs struct {
-	Autonomous bool    `json:"autonomous"`
-	CostLimit  float64 `json:"costlimit"`
-	MaxActive  int     `json:"maxactive"`
-	Fallback   string  `json:"fallback,omitempty"`
+	CostLimit float64 `json:"costlimit"`
+	MaxActive int     `json:"maxactive"`
+	Fallback  string  `json:"fallback,omitempty"`
 }
 
 func loadPrefs() officePrefs {
@@ -441,7 +440,7 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	prefs := loadPrefs()
-	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), Autonomous: prefs.Autonomous, CostLimit: prefs.CostLimit,
+	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), CostLimit: prefs.CostLimit,
 		MaxActive: prefs.MaxActive, AutoActive: autoActive()}
 	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(dir))
 	if err != nil || !filepath.IsAbs(dir) {
@@ -538,7 +537,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		return nil, err
 	}
 	saveRoster(roster)
-	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback})
+	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}

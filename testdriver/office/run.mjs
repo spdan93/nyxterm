@@ -4,6 +4,7 @@
 // Runs a whole goal in the Office of the built app, with the real Claude Code and Codex and made-up answers.
 // Needs both programs, playwright-core, "npx electron-vite build --mode development", and nyxtermsrv and wsh in
 // dist/bin. Usage: node testdriver/office/run.mjs [folder for the screenshots]
+// AUTONOMOUS=1 turns on the autonomous mode.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -28,6 +29,10 @@ function write(name, text) {
 }
 
 function prepareHome() {
+    // Electron doesn't create the parents of its own folder, and takes that as another copy already running
+    for (const dir of ["AppData/Roaming", "AppData/Local"]) {
+        fs.mkdirSync(path.join(Home, dir), { recursive: true });
+    }
     write(".claude.json", JSON.stringify({ hasCompletedOnboarding: true }));
     const provider = `[model_providers.mock]\nname="mock"\nbase_url="http://127.0.0.1:${Port}/v1"\nwire_api="responses"\n`;
     write(".codex/config.toml", `model="gpt-x"\nmodel_provider="mock"\n${provider}`);
@@ -49,6 +54,8 @@ function makeEnv() {
         ...process.env,
         HOME: Home,
         USERPROFILE: Home,
+        APPDATA: path.join(Home, "AppData", "Roaming"),
+        LOCALAPPDATA: path.join(Home, "AppData", "Local"),
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${Port}`,
         ANTHROPIC_AUTH_TOKEN: "x",
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
@@ -152,6 +159,9 @@ try {
     await page.getByPlaceholder("/path/to/project").fill(Project);
     await page.getByPlaceholder(/What should the team/).fill("Add a sum function");
     await sleep(8000);
+    if (process.env.AUTONOMOUS) {
+        await page.getByRole("checkbox", { name: /Autonomous mode/ }).check();
+    }
     await shoot("form");
     await click("Start");
     let isAnswering = false;
@@ -171,7 +181,8 @@ try {
     await click("Approve plan");
     await waitFor("building", (run) => run.stage === "building", 30);
     await sleep(3000);
-    await waitFor("the developer", (run) => !isAnswering && run.team.every((agent) => agent.status !== "needsyou"), 60);
+    const hasStarted = (run) => run.team.some((agent) => agent.role === "builder" && agent.status === "working");
+    await waitFor("the developer", (run) => !isAnswering && hasStarted(run), 90);
     await click("Stop everything");
     await sleep(3000);
     await shoot("stopped");

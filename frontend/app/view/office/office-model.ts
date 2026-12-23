@@ -260,7 +260,7 @@ export class OfficeViewModel implements ViewModel {
 
     setDir(dir: string) {
         this.editedCmds.clear();
-        this.updateForm({ dir });
+        this.updateForm({ dir, autonomous: false });
         clearTimeout(this.infoTimer);
         this.infoTimer = setTimeout(() => fireAndForget(() => this.loadProjectInfo()), ProjectInfoDebounceMs);
     }
@@ -276,7 +276,6 @@ export class OfficeViewModel implements ViewModel {
         const form = globalStore.get(this.formAtom);
         this.updateForm({
             team: form.team.length > 0 ? form.team : info.team,
-            autonomous: form.team.length > 0 ? form.autonomous : (info.autonomous ?? false),
             costlimit: form.team.length > 0 ? form.costlimit : info.costlimit,
             maxactive: form.team.length > 0 ? form.maxactive : info.maxactive,
             fallback: form.team.length > 0 ? form.fallback : (info.fallback ?? ""),
@@ -311,7 +310,7 @@ export class OfficeViewModel implements ViewModel {
                 );
                 globalStore.set(this.tabAtom, "room");
                 this.setRun(run);
-                this.updateForm({ goal: "" });
+                this.updateForm({ goal: "", autonomous: false });
                 this.closeEditor();
             })
         );

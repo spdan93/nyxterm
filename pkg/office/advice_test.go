@@ -258,7 +258,7 @@ func TestOnlyTheDeveloperCanEdit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		canEdit := !slices.Contains(args, "--disallowedTools")
+		canEdit := !slices.Contains(args, "NotebookEdit")
 		if canEdit != (agent.Role == wshrpc.OfficeRole_Builder) {
 			t.Fatalf("%s: canEdit=%v", agent.Id, canEdit)
 		}

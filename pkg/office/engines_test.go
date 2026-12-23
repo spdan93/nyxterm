@@ -90,6 +90,12 @@ func TestOpencodeConfig(t *testing.T) {
 		if strings.Index(text, `{"*":"ask"`) < 0 {
 			t.Fatal("the general rule must come first")
 		}
+		rs.run.Autonomous = true
+		text = string(opencodePermissions(rs.run, agent))
+		if !strings.Contains(text, `"external_directory":"deny","bash":{"*":"allow","git push*":"deny"`) || !json.Valid([]byte(text)) {
+			t.Fatal(text)
+		}
+		rs.run.Autonomous = false
 	}
 	models := parseOpencodeModels([]byte("google/gemini-3\n{\n  \"name\": \"Gemini 3\",\n  \"providerID\": \"google\",\n  \"capabilities\": {\"toolcall\": true},\n  \"variants\": {\"high\": {}, \"low\": {}}\n}\nx/image\n{\n  \"name\": \"Image\",\n  \"capabilities\": {\"toolcall\": false}\n}\n"))
 	if len(models.Models) != 1 || models.Models[0].Id != "google/gemini-3" || strings.Join(models.Models[0].Efforts, " ") != "high low" {

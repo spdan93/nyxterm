@@ -243,10 +243,10 @@ export const OfficeTexts: Texts = {
     },
     Optional: { pt: "Opcional", es: "Opcional" },
     "Autonomous mode": { pt: "Modo autônomo", es: "Modo autónomo" },
-    "The agents run any command without asking you, with the same access to this computer that you have. You still approve the plan and the delivery.":
+    "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. You still approve the plan and the delivery.":
         {
-            pt: "Os agentes rodam qualquer comando sem perguntar, com o mesmo acesso a este computador que você tem. Você continua aprovando o plano e a entrega.",
-            es: "Los agentes ejecutan cualquier comando sin preguntarte, con el mismo acceso a este ordenador que tienes tú. Sigues aprobando el plan y la entrega.",
+            pt: "Só neste objetivo, os agentes rodam comandos sem perguntar. O Claude Code avalia cada um antes de rodar, e o Codex não consegue gravar fora da cópia do projeto. O OpenCode não tem nenhuma das duas proteções. Você continua aprovando o plano e a entrega.",
+            es: "Solo en este objetivo, los agentes ejecutan comandos sin preguntarte. Claude Code revisa cada uno antes de ejecutarlo, y Codex no puede escribir fuera de la copia del proyecto. OpenCode no tiene ninguna de las dos protecciones. Sigues aprobando el plan y la entrega.",
         },
     "More of them finish sooner and use more memory. The others wait for a free place.": {
         pt: "Com mais agentes, termina antes e usa mais memória. Os outros esperam uma vaga.",
