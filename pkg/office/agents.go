@@ -114,6 +114,12 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 			return nil, err
 		}
 	}
+	permissions := func(mode string) []string {
+		if run.Autonomous {
+			return []string{"--dangerously-skip-permissions"}
+		}
+		return []string{"--permission-mode", mode}
+	}
 	allowed := []string{"mcp__office__*"}
 	args := []string{"claude",
 		"--settings", filepath.Join(agentDir, "settings.json"),
@@ -121,12 +127,13 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		"--append-system-prompt-file", filepath.Join(agentDir, "prompt.md"),
 	}
 	if agent.Role == wshrpc.OfficeRole_Builder {
-		args = append(args, "--permission-mode", "acceptEdits")
+		args = append(args, permissions("acceptEdits")...)
 		if run.TestCmd != "" {
 			allowed = append(allowed, fmt.Sprintf("Bash(%s)", run.TestCmd))
 		}
 	} else {
-		args = append(args, "--permission-mode", "default", "--disallowedTools", "Edit", "Write", "NotebookEdit")
+		args = append(args, permissions("default")...)
+		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit")
 	}
 	for _, sub := range []string{"diff", "log", "show", "status"} {
 		allowed = append(allowed, fmt.Sprintf("Bash(git %s:*)", sub))
@@ -139,19 +146,24 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	return append(args, "--", firstPrompt), nil
 }
 
-func makeCodexArgs(agent *wshrpc.OfficeAgent) []string {
+func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	sandbox := "read-only"
 	if agent.Role == wshrpc.OfficeRole_Builder {
 		sandbox = "workspace-write"
 	}
-	args := []string{"codex", "--sandbox", sandbox, "--ask-for-approval", "never",
-		"-c", "developer_instructions=" + jsonStr(makeSystemPrompt(agent)),
-		"-c", "mcp_servers.office.command=" + jsonStr(getWshPath()),
-		"-c", "mcp_servers.office.args=" + jsonStr([]string{"office", "mcp", "--role", agent.Role}),
+	permissions := []string{"--sandbox", sandbox, "--ask-for-approval", "never"}
+	if run.Autonomous {
+		permissions = []string{"--dangerously-bypass-approvals-and-sandbox"}
+	}
+	args := append([]string{"codex"}, permissions...)
+	args = append(args,
+		"-c", "developer_instructions="+jsonStr(makeSystemPrompt(agent)),
+		"-c", "mcp_servers.office.command="+jsonStr(getWshPath()),
+		"-c", "mcp_servers.office.args="+jsonStr([]string{"office", "mcp", "--role", agent.Role}),
 		"-c", `mcp_servers.office.env_vars=["NYXTERM_JWT","NYXTERM_BLOCKID"]`,
 		"-c", `mcp_servers.office.default_tools_approval_mode="approve"`,
-		"-c", "notify=" + jsonStr([]string{getWshPath(), "office", "hook", Hook_Stop}),
-	}
+		"-c", "notify="+jsonStr([]string{getWshPath(), "office", "hook", Hook_Stop}),
+	)
 	if agent.Model != "" {
 		args = append(args, "--model", resolveModel(agent.Engine, agent.Model))
 	}
@@ -163,7 +175,7 @@ func writeLaunchScript(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) (string
 	if err := os.MkdirAll(agentDir, 0700); err != nil {
 		return "", err
 	}
-	args := makeCodexArgs(agent)
+	args := makeCodexArgs(run, agent)
 	if agent.Engine == wshrpc.OfficeEngine_Claude {
 		var err error
 		args, err = makeClaudeArgs(run, agent, agentDir)
@@ -333,7 +345,11 @@ func (rs *runState) flagSilentStart(epoch int, agentId string) {
 		}
 		agent := getAgent(run, agentId)
 		agent.Status = wshrpc.OfficeAgentStatus_NeedsYou
-		addLog(run, fromOffice, "", fmt.Sprintf("%s is waiting in the terminal, probably asking you to trust the folder or to log in. Open it to continue.", agent.Name))
+		question := "to trust the folder or to log in"
+		if run.Autonomous {
+			question = "to trust the folder, to accept working without permission prompts or to log in"
+		}
+		addLog(run, fromOffice, "", fmt.Sprintf("%s is waiting in the terminal, probably asking you %s. Open it to continue.", agent.Name, question))
 		return nil, nil
 	})
 }

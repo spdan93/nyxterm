@@ -22,6 +22,16 @@ var submitToolByRole = map[string]string{
 	wshrpc.OfficeRole_Reviewer: Tool_SubmitReview,
 }
 
+// What the default team is like. The user can rewrite it, and agents see it as the user's description of them.
+var defaultPersonas = map[string]string{
+	wshrpc.OfficeRole_Planner: "A calm architect who asks \"what problem are we solving?\" before anything else. Reads the code first, prefers the smallest plan that works, " +
+		"and is open about risks and about what was left out.",
+	wshrpc.OfficeRole_Builder: "A hands-on developer who likes simple code that fits in with what is already there. Works in small steps, reuses before creating, " +
+		"tests as they go and says plainly when something didn't work.",
+	wshrpc.OfficeRole_Reviewer: "A curious and fair reviewer who tries to break things: empty values, errors, security, old behavior. Backs every remark with evidence " +
+		"and lets matters of taste go.",
+}
+
 func nudgePrompt(role string) string {
 	return fmt.Sprintf("You stopped without reporting to the office. If you are done, call %s. If you need the user, call ask_user. Otherwise keep going.", submitToolByRole[role])
 }

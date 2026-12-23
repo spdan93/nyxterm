@@ -266,3 +266,40 @@ func TestSilentAgentPausesTheRun(t *testing.T) {
 		t.Fatal("a silent agent wasn't noticed")
 	}
 }
+
+func TestParseModels(t *testing.T) {
+	claude, err := parseClaudeModels([]byte(`{"type":"control_response","response":{"subtype":"success","response":{"claude_code_version":"2.1","models":[` +
+		`{"value":"default","resolvedModel":"claude-opus-5-6","displayName":"Default","description":"x"},` +
+		`{"value":"opus","resolvedModel":"claude-opus-5-6","displayName":"Opus","description":"Opus 5.6 · For complex work"}]}}}`))
+	if err != nil || len(claude.Models) != 1 || claude.Models[0].Label != "Opus 5.6" || claude.DefaultModel != "claude-opus-5-6" {
+		t.Fatalf("%v %+v", err, claude)
+	}
+	if other, err := parseClaudeModels([]byte("Last login: today")); other != nil || err != nil {
+		t.Fatal("noise from the shell was taken as an answer")
+	}
+	if first, err := parseCodexModels([]byte(`{"id":1,"result":{"userAgent":"x"}}`)); first != nil || err != nil {
+		t.Fatal("the answer to initialize was taken as the list")
+	}
+	codex, err := parseCodexModels([]byte(`{"id":2,"result":{"data":[{"model":"gpt-a","displayName":"GPT-A","isDefault":true},{"model":"gpt-b","displayName":"GPT-B","hidden":true}]}}`))
+	if err != nil || len(codex.Models) != 1 || codex.DefaultModel != "gpt-a" {
+		t.Fatalf("%v %+v", err, codex)
+	}
+}
+
+func TestAutonomousArgs(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Building)
+	for _, autonomous := range []bool{false, true} {
+		rs.run.Autonomous = autonomous
+		for _, agent := range rs.run.Team {
+			claudeArgs, err := makeClaudeArgs(rs.run, agent, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{claudeArgs, makeCodexArgs(rs.run, agent)} {
+				if strings.Contains(strings.Join(args, " "), "--dangerously-") != autonomous {
+					t.Errorf("autonomous=%v %s: %v", autonomous, agent.Role, args)
+				}
+			}
+		}
+	}
+}

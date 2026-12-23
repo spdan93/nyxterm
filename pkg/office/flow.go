@@ -250,8 +250,8 @@ func (rs *runState) resume(run *wshrpc.OfficeRun, model *string) (effect, error)
 	}
 	if agent := getAgent(run, run.TurnAgentId); agent != nil {
 		rt := rs.agents[agent.Id]
-		if model != nil && strings.TrimSpace(*model) != agent.Model {
-			agent.Model = strings.TrimSpace(*model)
+		if model != nil && resolveModel(agent.Engine, *model) != agent.Model {
+			agent.Model = resolveModel(agent.Engine, *model)
 			rt.relaunch = true
 		}
 		if rt.relaunch {

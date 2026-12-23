@@ -3,13 +3,15 @@
 
 import { SubBlock } from "@/app/block/block";
 import { staticTabActiveAtom } from "@/app/store/tabactive";
-import { cn, isBlank, makeIconClass } from "@/util/util";
+import { cn, fireAndForget, formatRelativeTime, isBlank, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
+import { drawPortrait, getCharacter, PortraitSize } from "./characters";
 import type { OfficeTab, OfficeViewModel } from "./office-model";
 import {
     canResume,
     EngineLabels,
+    findModel,
     getAgentBubble,
     getAgentPose,
     getBoardTasks,
@@ -21,7 +23,7 @@ import {
     shellQuote,
     StageSteps,
 } from "./office-util";
-import { OfficeScene, SceneHeight, ScenePosition, SceneWidth, ShirtColors } from "./officescene";
+import { OfficeScene, SceneHeight, ScenePosition, SceneWidth } from "./officescene";
 
 const AccentButton =
     "bg-accent/80 text-primary rounded hover:bg-accent transition-colors cursor-pointer px-3 py-1.5 text-sm font-medium disabled:opacity-50 disabled:cursor-default";
@@ -43,40 +45,108 @@ const Field = ({ label, hint, children }: { label: string; hint?: string; childr
     </label>
 );
 
-const ModelInput = ({
+const ModelPicker = ({
+    model,
     engine,
     value,
     onChange,
 }: {
+    model: OfficeViewModel;
     engine: string;
     value: string;
     onChange: (value: string) => void;
-}) => (
-    <input
-        className={InputClass}
-        placeholder={engine === "claude" ? "default, or e.g. Opus 5.6" : "default"}
-        spellCheck={false}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-    />
-);
+}) => {
+    const engineModels = jotai.useAtomValue(model.modelsAtom)?.engines?.[engine];
+    const finding = jotai.useAtomValue(model.findingModelsAtom);
+    const current = findModel(engineModels, value);
+    const defaultModel = findModel(engineModels, engineModels?.defaultmodel);
+    return (
+        <>
+            <select
+                className={cn(InputClass, "cursor-pointer")}
+                value={current?.id ?? value}
+                onChange={(e) => onChange(e.target.value)}
+            >
+                <option value="">{defaultModel != null ? `Default (${defaultModel.label})` : "Default"}</option>
+                {engineModels?.models?.map((item) => (
+                    <option key={item.id} value={item.id}>
+                        {item.label}
+                    </option>
+                ))}
+                {!isBlank(value) && current == null && <option value={value}>{value} (not in the list)</option>}
+            </select>
+            <span className="text-muted">
+                {isBlank(engineModels?.models?.[0]?.id) &&
+                    (finding ? "Finding models…" : "Use Find models to see more.")}
+                {(current ?? (isBlank(value) ? defaultModel : null))?.description}
+            </span>
+        </>
+    );
+};
 
-const TeamMemberForm = ({ model, agent, idx }: { model: OfficeViewModel; agent: OfficeAgent; idx: number }) => {
+const FindModels = ({ model }: { model: OfficeViewModel }) => {
+    const models = jotai.useAtomValue(model.modelsAtom);
+    const finding = jotai.useAtomValue(model.findingModelsAtom);
+    const error = jotai.useAtomValue(model.modelsErrorAtom);
+    return (
+        <div className="ml-auto flex min-w-0 items-center gap-2 text-xs text-muted">
+            {!isBlank(error) ? (
+                <span className="truncate text-warning" title={error}>
+                    {error}
+                </span>
+            ) : (
+                models?.updatedts > 0 && (
+                    <span className="truncate">
+                        Models updated {formatRelativeTime(models.updatedts).toLowerCase()}
+                    </span>
+                )
+            )}
+            <button
+                type="button"
+                className={cn(PlainButton, "shrink-0 px-2 py-0.5 text-xs text-secondary")}
+                title="Ask Claude Code and Codex which models your accounts can use. Uses no tokens."
+                disabled={finding}
+                onClick={() => fireAndForget(() => model.findModels())}
+            >
+                {finding ? "Finding models…" : "Find models"}
+            </button>
+        </div>
+    );
+};
+
+const Portrait = ({ role, className }: { role: string; className?: string }) => {
+    const canvasRef = React.useRef<HTMLCanvasElement>(null);
+    React.useEffect(() => drawPortrait(canvasRef.current, role), [role]);
+    return (
+        <canvas
+            ref={canvasRef}
+            width={PortraitSize}
+            height={PortraitSize}
+            className={cn("shrink-0 rounded [image-rendering:pixelated]", className)}
+            aria-hidden
+        />
+    );
+};
+
+const TeamMemberForm = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => {
     const info = jotai.useAtomValue(model.infoAtom);
     return (
         <fieldset className="flex min-w-0 flex-col gap-2 rounded border border-border p-3">
-            <legend className="flex items-center gap-1.5 px-1 text-sm font-medium">
-                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: ShirtColors[idx] }} />
-                {RoleLabels[agent.role]}
-            </legend>
-            <Field label="Name">
-                <input
-                    className={InputClass}
-                    maxLength={24}
-                    value={agent.name}
-                    onChange={(e) => model.updateAgent(agent.id, { name: e.target.value })}
-                />
-            </Field>
+            <legend className="px-1 text-sm font-medium">{RoleLabels[agent.role]}</legend>
+            <div className="flex gap-3">
+                <Portrait role={agent.role} className="h-18 w-18" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <Field label="Name">
+                        <input
+                            className={InputClass}
+                            maxLength={24}
+                            value={agent.name}
+                            onChange={(e) => model.updateAgent(agent.id, { name: e.target.value })}
+                        />
+                    </Field>
+                    <div className="text-xs text-muted">{getCharacter(agent.role).motto}</div>
+                </div>
+            </div>
             <div className="flex flex-col gap-2">
                 <Field label="Program">
                     <select
@@ -93,7 +163,8 @@ const TeamMemberForm = ({ model, agent, idx }: { model: OfficeViewModel; agent: 
                     </select>
                 </Field>
                 <Field label="Model">
-                    <ModelInput
+                    <ModelPicker
+                        model={model}
                         engine={agent.engine}
                         value={agent.model ?? ""}
                         onChange={(value) => model.updateAgent(agent.id, { model: value })}
@@ -103,7 +174,7 @@ const TeamMemberForm = ({ model, agent, idx }: { model: OfficeViewModel; agent: 
             <Field label="Personality and expertise">
                 <textarea
                     className={cn(InputClass, "resize-y")}
-                    rows={2}
+                    rows={5}
                     placeholder="Optional"
                     value={agent.persona ?? ""}
                     onChange={(e) => model.updateAgent(agent.id, { persona: e.target.value })}
@@ -123,7 +194,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
     const ready = info != null && isBlank(info.error) && !isBlank(form.goal);
     return (
         <form
-            className="flex h-full flex-col gap-3 overflow-y-auto p-4"
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
             onSubmit={(e) => {
                 e.preventDefault();
                 model.start();
@@ -174,10 +245,25 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                 </Field>
             </div>
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-3">
-                {form.team.map((agent, idx) => (
-                    <TeamMemberForm key={agent.id} model={model} agent={agent} idx={idx} />
+                {form.team.map((agent) => (
+                    <TeamMemberForm key={agent.id} model={model} agent={agent} />
                 ))}
             </div>
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                    type="checkbox"
+                    className="mt-1 cursor-pointer"
+                    checked={form.autonomous}
+                    onChange={(e) => model.updateForm({ autonomous: e.target.checked })}
+                />
+                <span>
+                    Autonomous mode
+                    <span className={cn("block text-xs", form.autonomous ? "text-warning" : "text-muted")}>
+                        The agents run any command without asking you, with the same access to this computer that you
+                        have. You still approve the plan and the delivery.
+                    </span>
+                </span>
+            </label>
             {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
             <div className="flex items-center gap-2">
                 <button type="submit" className={AccentButton} disabled={!ready || busy}>
@@ -220,7 +306,7 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
     React.useEffect(() => {
         const scene = sceneRef.current;
         scene.setState(
-            run.team.map((agent) => ({ id: agent.id, pose: getAgentPose(run, agent) })),
+            run.team.map((agent) => ({ id: agent.id, role: agent.role, pose: getAgentPose(run, agent) })),
             getBoardTasks(run)
         );
         const prevTurn = prevTurnRef.current;
@@ -547,7 +633,8 @@ const AskCard = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                         Open the terminal of {stoppedAgent.name}
                     </button>
                     <Field label={`Model of ${stoppedAgent.name}`}>
-                        <ModelInput
+                        <ModelPicker
+                            model={model}
                             engine={stoppedAgent.engine}
                             value={newModel ?? stoppedAgent.model ?? ""}
                             onChange={setNewModel}
@@ -639,12 +726,23 @@ const SidePanel = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) =
     const agent = run.team.find((a) => a.id === selected) ?? run.team[0];
     return (
         <aside className="flex min-h-0 flex-col gap-3 border-t border-border p-3 @max-w600:flex-1 @w600:w-[300px] @w600:shrink-0 @w600:border-t-0 @w600:border-l">
-            <div className="text-sm font-medium">{getHeadline(run)}</div>
+            <div className="flex items-center gap-2 text-sm font-medium">
+                <span className="min-w-0 flex-1">{getHeadline(run)}</span>
+                {run.autonomous && (
+                    <span
+                        className="shrink-0 rounded bg-warning/20 px-1.5 text-xs text-warning"
+                        title="The agents don't ask before running commands"
+                    >
+                        Autonomous
+                    </span>
+                )}
+            </div>
             <Stages run={run} />
             <AskCard key={`${run.runid}:${run.stage}:${run.question?.text ?? ""}`} model={model} run={run} />
             <Delivered run={run} />
             {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{error}</div>}
             <div className="flex items-center gap-2 text-xs text-secondary">
+                <Portrait role={agent.role} className="h-8 w-8" />
                 <div className="min-w-0 flex-1 truncate">
                     <span className="text-sm text-primary">{agent.name}</span> · {RoleLabels[agent.role]} ·{" "}
                     {EngineLabels[agent.engine]} · {getStatusLabel(run, agent)}
@@ -694,6 +792,7 @@ const RunView = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => 
                         {item.label}
                     </button>
                 ))}
+                <FindModels model={model} />
             </div>
             <div className="flex min-h-0 flex-1 flex-col @w600:flex-row">
                 <div className="relative min-h-[45%] min-w-0 flex-1">
@@ -730,7 +829,11 @@ export const OfficeView = ({ model }: ViewComponentProps<OfficeViewModel>) => {
         <div className="@container relative h-full w-full overflow-hidden text-primary">
             {run != null && <RunView model={model} run={run} />}
             {showForm && (
-                <div className="absolute inset-0">
+                <div className="absolute inset-0 flex flex-col">
+                    <div className="flex shrink-0 items-center gap-2 border-b border-border p-1 pl-4 text-sm">
+                        New goal
+                        <FindModels model={model} />
+                    </div>
                     <GoalForm model={model} />
                 </div>
             )}

@@ -137,3 +137,14 @@ export function shellQuote(text: string): string {
     }
     return `'${text.replace(/'/g, `'\\''`)}'`;
 }
+
+export function getModelErrors(models: OfficeModels): string {
+    return Object.entries(models?.engines ?? {})
+        .filter(([, engine]) => !isBlank(engine.error))
+        .map(([key, engine]) => `${EngineLabels[key] ?? key}: ${engine.error}.`)
+        .join(" ");
+}
+
+export function findModel(engine: OfficeEngineModels, model: string): OfficeModel {
+    return engine?.models?.find((item) => item.id === model || item.resolvedid === model);
+}

@@ -35,6 +35,7 @@ const (
 	maxLogEntries = 300
 	runFileName   = "run.json"
 	teamFileName  = "team.json"
+	prefsFileName = "prefs.json"
 	fromOffice    = "office"
 	fromUser      = "user"
 	logGood       = "good"
@@ -354,7 +355,7 @@ func validateTeam(team []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
 		}
 		rtn = append(rtn, &wshrpc.OfficeAgent{
 			Id: role, Role: role, Name: name, Engine: found.Engine,
-			Model: strings.TrimSpace(found.Model), Persona: strings.TrimSpace(found.Persona),
+			Model: resolveModel(found.Engine, found.Model), Persona: strings.TrimSpace(found.Persona),
 			Status: wshrpc.OfficeAgentStatus_Offline,
 		})
 	}
@@ -363,9 +364,9 @@ func validateTeam(team []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
 
 func defaultTeam() []*wshrpc.OfficeAgent {
 	return []*wshrpc.OfficeAgent{
-		{Id: wshrpc.OfficeRole_Planner, Role: wshrpc.OfficeRole_Planner, Name: "Ana", Engine: wshrpc.OfficeEngine_Claude},
-		{Id: wshrpc.OfficeRole_Builder, Role: wshrpc.OfficeRole_Builder, Name: "Beto", Engine: wshrpc.OfficeEngine_Claude},
-		{Id: wshrpc.OfficeRole_Reviewer, Role: wshrpc.OfficeRole_Reviewer, Name: "Duda", Engine: wshrpc.OfficeEngine_Codex},
+		{Id: wshrpc.OfficeRole_Planner, Role: wshrpc.OfficeRole_Planner, Name: "Ana", Engine: wshrpc.OfficeEngine_Claude, Persona: defaultPersonas[wshrpc.OfficeRole_Planner]},
+		{Id: wshrpc.OfficeRole_Builder, Role: wshrpc.OfficeRole_Builder, Name: "Beto", Engine: wshrpc.OfficeEngine_Claude, Persona: defaultPersonas[wshrpc.OfficeRole_Builder]},
+		{Id: wshrpc.OfficeRole_Reviewer, Role: wshrpc.OfficeRole_Reviewer, Name: "Duda", Engine: wshrpc.OfficeEngine_Codex, Persona: defaultPersonas[wshrpc.OfficeRole_Reviewer]},
 	}
 }
 
@@ -382,19 +383,41 @@ func loadTeam() []*wshrpc.OfficeAgent {
 	if err != nil {
 		return defaultTeam()
 	}
+	for _, agent := range team {
+		if agent.Persona == "" {
+			agent.Persona = defaultPersonas[agent.Role]
+		}
+	}
 	return team
 }
 
+type officePrefs struct {
+	Autonomous bool `json:"autonomous"`
+}
+
+func loadPrefs() officePrefs {
+	var rtn officePrefs
+	data, err := os.ReadFile(filepath.Join(getOfficeDir(), prefsFileName))
+	if err == nil {
+		json.Unmarshal(data, &rtn)
+	}
+	return rtn
+}
+
 func saveTeam(team []*wshrpc.OfficeAgent) {
-	data, err := json.MarshalIndent(team, "", "  ")
+	saveOfficeFile(teamFileName, team)
+}
+
+func saveOfficeFile(fileName string, val any) {
+	data, err := json.MarshalIndent(val, "", "  ")
 	if err == nil {
 		err = os.MkdirAll(getOfficeDir(), 0700)
 	}
 	if err == nil {
-		err = fileutil.AtomicWriteFile(filepath.Join(getOfficeDir(), teamFileName), data, 0600)
+		err = fileutil.AtomicWriteFile(filepath.Join(getOfficeDir(), fileName), data, 0600)
 	}
 	if err != nil {
-		log.Printf("[office] error saving team: %v\n", err)
+		log.Printf("[office] error saving %s: %v\n", fileName, err)
 	}
 }
 
@@ -407,7 +430,7 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 }
 
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
-	rtn := &wshrpc.OfficeProjectInfo{Team: loadTeam()}
+	rtn := &wshrpc.OfficeProjectInfo{Team: loadTeam(), Autonomous: loadPrefs().Autonomous}
 	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(dir))
 	if err != nil || !filepath.IsAbs(dir) {
 		rtn.Error = "Enter the full path of a project folder."
@@ -478,7 +501,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch, BaseCommit: baseCommit,
-		Team: team, CreatedTs: time.Now().UnixMilli(),
+		Team: team, Autonomous: data.Autonomous, CreatedTs: time.Now().UnixMilli(),
 	}
 	oldRun := GetRunForBlock(data.BlockId)
 	rs, err := mgr.addRun(run)
@@ -486,6 +509,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		return nil, err
 	}
 	saveTeam(team)
+	saveOfficeFile(prefsFileName, officePrefs{Autonomous: data.Autonomous})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}

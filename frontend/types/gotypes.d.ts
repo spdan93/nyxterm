@@ -379,6 +379,7 @@ declare global {
         testcmd?: string;
         setupcmd?: string;
         team: OfficeAgent[];
+        autonomous?: boolean;
     };
 
     // wshrpc.CommandOfficeToolData
@@ -1214,12 +1215,34 @@ declare global {
         says?: string;
     };
 
+    // wshrpc.OfficeEngineModels
+    type OfficeEngineModels = {
+        version?: string;
+        defaultmodel?: string;
+        models?: OfficeModel[];
+        error?: string;
+    };
+
     // wshrpc.OfficeLogEntry
     type OfficeLogEntry = {
         ts: number;
         from: string;
         text: string;
         kind?: string;
+    };
+
+    // wshrpc.OfficeModel
+    type OfficeModel = {
+        id: string;
+        resolvedid?: string;
+        label: string;
+        description?: string;
+    };
+
+    // wshrpc.OfficeModels
+    type OfficeModels = {
+        updatedts?: number;
+        engines: {[key: string]: OfficeEngineModels};
     };
 
     // wshrpc.OfficePlan
@@ -1239,6 +1262,7 @@ declare global {
         setupcmd?: string;
         engines?: {[key: string]: boolean};
         team: OfficeAgent[];
+        autonomous?: boolean;
         error?: string;
     };
 
@@ -1277,6 +1301,7 @@ declare global {
         basecommit?: string;
         testedtree?: string;
         team: OfficeAgent[];
+        autonomous?: boolean;
         turnagentid?: string;
         feedback?: string;
         plan?: OfficePlan;

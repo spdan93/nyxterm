@@ -50,6 +50,7 @@ const (
 type WshRpcOfficeInterface interface {
 	OfficeGetRunCommand(ctx context.Context, blockId string) (*OfficeRun, error)
 	OfficeProjectInfoCommand(ctx context.Context, data CommandOfficeProjectInfoData) (*OfficeProjectInfo, error)
+	OfficeModelsCommand(ctx context.Context, refresh bool) (*OfficeModels, error)
 	OfficeStartCommand(ctx context.Context, data CommandOfficeStartData) (*OfficeRun, error)
 	OfficeActionCommand(ctx context.Context, data CommandOfficeActionData) (*OfficeRun, error)
 	OfficeDiffCommand(ctx context.Context, runId string) (string, error)
@@ -70,7 +71,28 @@ type OfficeProjectInfo struct {
 	SetupCmd string          `json:"setupcmd,omitempty"`
 	Engines  map[string]bool `json:"engines,omitempty"`
 	Team     []*OfficeAgent  `json:"team"`
-	Error    string          `json:"error,omitempty"`
+	// the user's last choice
+	Autonomous bool   `json:"autonomous,omitempty"`
+	Error      string `json:"error,omitempty"`
+}
+
+type OfficeModel struct {
+	Id          string `json:"id"`                   // what the program accepts
+	ResolvedId  string `json:"resolvedid,omitempty"` // set when id is an alias
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
+type OfficeEngineModels struct {
+	Version      string         `json:"version,omitempty"`
+	DefaultModel string         `json:"defaultmodel,omitempty"`
+	Models       []*OfficeModel `json:"models,omitempty"`
+	Error        string         `json:"error,omitempty"`
+}
+
+type OfficeModels struct {
+	UpdatedTs int64                          `json:"updatedts,omitempty"`
+	Engines   map[string]*OfficeEngineModels `json:"engines"`
 }
 
 type CommandOfficeStartData struct {
@@ -81,6 +103,8 @@ type CommandOfficeStartData struct {
 	TestCmd  string         `json:"testcmd,omitempty"`
 	SetupCmd string         `json:"setupcmd,omitempty"`
 	Team     []*OfficeAgent `json:"team"`
+	// lets the agents run anything without asking for permission
+	Autonomous bool `json:"autonomous,omitempty"`
 }
 
 type CommandOfficeActionData struct {
@@ -167,6 +191,7 @@ type OfficeRun struct {
 	BaseCommit  string              `json:"basecommit,omitempty"`
 	TestedTree  string              `json:"testedtree,omitempty"`
 	Team        []*OfficeAgent      `json:"team"`
+	Autonomous  bool                `json:"autonomous,omitempty"`
 	TurnAgentId string              `json:"turnagentid,omitempty"`
 	Feedback    string              `json:"feedback,omitempty"`
 	Plan        *OfficePlan         `json:"plan,omitempty"`

@@ -13,9 +13,10 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import { OfficeView } from "./office";
-import { isFinished } from "./office-util";
+import { getModelErrors, isFinished } from "./office-util";
 
 const SlowRpcTimeoutMs = 30000;
+const ModelsRpcTimeoutMs = 60000;
 const ProjectInfoDebounceMs = 400;
 
 export type OfficeTab = "room" | "terminals" | "work";
@@ -26,6 +27,7 @@ export type OfficeForm = {
     testcmd: string;
     setupcmd: string;
     team: OfficeAgent[];
+    autonomous: boolean;
 };
 
 export class OfficeViewModel implements ViewModel {
@@ -53,6 +55,7 @@ export class OfficeViewModel implements ViewModel {
         testcmd: "",
         setupcmd: "",
         team: [],
+        autonomous: false,
     });
     infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
     composingAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
@@ -61,6 +64,9 @@ export class OfficeViewModel implements ViewModel {
     busyAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
     errorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     diffAtom: jotai.PrimitiveAtom<string> = jotai.atom(null) as jotai.PrimitiveAtom<string>;
+    modelsAtom: jotai.PrimitiveAtom<OfficeModels> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeModels>;
+    findingModelsAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
+    modelsErrorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     showFormAtom: jotai.Atom<boolean>;
 
     constructor({ blockId, nodeModel, tabModel }: ViewModelInitType) {
@@ -95,6 +101,32 @@ export class OfficeViewModel implements ViewModel {
         const run = globalStore.get(this.runAtom);
         this.updateForm({ dir: run?.dir ?? this.getDefaultDir() });
         fireAndForget(() => this.loadProjectInfo());
+        await this.loadModels();
+    }
+
+    async loadModels() {
+        const models = await RpcApi.OfficeModelsCommand(TabRpcClient, false, { timeout: ModelsRpcTimeoutMs });
+        globalStore.set(this.modelsAtom, models);
+        if (!models.updatedts) {
+            await this.findModels();
+        }
+    }
+
+    async findModels() {
+        if (globalStore.get(this.findingModelsAtom)) {
+            return;
+        }
+        globalStore.set(this.findingModelsAtom, true);
+        globalStore.set(this.modelsErrorAtom, "");
+        try {
+            const models = await RpcApi.OfficeModelsCommand(TabRpcClient, true, { timeout: ModelsRpcTimeoutMs });
+            globalStore.set(this.modelsAtom, models);
+            globalStore.set(this.modelsErrorAtom, getModelErrors(models));
+        } catch (e) {
+            globalStore.set(this.modelsErrorAtom, String(e?.message ?? e));
+        } finally {
+            globalStore.set(this.findingModelsAtom, false);
+        }
     }
 
     getDefaultDir(): string {
@@ -153,6 +185,7 @@ export class OfficeViewModel implements ViewModel {
         const form = globalStore.get(this.formAtom);
         this.updateForm({
             team: form.team.length > 0 ? form.team : info.team,
+            autonomous: form.team.length > 0 ? form.autonomous : (info.autonomous ?? false),
             testcmd: this.editedCmds.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
             setupcmd: this.editedCmds.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
         });

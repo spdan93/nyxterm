@@ -18,6 +18,10 @@ func (ws *WshServer) OfficeProjectInfoCommand(ctx context.Context, data wshrpc.C
 	return office.GetProjectInfo(ctx, data.Dir), nil
 }
 
+func (ws *WshServer) OfficeModelsCommand(ctx context.Context, refresh bool) (*wshrpc.OfficeModels, error) {
+	return office.GetModels(ctx, refresh)
+}
+
 func (ws *WshServer) OfficeStartCommand(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.OfficeRun, error) {
 	return office.Start(ctx, data)
 }

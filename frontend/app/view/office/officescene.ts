@@ -1,6 +1,8 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
+import { getCharacter } from "./characters";
+
 export const SceneWidth = 320;
 export const SceneHeight = 184;
 
@@ -29,9 +31,6 @@ const LoungeSpots: Point[] = [
     [240, 128],
     [306, 128],
 ];
-export const ShirtColors = ["#2e9bff", "#ff7a66", "#5fd08a", "#f0b64a", "#b58cff", "#ff8fc4"];
-const HairColors = ["#3a2618", "#16181d", "#8a4b20", "#d9a441", "#5b3a8c", "#a33a2a"];
-const SkinColors = ["#f0c39a", "#c98f62", "#8d5a3b", "#f6d3b3"];
 const TaskColors = { todo: "#f0b64a", done: "#5fd08a", doing: "#2e9bff" };
 
 type Point = [number, number];
@@ -41,6 +40,7 @@ export type SceneTask = "todo" | "doing" | "done";
 
 type SceneAgent = {
     id: string;
+    role: string;
     seat: number;
     x: number;
     y: number;
@@ -51,7 +51,7 @@ type SceneAgent = {
     visiting: string;
 };
 
-export type SceneAgentState = { id: string; pose: ScenePose };
+export type SceneAgentState = { id: string; role: string; pose: ScenePose };
 export type ScenePosition = { id: string; x: number; y: number };
 
 // The pixel-art room. It draws only when something changed, and its timer runs only while someone is walking or
@@ -93,6 +93,7 @@ export class OfficeScene {
                 const [x, y] = LoungeSpots[idx];
                 const agent: SceneAgent = {
                     id: state.id,
+                    role: state.role,
                     seat: idx,
                     x,
                     y,
@@ -356,9 +357,9 @@ export class OfficeScene {
         const f = this.frame;
         const x = Math.round(agent.x);
         const y = Math.round(agent.y);
-        const shirt = ShirtColors[agent.seat % ShirtColors.length];
-        const hair = HairColors[agent.seat % HairColors.length];
-        const skin = SkinColors[agent.seat % SkinColors.length];
+        const character = getCharacter(agent.role);
+        const { shirt, hair, skin } = character;
+        const rect = this.rect.bind(this);
         const moving = agent.path.length > 0;
         const step = moving ? (f % 4 < 2 ? 1 : -1) : 0;
         const typing = agent.pose === "working" && !moving && agent.visiting == null;
@@ -370,6 +371,9 @@ export class OfficeScene {
         this.rect("#0d0f14", x + 1, y - 2 + (step < 0 ? -2 : 0), 4, 2);
         const top = y - 17 - (moving && f % 2 ? 1 : 0);
         this.rect(shirt, x - 6, top, 12, 11);
+        if (!back) {
+            character.drawBody(rect, x, top);
+        }
         this.rect("#0003", x + 3, top, 3, 11);
         const hand = typing ? (f >> 2) % 2 : 0;
         this.rect(shirt, x - 8, top + 1, 2, 6);
@@ -387,6 +391,7 @@ export class OfficeScene {
         this.rect(hair, x - 7, head + 4, 2, back ? 6 : 5);
         this.rect(hair, x + 5, head + 4, 2, back ? 6 : 5);
         if (back) {
+            character.drawHead(rect, x, head, 0, true);
             return;
         }
         const look = agent.dir === "l" ? -2 : agent.dir === "r" ? 2 : 0;
@@ -397,6 +402,7 @@ export class OfficeScene {
             this.rect("#fff", x + 10, head - 1, 1, 1);
             this.rect("#fff", x + 9, head, 4, 1);
         }
+        character.drawHead(rect, x, head, look, false);
         const eyeY = head + (asleep ? 9 : 7);
         const eyeH = asleep ? 1 : 3;
         this.rect("#14161a", x - 4 + look, eyeY, 2, eyeH);
