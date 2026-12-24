@@ -746,9 +746,9 @@ const CheckList = ({ run, checks }: { run: OfficeRun; checks: OfficeCheck[] }) =
                         title={t(mark.label)}
                         className={cn("fa-solid mt-1 w-3 shrink-0 text-center text-xs", mark.icon, mark.color)}
                     />
-                    <span className="min-w-0">
+                    <span className="flex min-w-0 flex-col">
                         {run.plan?.criteria?.[check.criterion - 1]}
-                        <span className="block text-xs text-muted">{check.evidence}</span>
+                        <span className="text-xs text-muted">{check.evidence}</span>
                     </span>
                 </li>
             );
@@ -784,9 +784,9 @@ const Findings = ({ run }: { run: OfficeRun }) => {
                                 SeriousFindings.includes(finding.kind) ? "text-warning" : "text-muted"
                             )}
                         />
-                        <span className="min-w-0">
+                        <span className="flex min-w-0 flex-col">
                             {t(FindingLabels[finding.kind])}
-                            <span className="block font-mono text-xs break-all text-muted">
+                            <span className="font-mono text-xs break-all text-muted">
                                 {finding.files.join(", ")}
                                 {finding.more > 0 && ` ${t("and {0} more", finding.more)}`}
                             </span>
@@ -1039,7 +1039,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
             <div className="max-h-72 overflow-y-auto whitespace-pre-wrap select-text">{ask.text}</div>
             {ask.key === "delivery" && checks?.length > 0 && (
-                <div className="max-h-60 overflow-y-auto select-text">
+                <div className="max-h-60 shrink-0 overflow-y-auto select-text">
                     <CheckList run={run} checks={checks} />
                 </div>
             )}
