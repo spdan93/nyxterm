@@ -333,6 +333,19 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                     />
                 </Field>
             </div>
+            <Field
+                label={t("Rules of this project (optional)")}
+                hint={t("The team reads them in every goal of this project. Only you write here.")}
+            >
+                <textarea
+                    className={cn(InputClass, "resize-y")}
+                    rows={2}
+                    maxLength={3000}
+                    placeholder={t("Never change the database schema. Texts in Portuguese.")}
+                    value={form.rules}
+                    onChange={(e) => model.setCmd("rules", e.target.value)}
+                />
+            </Field>
             <TeamSection model={model} />
             <label className="flex cursor-pointer items-start gap-2 text-sm">
                 <input
@@ -989,6 +1002,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     const busy = jotai.useAtomValue(model.busyAtom);
     const setTab = jotai.useSetAtom(model.tabAtom);
     const [text, setText] = React.useState("");
+    const [remember, setRemember] = React.useState(false);
     const [newModel, setNewModel] = React.useState<string>(null);
     const [newEngine, setNewEngine] = React.useState<string>(null);
     const engines = jotai.useAtomValue(model.infoAtom)?.engines;
@@ -996,6 +1010,10 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     const stoppedAgent = ask.main?.action === "resume" ? run.team.find((agent) => agent.id === ask.agentId) : null;
     const onSent = () => {
         setText("");
+        if (remember) {
+            setRemember(false);
+            fireAndForget(() => model.loadProjectInfo());
+        }
         setNewModel(null);
         setNewEngine(null);
     };
@@ -1007,6 +1025,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             action,
             {
                 text,
+                remember: action === "reject" && remember,
                 agentid: ask.agentId,
                 engine: isNewEngine ? engine : undefined,
                 model: stoppedAgent != null && newModel != null ? newModel : undefined,
@@ -1094,6 +1113,17 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                 />
+            )}
+            {ask.other?.action === "reject" && ask.other.needsText && !isBlank(text) && (
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-secondary">
+                    <input
+                        type="checkbox"
+                        className="cursor-pointer"
+                        checked={remember}
+                        onChange={(e) => setRemember(e.target.checked)}
+                    />
+                    {t("Remember this in the next goals of this project too")}
+                </label>
             )}
             <div className="flex flex-wrap gap-2">
                 <button

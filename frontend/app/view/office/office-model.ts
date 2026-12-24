@@ -32,6 +32,7 @@ export type OfficeForm = {
     goal: string;
     testcmd: string;
     setupcmd: string;
+    rules: string;
     team: OfficeAgent[];
     autonomous: boolean;
     costlimit: number;
@@ -49,7 +50,7 @@ export class OfficeViewModel implements ViewModel {
     infoTimer: ReturnType<typeof setTimeout> = null;
     teamTimer: ReturnType<typeof setTimeout> = null;
     infoSeq = 0;
-    // commands the user typed by hand must survive a refresh of the project's guesses
+    // commands and rules the user typed by hand must survive a refresh of the project's guesses
     editedCmds = new Set<string>();
 
     viewIcon = jotai.atom("building-user");
@@ -64,6 +65,7 @@ export class OfficeViewModel implements ViewModel {
         goal: "",
         testcmd: "",
         setupcmd: "",
+        rules: "",
         team: [],
         autonomous: false,
         costlimit: 0,
@@ -188,7 +190,7 @@ export class OfficeViewModel implements ViewModel {
         globalStore.set(this.formAtom, { ...globalStore.get(this.formAtom), ...changes });
     }
 
-    setCmd(key: "testcmd" | "setupcmd", value: string) {
+    setCmd(key: "testcmd" | "setupcmd" | "rules", value: string) {
         this.editedCmds.add(key);
         this.updateForm({ [key]: value });
     }
@@ -281,6 +283,7 @@ export class OfficeViewModel implements ViewModel {
             fallback: form.team.length > 0 ? form.fallback : (info.fallback ?? ""),
             testcmd: this.editedCmds.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
             setupcmd: this.editedCmds.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
+            rules: this.editedCmds.has("rules") ? form.rules : (info.rules ?? ""),
         });
     }
 
@@ -305,12 +308,19 @@ export class OfficeViewModel implements ViewModel {
                 const form = globalStore.get(this.formAtom);
                 const run = await RpcApi.OfficeStartCommand(
                     TabRpcClient,
-                    { ...form, blockid: this.blockId, tabid: this.tabModel?.tabId },
+                    {
+                        ...form,
+                        // left out when untouched, because another office may have changed them since
+                        rules: this.editedCmds.has("rules") ? form.rules : undefined,
+                        blockid: this.blockId,
+                        tabid: this.tabModel?.tabId,
+                    },
                     { timeout: SlowRpcTimeoutMs }
                 );
                 globalStore.set(this.tabAtom, "room");
                 this.setRun(run);
                 this.updateForm({ goal: "", autonomous: false });
+                this.editedCmds.clear();
                 this.closeEditor();
             })
         );

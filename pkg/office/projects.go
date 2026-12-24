@@ -1,0 +1,111 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package office
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+)
+
+// What the office remembers about each project between goals. Only the user writes here: an agent that could add a
+// rule would be giving orders to every team after it.
+
+const (
+	projectsFileName = "projects.json"
+	maxRulesLen      = 4000
+)
+
+type projectMemory struct {
+	Rules string `json:"rules,omitempty"`
+	// set when the user chose something else than what the office guesses
+	TestCmd  *string `json:"testcmd,omitempty"`
+	SetupCmd *string `json:"setupcmd,omitempty"`
+}
+
+var projectsLock sync.Mutex
+
+func readProjects_nolock() (map[string]projectMemory, error) {
+	rtn := make(map[string]projectMemory)
+	data, err := os.ReadFile(filepath.Join(getOfficeDir(), projectsFileName))
+	if os.IsNotExist(err) {
+		return rtn, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &rtn); err != nil {
+		return nil, err
+	}
+	return rtn, nil
+}
+
+func loadProject(root string) projectMemory {
+	projectsLock.Lock()
+	defer projectsLock.Unlock()
+	projects, err := readProjects_nolock()
+	if err != nil {
+		return projectMemory{}
+	}
+	return projects[root]
+}
+
+func updateProject(root string, fn func(project *projectMemory) error) (projectMemory, error) {
+	projectsLock.Lock()
+	defer projectsLock.Unlock()
+	projects, err := readProjects_nolock()
+	if err != nil {
+		// writing now would lose the rules of every project
+		return projectMemory{}, fmt.Errorf("couldn't read %s, where the office keeps the rules of your projects: %w", filepath.Join(getOfficeDir(), projectsFileName), err)
+	}
+	project := projects[root]
+	if err := fn(&project); err != nil {
+		return projectMemory{}, err
+	}
+	project.Rules = strings.TrimSpace(project.Rules)
+	if utf8.RuneCountInString(project.Rules) > maxRulesLen {
+		return projectMemory{}, fmt.Errorf("the rules of this project are too long. Shorten them in the lobby")
+	}
+	projects[root] = project
+	saveOfficeFile(projectsFileName, projects)
+	return project, nil
+}
+
+func chosenCommand(cmd string, guess string) *string {
+	if cmd == guess {
+		return nil
+	}
+	return &cmd
+}
+
+func rememberStart(root string, dir string, data wshrpc.CommandOfficeStartData) (projectMemory, error) {
+	testCmd, setupCmd := guessCommands(dir)
+	return updateProject(root, func(project *projectMemory) error {
+		project.TestCmd = chosenCommand(strings.TrimSpace(data.TestCmd), testCmd)
+		project.SetupCmd = chosenCommand(strings.TrimSpace(data.SetupCmd), setupCmd)
+		if data.Rules != nil {
+			project.Rules = *data.Rules
+		}
+		return nil
+	})
+}
+
+func addProjectRule(run *wshrpc.OfficeRun, text string) error {
+	rule := "- " + strings.Join(strings.Fields(text), " ")
+	project, err := updateProject(run.Dir, func(project *projectMemory) error {
+		project.Rules = strings.TrimSpace(project.Rules + "\n" + rule)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	run.Rules = project.Rules
+	return nil
+}

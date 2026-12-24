@@ -465,6 +465,14 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	status, _ := gitLine(ctx, dir, "status", "--porcelain")
 	rtn.Dirty = status != ""
 	rtn.TestCmd, rtn.SetupCmd = guessCommands(dir)
+	project := loadProject(rtn.Root)
+	rtn.Rules = project.Rules
+	if project.TestCmd != nil {
+		rtn.TestCmd = *project.TestCmd
+	}
+	if project.SetupCmd != nil {
+		rtn.SetupCmd = *project.SetupCmd
+	}
 	rtn.Engines = findEngines(ctx)
 	if prefs.Fallback != "" && rtn.Engines[prefs.Fallback] {
 		rtn.Fallback = prefs.Fallback
@@ -518,11 +526,15 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err != nil {
 		return nil, err
 	}
+	project, err := rememberStart(info.Root, wavebase.ExpandHomeDirSafe(strings.TrimSpace(data.Dir)), data)
+	if err != nil {
+		return nil, err
+	}
 	runId := uuid.NewString()
 	now := time.Now().UnixMilli()
 	run := &wshrpc.OfficeRun{
 		RunId: runId, BlockId: data.BlockId, TabId: data.TabId,
-		Dir: info.Root, SubDir: strings.TrimSuffix(subDir, "/"), Goal: goal,
+		Dir: info.Root, SubDir: strings.TrimSuffix(subDir, "/"), Goal: goal, Rules: project.Rules,
 		TestCmd: strings.TrimSpace(data.TestCmd), SetupCmd: strings.TrimSpace(data.SetupCmd),
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),

@@ -355,6 +355,7 @@ declare global {
         runid: string;
         action: string;
         text?: string;
+        remember?: boolean;
         agentid?: string;
         model?: string;
         engine?: string;
@@ -394,6 +395,7 @@ declare global {
         goal: string;
         testcmd?: string;
         setupcmd?: string;
+        rules?: string;
         team: OfficeAgent[];
         autonomous?: boolean;
         costlimit?: number;
@@ -1386,6 +1388,7 @@ declare global {
         dirty?: boolean;
         testcmd?: string;
         setupcmd?: string;
+        rules?: string;
         engines?: {[key: string]: boolean};
         team: OfficeAgent[];
         profiles: OfficeProfile[];
@@ -1420,6 +1423,7 @@ declare global {
         dir: string;
         subdir?: string;
         goal: string;
+        rules?: string;
         testcmd?: string;
         setupcmd?: string;
         stage: string;

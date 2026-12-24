@@ -337,6 +337,9 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		return makeLeadBrief(run, turn, newNotes)
 	}
 	sections := []string{"# Goal from the user\n" + run.Goal}
+	if run.Rules != "" {
+		sections = append(sections, "# What the user wants in every goal of this project\n"+run.Rules)
+	}
 	if run.Plan != nil {
 		sections = append(sections, makePlanSection(run, agent))
 	}

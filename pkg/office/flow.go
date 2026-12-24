@@ -500,6 +500,12 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 		if agent := stoppedAgent(run); agent != nil {
 			stopped = agent
 		}
+		isCorrection := data.Action == wshrpc.OfficeAction_Reject && (run.Stage == wshrpc.OfficeStage_PlanApproval || run.Stage == wshrpc.OfficeStage_Delivery)
+		if data.Remember && isCorrection && strings.TrimSpace(data.Text) != "" {
+			if err := addProjectRule(run, data.Text); err != nil {
+				return nil, err
+			}
+		}
 		eff, err := rs.userAction(run, data)
 		if eff != nil && usesFolder {
 			eff = rs.withWorktree(eff)

@@ -141,6 +141,7 @@ type OfficeProjectInfo struct {
 	Dirty    bool             `json:"dirty,omitempty"`
 	TestCmd  string           `json:"testcmd,omitempty"`
 	SetupCmd string           `json:"setupcmd,omitempty"`
+	Rules    string           `json:"rules,omitempty"` // what the user wants every team to know about this project
 	Engines  map[string]bool  `json:"engines,omitempty"`
 	Team     []*OfficeAgent   `json:"team"` // everyone, also who is out of the team
 	Profiles []*OfficeProfile `json:"profiles"`
@@ -196,6 +197,7 @@ type CommandOfficeStartData struct {
 	Goal     string         `json:"goal"`
 	TestCmd  string         `json:"testcmd,omitempty"`
 	SetupCmd string         `json:"setupcmd,omitempty"`
+	Rules    *string        `json:"rules,omitempty"` // of the project, when the user changed them
 	Team     []*OfficeAgent `json:"team"`
 	// lets the agents run anything without asking for permission
 	Autonomous bool    `json:"autonomous,omitempty"`
@@ -205,10 +207,11 @@ type CommandOfficeStartData struct {
 }
 
 type CommandOfficeActionData struct {
-	RunId   string `json:"runid"`
-	Action  string `json:"action"`
-	Text    string `json:"text,omitempty"`
-	AgentId string `json:"agentid,omitempty"` // whose question is being answered
+	RunId    string `json:"runid"`
+	Action   string `json:"action"`
+	Text     string `json:"text,omitempty"`
+	Remember bool   `json:"remember,omitempty"` // keep the text as a rule of the project
+	AgentId  string `json:"agentid,omitempty"`  // whose question is being answered
 	// a new model for the agent that stopped, used when resuming
 	Model *string `json:"model,omitempty"`
 	// another program for everyone who uses the one that stopped, used when resuming
@@ -403,6 +406,7 @@ type OfficeRun struct {
 	Dir         string              `json:"dir"`
 	SubDir      string              `json:"subdir,omitempty"`
 	Goal        string              `json:"goal"`
+	Rules       string              `json:"rules,omitempty"` // of the project
 	TestCmd     string              `json:"testcmd,omitempty"`
 	SetupCmd    string              `json:"setupcmd,omitempty"`
 	Stage       string              `json:"stage"`

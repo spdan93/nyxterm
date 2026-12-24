@@ -487,4 +487,22 @@ export const OfficeTexts: Texts = {
     "Dependency files changed": { pt: "Arquivos de dependências mudaram", es: "Cambiaron archivos de dependencias" },
     "Large files": { pt: "Arquivos grandes", es: "Archivos grandes" },
     "and {0} more": { pt: "e mais {0}", es: "y {0} más" },
+
+    // what the office remembers about a project
+    "Rules of this project (optional)": {
+        pt: "Regras deste projeto (opcional)",
+        es: "Reglas de este proyecto (opcional)",
+    },
+    "The team reads them in every goal of this project. Only you write here.": {
+        pt: "A equipe lê em todo objetivo deste projeto. Só você escreve aqui.",
+        es: "El equipo las lee en cada objetivo de este proyecto. Solo tú escribes aquí.",
+    },
+    "Never change the database schema. Texts in Portuguese.": {
+        pt: "Nunca mudar a estrutura do banco de dados. Textos em português.",
+        es: "No cambiar nunca la estructura de la base de datos. Textos en español.",
+    },
+    "Remember this in the next goals of this project too": {
+        pt: "Lembrar disso também nos próximos objetivos deste projeto",
+        es: "Recordarlo también en los próximos objetivos de este proyecto",
+    },
 };
