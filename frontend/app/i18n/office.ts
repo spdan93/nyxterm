@@ -468,4 +468,23 @@ export const OfficeTexts: Texts = {
     Met: { pt: "Atendido", es: "Cumplido" },
     "Not met": { pt: "Não atendido", es: "No cumplido" },
     "Couldn't be checked": { pt: "Não deu para conferir", es: "No se pudo comprobar" },
+
+    // what the office noticed in the change
+    "Worth a look before you approve. Found by the office, without using tokens:": {
+        pt: "Vale olhar antes de aprovar. Encontrado pelo próprio escritório, sem gastar tokens:",
+        es: "Conviene mirarlo antes de aprobar. Lo encontró la propia oficina, sin gastar tokens:",
+    },
+    "Looks like a password or key": { pt: "Parece uma senha ou chave", es: "Parece una contraseña o clave" },
+    "Test files deleted": { pt: "Arquivos de teste apagados", es: "Archivos de prueba borrados" },
+    "Tests skipped or run alone": {
+        pt: "Testes pulados ou rodando sozinhos",
+        es: "Pruebas omitidas o ejecutadas solas",
+    },
+    "Runs on its own or instructs other agents": {
+        pt: "Roda por conta própria ou dá instruções a outros agentes",
+        es: "Se ejecuta por su cuenta o da instrucciones a otros agentes",
+    },
+    "Dependency files changed": { pt: "Arquivos de dependências mudaram", es: "Cambiaron archivos de dependencias" },
+    "Large files": { pt: "Arquivos grandes", es: "Archivos grandes" },
+    "and {0} more": { pt: "e mais {0}", es: "y {0} más" },
 };

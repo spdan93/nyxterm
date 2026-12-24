@@ -257,8 +257,9 @@ func makeChangeSections(run *wshrpc.OfficeRun) []string {
 			tests = fmt.Sprintf("The office ran `%s` and it failed.", run.TestCmd)
 		}
 	}
-	return []string{"# What the developer reported\n" + run.WorkSummary, "# Tests\n" + tests,
-		fmt.Sprintf("# The change\nEvery change is staged. See it with:\ngit diff --cached %s\n\n%s", run.BaseCommit, run.DiffStat)}
+	return append([]string{"# What the developer reported\n" + run.WorkSummary, "# Tests\n" + tests,
+		fmt.Sprintf("# The change\nEvery change is staged. See it with:\ngit diff --cached %s\n\n%s", run.BaseCommit, run.DiffStat)},
+		makeFindingsSection(run)...)
 }
 
 func makePlanSection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {

@@ -155,6 +155,10 @@ func (rs *runState) runTests(epoch int) {
 	if err == nil {
 		stat, err = diffStat(ctx, run, tree)
 	}
+	var findings []*wshrpc.OfficeFinding
+	if err == nil {
+		findings, err = inspectChange(ctx, run, tree)
+	}
 	if err != nil {
 		rs.interrupt(epoch, fmt.Sprintf("Couldn't read the changes: %v", err))
 		return
@@ -162,6 +166,7 @@ func (rs *runState) runTests(epoch int) {
 	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.TestedTree = tree
 		run.DiffStat = stat
+		run.Findings = findings
 		if result != nil {
 			run.Tests = append(run.Tests, result)
 			if !result.Passed {

@@ -743,6 +743,48 @@ const CheckList = ({ run, checks }: { run: OfficeRun; checks: OfficeCheck[] }) =
     </ul>
 );
 
+const FindingLabels: Record<string, string> = {
+    secret: "Looks like a password or key",
+    testdeleted: "Test files deleted",
+    testskipped: "Tests skipped or run alone",
+    automation: "Runs on its own or instructs other agents",
+    dependency: "Dependency files changed",
+    bigfile: "Large files",
+};
+const SeriousFindings = ["secret", "testdeleted", "testskipped"];
+
+const Findings = ({ run }: { run: OfficeRun }) => {
+    if (!run.findings?.length) {
+        return null;
+    }
+    return (
+        <div className="flex flex-col gap-1">
+            <div className="text-xs text-muted">
+                {t("Worth a look before you approve. Found by the office, without using tokens:")}
+            </div>
+            <ul className="flex flex-col gap-1">
+                {run.findings.map((finding) => (
+                    <li key={finding.kind} className="flex gap-2">
+                        <i
+                            className={cn(
+                                "fa-solid fa-triangle-exclamation mt-1 w-3 shrink-0 text-center text-xs",
+                                SeriousFindings.includes(finding.kind) ? "text-warning" : "text-muted"
+                            )}
+                        />
+                        <span className="min-w-0">
+                            {t(FindingLabels[finding.kind])}
+                            <span className="block font-mono text-xs break-all text-muted">
+                                {finding.files.join(", ")}
+                                {finding.more > 0 && ` ${t("and {0} more", finding.more)}`}
+                            </span>
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+};
+
 const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const diff = jotai.useAtomValue(model.diffAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
@@ -809,6 +851,7 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
             )}
             {!isBlank(run.diffstat) && (
                 <Section title={t("Changes")}>
+                    <Findings run={run} />
                     <pre className="overflow-x-auto font-mono text-xs text-secondary">{run.diffstat}</pre>
                     {diffLines == null ? (
                         <button
@@ -981,6 +1024,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     <CheckList run={run} checks={checks} />
                 </div>
             )}
+            {(ask.key === "delivery" || ask.key === "blocked") && <Findings run={run} />}
             {hasWork && (
                 <button
                     className="cursor-pointer self-start text-xs text-accent-300 hover:underline"

@@ -53,6 +53,13 @@ const (
 	OfficeVerdict_Block   = "block"
 	OfficeVerdict_Nothing = "nothing" // the goal doesn't touch this specialist's subject
 
+	OfficeFinding_Secret      = "secret"
+	OfficeFinding_TestDeleted = "testdeleted"
+	OfficeFinding_TestSkipped = "testskipped"
+	OfficeFinding_Automation  = "automation"
+	OfficeFinding_Dependency  = "dependency"
+	OfficeFinding_BigFile     = "bigfile"
+
 	OfficeCheck_Met    = "met"
 	OfficeCheck_NotMet = "notmet"
 	OfficeCheck_Unsure = "unsure" // couldn't be checked, so the user is told
@@ -359,6 +366,13 @@ type OfficeCheck struct {
 	Evidence  string `json:"evidence"`
 }
 
+// OfficeFinding is something in the change that deserves a look, found by the office without a model.
+type OfficeFinding struct {
+	Kind  string   `json:"kind"`
+	Files []string `json:"files"`
+	More  int      `json:"more,omitempty"` // files that aren't in the list
+}
+
 type OfficeReview struct {
 	Attempt   int            `json:"attempt"`
 	Approved  bool           `json:"approved"`
@@ -423,6 +437,7 @@ type OfficeRun struct {
 	Tests       []*OfficeTestResult `json:"tests,omitempty"`
 	Reviews     []*OfficeReview     `json:"reviews,omitempty"`
 	Questions   []*OfficeQuestion   `json:"questions,omitempty"`
+	Findings    []*OfficeFinding    `json:"findings,omitempty"`
 	DiffStat    string              `json:"diffstat,omitempty"`
 	Commit      string              `json:"commit,omitempty"`
 	Log         []*OfficeLogEntry   `json:"log,omitempty"`

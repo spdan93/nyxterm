@@ -1261,6 +1261,13 @@ declare global {
         error?: string;
     };
 
+    // wshrpc.OfficeFinding
+    type OfficeFinding = {
+        kind: string;
+        files: string[];
+        more?: number;
+    };
+
     // wshrpc.OfficeGoal
     type OfficeGoal = {
         runid: string;
@@ -1447,6 +1454,7 @@ declare global {
         tests?: OfficeTestResult[];
         reviews?: OfficeReview[];
         questions?: OfficeQuestion[];
+        findings?: OfficeFinding[];
         diffstat?: string;
         commit?: string;
         log?: OfficeLogEntry[];
