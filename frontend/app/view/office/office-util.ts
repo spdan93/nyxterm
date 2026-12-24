@@ -68,7 +68,7 @@ export const TeamPresets: TeamPreset[] = [
     },
     {
         label: "Complete",
-        hint: "Adds someone to decide on risks. Plan, design and review think harder.",
+        hint: "Adds someone to decide on risks and on choices that are expensive to undo.",
         roles: ["architect", "designer", "cto"],
     },
     {
@@ -108,6 +108,33 @@ export const EngineLabels: Record<string, string> = {
     codex: "Codex",
     opencode: "OpenCode",
 };
+
+export const EffortLabels: Record<string, string> = {
+    low: "Low",
+    medium: "Medium",
+    high: "High",
+    xhigh: "Very high",
+    max: "Maximum effort",
+};
+
+const CostlyModelRe = /fable|mythos|astra/i;
+const NormalEfforts = ["", "none", "minimal", "low", "medium", "high"];
+
+export function getCostWarning(model: string, effort: string): string {
+    if (CostlyModelRe.test(model ?? "")) {
+        return "One of the most expensive models. It can use up your plan or your money very quickly.";
+    }
+    if (!NormalEfforts.includes(effort ?? "")) {
+        return "This effort uses many more tokens, often for a small gain.";
+    }
+    return null;
+}
+
+export function getModelLabel(models: OfficeModels, agent: OfficeAgent): string {
+    const label = findModel(models?.engines?.[agent.engine], agent.model)?.label ?? agent.model;
+    const effort = agent.effort ? t(EffortLabels[agent.effort] ?? agent.effort) : "";
+    return [EngineLabels[agent.engine], label, effort].filter((item) => !isBlank(item)).join(" · ");
+}
 
 const StatusLabels: Record<string, string> = {
     offline: "Resting",

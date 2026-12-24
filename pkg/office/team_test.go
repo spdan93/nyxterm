@@ -144,6 +144,7 @@ func TestTheReportClosesTheGoal(t *testing.T) {
 
 func TestAFailedReportDoesNotHoldTheWork(t *testing.T) {
 	rs := makeTeamRun(t)
+	rs.run.Fallback = wshrpc.OfficeFallback_Ask
 	startGoal(rs)
 	playGoal(t, rs, nil)
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
@@ -163,13 +164,13 @@ func TestBenchFollowsTheUser(t *testing.T) {
 		case wshrpc.OfficeRole_Builder:
 			agent.Model = "opus"
 		case wshrpc.OfficeRole_Developer:
-			agent.Engine = "codex"
+			agent.Engine, agent.Model = "codex", codexSmallModel
 		case wshrpc.OfficeRole_ThirdDev:
 			agent.Out = true
 		}
 	}
 	bench := makeBench(roster, map[string]bool{"claude": true}, false)
-	if len(bench) != 1 || bench[0].Id != "developer" || bench[0].Engine != "claude" || bench[0].Model != "opus" {
+	if len(bench) != 1 || bench[0].Id != "developer" || bench[0].Engine != "claude" || bench[0].Model != claudeSmallModel {
 		t.Fatalf("%+v", bench)
 	}
 }

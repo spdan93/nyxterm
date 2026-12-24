@@ -227,27 +227,51 @@ func hasEfforts(models *wshrpc.OfficeModels) bool {
 	return false
 }
 
-// highEffort returns the effort for work where thinking longer pays off, or an empty string when the model isn't
-// known to support it. "max" is left out: it costs much more and is meant for rare tasks.
-func highEffort(models *wshrpc.OfficeModels, engine string, model string) string {
+func findModel(models *wshrpc.OfficeModels, engine string, model string) *wshrpc.OfficeModel {
 	engineModels := models.Engines[engine]
-	if engineModels == nil {
-		return ""
-	}
-	if model = resolveModel(engine, model); model == "" {
-		model = engineModels.DefaultModel
+	if engineModels == nil || model == "" {
+		return nil
 	}
 	for _, item := range engineModels.Models {
-		if model == "" || (item.Id != model && item.ResolvedId != model) {
-			continue
+		if item.Id == model || item.ResolvedId == model {
+			return item
 		}
-		for _, effort := range []string{"xhigh", "high"} {
-			if slices.Contains(item.Efforts, effort) {
-				return effort
-			}
+	}
+	return nil
+}
+
+// pickEffort returns the closest effort that a model supports, looking down first, or an empty string when it has none.
+func pickEffort(model *wshrpc.OfficeModel, effort string) string {
+	if slices.Contains(model.Efforts, effort) {
+		return effort
+	}
+	wanted := slices.Index(effortOrder, effort)
+	if wanted < 0 {
+		return ""
+	}
+	for idx := wanted - 1; idx >= 0; idx-- {
+		if slices.Contains(model.Efforts, effortOrder[idx]) {
+			return effortOrder[idx]
+		}
+	}
+	for _, higher := range effortOrder[wanted:] {
+		if slices.Contains(model.Efforts, higher) {
+			return higher
 		}
 	}
 	return ""
+}
+
+func agentEffort(agent *wshrpc.OfficeAgent) string {
+	model := findModel(loadModels(), agent.Engine, resolveModel(agent.Engine, agent.Model))
+	if model != nil {
+		return pickEffort(model, agent.Effort)
+	}
+	if agent.Engine == wshrpc.OfficeEngine_OpenCode {
+		// the efforts depend on the company of the model
+		return ""
+	}
+	return agent.Effort
 }
 
 // GetModels returns the saved list. With refresh it asks every installed program again; a program that fails keeps

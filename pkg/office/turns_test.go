@@ -48,6 +48,7 @@ func TestSpecialistsWorkSideBySideUpToTheLimit(t *testing.T) {
 
 func TestOneProblemDoesNotStopTheOthers(t *testing.T) {
 	rs := makeTeamRun(t, wshrpc.OfficeRole_Architect, wshrpc.OfficeRole_Designer, wshrpc.OfficeRole_Coo)
+	rs.run.Fallback = wshrpc.OfficeFallback_Ask
 	rs.run.MaxActive = 2
 	startGoal(rs)
 	rs.handleHook(rs.run, "architect", Hook_Failed, "no more credits")

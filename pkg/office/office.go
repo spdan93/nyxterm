@@ -446,7 +446,7 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	prefs := loadPrefs()
-	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), CostLimit: prefs.CostLimit,
+	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), CustomModels: suggestModels(wshrpc.OfficeRole_Custom), CostLimit: prefs.CostLimit,
 		MaxActive: prefs.MaxActive, OwnTeam: prefs.OwnTeam, AutoActive: autoActive()}
 	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(dir))
 	if err != nil || !filepath.IsAbs(dir) {
@@ -480,7 +480,7 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 		rtn.SetupCmd = *project.SetupCmd
 	}
 	rtn.Engines = findEngines(ctx)
-	if prefs.Fallback != "" && rtn.Engines[prefs.Fallback] {
+	if prefs.Fallback == wshrpc.OfficeFallback_Ask || rtn.Engines[prefs.Fallback] {
 		rtn.Fallback = prefs.Fallback
 	}
 	return rtn
@@ -517,9 +517,17 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		return nil, fmt.Errorf("%s", info.Error)
 	}
 	for _, agent := range team {
-		if !info.Engines[agent.Engine] {
+		if info.Engines[agent.Engine] {
+			continue
+		}
+		to := ""
+		if data.Fallback != wshrpc.OfficeFallback_Ask {
+			to = otherEngine(info.Engines, data.Fallback, agent.Engine)
+		}
+		if to == "" {
 			return nil, fmt.Errorf("%s uses %s, which isn't installed on this computer", agent.Name, engineNames[agent.Engine])
 		}
+		setEngine(agent, to)
 	}
 	if err := checkFallback(data.Fallback, info.Engines); err != nil {
 		return nil, err
@@ -545,7 +553,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch, BaseCommit: baseCommit,
-		Team: team, Bench: makeBench(roster, info.Engines, data.SuggestTeam), SuggestTeam: data.SuggestTeam, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, CreatedTs: now, OpenedTs: now,
+		Team: team, Bench: makeBench(roster, info.Engines, data.SuggestTeam), SuggestTeam: data.SuggestTeam, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
@@ -561,6 +569,12 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	}
 	err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		addLog(run, fromUser, "", goal)
+		for _, agent := range run.Team {
+			if agent.SwitchedFrom != "" {
+				addLog(run, fromOffice, "", fmt.Sprintf("%s isn't installed on this computer, so %s works with %s in this goal.", engineNames[agent.SwitchedFrom], agent.Name, engineNames[agent.Engine]))
+			}
+		}
+		logSameCompany(run, false)
 		return rs.enterPreparing(run), nil
 	})
 	if err != nil {

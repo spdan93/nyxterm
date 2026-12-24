@@ -272,6 +272,7 @@ func TestResolveModel(t *testing.T) {
 
 func TestAgentErrorPausesTheRun(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Planning)
+	rs.run.Fallback = wshrpc.OfficeFallback_Ask
 	setTurn(rs, wshrpc.OfficeRole_Planner)
 	rs.handleHook(rs.run, wshrpc.OfficeRole_Planner, Hook_Failed, "There's an issue with the selected model")
 	if !strings.Contains(rs.run.Interrupted, "selected model") {
@@ -282,18 +283,19 @@ func TestAgentErrorPausesTheRun(t *testing.T) {
 		t.Fatal("the run didn't continue after the user fixed it in the terminal")
 	}
 	rs.handleHook(rs.run, wshrpc.OfficeRole_Planner, Hook_Failed, "again")
-	model := "opus"
+	model := "sonnet"
 	if _, err := rs.userAction(rs.run, wshrpc.CommandOfficeActionData{Action: wshrpc.OfficeAction_Resume, Model: &model}); err != nil {
 		t.Fatal(err)
 	}
 	planner := getAgentByRole(rs.run, wshrpc.OfficeRole_Planner)
-	if rs.run.Interrupted != "" || planner.Model != "opus" || planner.Status != wshrpc.OfficeAgentStatus_Starting {
+	if rs.run.Interrupted != "" || planner.Model != "sonnet" || planner.Status != wshrpc.OfficeAgentStatus_Starting {
 		t.Fatalf("interrupted=%q planner=%+v", rs.run.Interrupted, planner)
 	}
 }
 
 func TestSilentAgentPausesTheRun(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Reviewing)
+	rs.run.Fallback = wshrpc.OfficeFallback_Ask
 	setTurn(rs, wshrpc.OfficeRole_Reviewer)
 	rs.handleHook(rs.run, wshrpc.OfficeRole_Reviewer, Hook_Working, "")
 	reviewer := getAgentByRole(rs.run, wshrpc.OfficeRole_Reviewer)

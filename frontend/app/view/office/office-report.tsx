@@ -5,7 +5,15 @@ import { formatDecimal, t } from "@/app/i18n/i18n";
 import { cn } from "@/util/util";
 import * as React from "react";
 import { PlainButton } from "./office-parts";
-import { countTokens, formatCost, formatDuration, formatTokens, getAgentTitle, getTotalUsage } from "./office-util";
+import {
+    countTokens,
+    EngineLabels,
+    formatCost,
+    formatDuration,
+    formatTokens,
+    getAgentTitle,
+    getTotalUsage,
+} from "./office-util";
 
 type ReportList = { title: string; items: string[]; ordered?: boolean };
 
@@ -44,6 +52,13 @@ function getFacts(run: OfficeRun): [string, string][] {
             run.team
                 .filter((agent) => countTokens(agent.usage) > 0)
                 .map((agent) => `${agent.name} (${getAgentTitle(agent)})`)
+                .join(", "),
+        ],
+        [
+            t("Changed program"),
+            run.team
+                .filter((agent) => agent.switchedfrom && agent.switchedfrom !== agent.engine)
+                .map((agent) => `${agent.name}: ${EngineLabels[agent.switchedfrom]} → ${EngineLabels[agent.engine]}`)
                 .join(", "),
         ],
         [t("Branch"), run.branch],

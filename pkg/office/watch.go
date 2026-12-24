@@ -43,6 +43,9 @@ func watchAgents() {
 			for _, blockId := range rs.watchedBlocks() {
 				rs.checkStalled(blockId, getOutputState(blockId))
 			}
+			for _, blockId := range rs.startingBlocks() {
+				rs.checkStart(blockId, getOutputState(blockId))
+			}
 		}
 	}
 }
@@ -209,7 +212,81 @@ func (rs *runState) checkStalled(blockId string, output outputState) {
 			reason = failureReason(agent, reason)
 		}
 		rs.agents[agent.Id].relaunch = stalled
-		return rs.agentFailed(run, agent.Id, reason), nil
+		return rs.programFailed(run, agent.Id, reason), nil
+	})
+}
+
+// startingAgent_nolock returns the agent of a terminal whose program should work but didn't report anything yet.
+func (rs *runState) startingAgent_nolock(blockId string) *wshrpc.OfficeAgent {
+	for _, turn := range rs.run.Turns {
+		agent := getAgent(rs.run, turn.AgentId)
+		if agent.BlockId == blockId && rs.isStarting_nolock(turn) {
+			return agent
+		}
+	}
+	return nil
+}
+
+func (rs *runState) isStarting_nolock(turn *wshrpc.OfficeTurn) bool {
+	rt := rs.agents[turn.AgentId]
+	return rs.run.Interrupted == "" && isWorkingTurn(rs.run, turn) && rt.launched && !rt.seen && rt.blockId != "" &&
+		getAgent(rs.run, turn.AgentId).Engine != wshrpc.OfficeEngine_OpenCode
+}
+
+func (rs *runState) startingBlocks() []string {
+	rs.lock.Lock()
+	defer rs.lock.Unlock()
+	var rtn []string
+	for _, turn := range rs.run.Turns {
+		if rs.isStarting_nolock(turn) {
+			rtn = append(rtn, rs.agents[turn.AgentId].blockId)
+		}
+	}
+	return rtn
+}
+
+// isQuietStart says if a starting terminal stayed the same since the last check.
+func (rs *runState) isQuietStart(blockId string, outputTs int64) bool {
+	rs.lock.Lock()
+	defer rs.lock.Unlock()
+	agent := rs.startingAgent_nolock(blockId)
+	if agent == nil {
+		return false
+	}
+	rt := rs.agents[agent.Id]
+	isQuiet := outputTs == rt.outputTs
+	rt.outputTs = outputTs
+	return isQuiet
+}
+
+// checkStart finds a program that can't work before its first report: it asks for a login, or Codex shows an error.
+func (rs *runState) checkStart(blockId string, output outputState) {
+	isQuiet := rs.isQuietStart(blockId, output.ts)
+	if output.size == 0 {
+		return
+	}
+	text := readOutput(blockId, 0)
+	needsLogin := showsLogin(text)
+	reason := ""
+	if isQuiet {
+		reason = findCodexError(text)
+	}
+	if !needsLogin && reason == "" {
+		return
+	}
+	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		agent := rs.startingAgent_nolock(blockId)
+		if agent == nil {
+			return nil, errNothingNew
+		}
+		if needsLogin && pickFallback(run, agent) == "" {
+			// the user can log in right there, and is told about it when the terminal stays silent
+			return nil, errNothingNew
+		}
+		if needsLogin {
+			return rs.programFailed(run, agent.Id, fmt.Sprintf("%s couldn't start, because %s isn't logged in.", agent.Name, engineNames[agent.Engine])), nil
+		}
+		return rs.programFailed(run, agent.Id, failureReason(agent, reason)), nil
 	})
 }
 

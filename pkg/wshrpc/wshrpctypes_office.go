@@ -90,6 +90,12 @@ const (
 	OfficeEngine_OpenCode = "opencode"
 )
 
+// what happens when a program can't do the work, besides the name of a program to go on with
+const (
+	OfficeFallback_Auto = ""    // an equivalent model in another program
+	OfficeFallback_Ask  = "ask" // stop and ask the user
+)
+
 const (
 	OfficeAgentStatus_Offline  = "offline"
 	OfficeAgentStatus_Starting = "starting"
@@ -150,6 +156,8 @@ type OfficeProjectInfo struct {
 	Engines  map[string]bool  `json:"engines,omitempty"`
 	Team     []*OfficeAgent   `json:"team"` // everyone, also who is out of the team
 	Profiles []*OfficeProfile `json:"profiles"`
+	// what to suggest for the user's own agents, by program
+	CustomModels map[string]*OfficeModelChoice `json:"custommodels,omitempty"`
 	// the user's last choice. Autonomous mode isn't here on purpose: it is chosen again for each goal.
 	CostLimit  float64 `json:"costlimit"`
 	MaxActive  int     `json:"maxactive"` // 0 for automatic
@@ -157,6 +165,11 @@ type OfficeProjectInfo struct {
 	OwnTeam    bool    `json:"ownteam,omitempty"` // the user picks the team instead of the main agent
 	AutoActive int     `json:"autoactive"`        // what automatic means on this computer
 	Error      string  `json:"error,omitempty"`
+}
+
+type OfficeModelChoice struct {
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
 }
 
 // OfficeGoal is a goal that was put away and can be opened again.
@@ -211,7 +224,7 @@ type CommandOfficeStartData struct {
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
 	MaxActive  int     `json:"maxactive,omitempty"` // agents working at once, 0 for automatic
-	Fallback   string  `json:"fallback,omitempty"`  // the program to go on with when a plan runs out, empty to stop and ask
+	Fallback   string  `json:"fallback,omitempty"`  // a program or OfficeFallback_*
 }
 
 type CommandOfficeActionData struct {
@@ -279,6 +292,9 @@ type OfficeProfile struct {
 	Never   string `json:"never"`
 	Persona string `json:"persona"`
 	Turns   int    `json:"turns"` // in a goal without corrections, at most
+	// what this role starts with. The user can choose something else.
+	Engine string                        `json:"engine"`
+	Models map[string]*OfficeModelChoice `json:"models,omitempty"` // by program
 }
 
 type OfficeAgent struct {
@@ -292,12 +308,17 @@ type OfficeAgent struct {
 	Blocked bool     `json:"blocked,omitempty"` // the main agent may not suggest this one
 	Engine  string   `json:"engine"`
 	Model   string   `json:"model,omitempty"`
+	Effort  string   `json:"effort,omitempty"`
 	Persona string   `json:"persona,omitempty"`
 	Skills  bool     `json:"skills,omitempty"` // may use the skills installed on this computer, which costs tokens
 	BlockId string   `json:"blockid,omitempty"`
 	Status  string   `json:"status,omitempty"`
 	Says    string   `json:"says,omitempty"`
 	Helpers int      `json:"helpers,omitempty"` // subagents at work right now
+	// the program it had when the goal started, when it now uses another one
+	SwitchedFrom string `json:"switchedfrom,omitempty"`
+	// the office already moved it to another program by itself, so the next failure is for the user
+	FellBack bool `json:"fellback,omitempty"`
 	// the program's own id for the conversation, and the file it keeps it in
 	SessionId    string       `json:"sessionid,omitempty"`
 	Transcript   string       `json:"transcript,omitempty"`
@@ -474,7 +495,8 @@ type OfficeRun struct {
 	Turns       []*OfficeTurn       `json:"turns,omitempty"`
 	MaxActive   int                 `json:"maxactive"` // agents working at once
 	Fallback    string              `json:"fallback,omitempty"`
-	Bench       []*OfficeAgent      `json:"bench,omitempty"` // who can still be called
+	Engines     map[string]bool     `json:"engines,omitempty"` // the programs that were installed when it started
+	Bench       []*OfficeAgent      `json:"bench,omitempty"`   // who can still be called
 	SuggestTeam bool                `json:"suggestteam,omitempty"`
 	Suggestion  *OfficeSuggestion   `json:"suggestion,omitempty"`
 	Parts       []*OfficePart       `json:"parts,omitempty"`

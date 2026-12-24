@@ -33,6 +33,7 @@ import {
     getMainAgent,
     getMember,
     getModelErrors,
+    getModelLabel,
     getMonitorInfo,
     getRequestAction,
     getSpeakerName,
@@ -381,15 +382,18 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
             </div>
             <div className="max-w-80">
                 <Field
-                    label={t("When the plan of a program runs out")}
-                    hint={t("Everyone who used it goes on with the program you choose, for that goal only.")}
+                    label={t("When a program fails or its plan runs out")}
+                    hint={t(
+                        "The agent goes on with an equivalent model in another program, for that goal only. Never one of the most expensive models."
+                    )}
                 >
                     <select
                         className={cn(InputClass, "cursor-pointer")}
                         value={form.fallback}
                         onChange={(e) => model.updateForm({ fallback: e.target.value })}
                     >
-                        <option value="">{t("Stop and ask me")}</option>
+                        <option value="">{t("Go on with an equivalent model")}</option>
+                        <option value="ask">{t("Stop and ask me")}</option>
                         {Object.entries(EngineLabels)
                             .filter(([key]) => info?.engines?.[key])
                             .map(([key, label]) => (
@@ -1215,6 +1219,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                             model={model}
                             engine={engine}
                             value={newModel ?? (isNewEngine ? "" : (stoppedAgent.model ?? ""))}
+                            emptyLabel={isNewEngine ? t("Equivalent to the current one") : undefined}
                             onChange={setNewModel}
                         />
                     </Field>
@@ -1463,6 +1468,7 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
     const selected = jotai.useAtomValue(model.selectedAtom);
     const error = jotai.useAtomValue(model.errorAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
+    const models = jotai.useAtomValue(model.modelsAtom);
     const agent = run.team.find((a) => a.id === selected) ?? run.team[0];
     return (
         <aside className="flex min-h-0 flex-col border-t border-border @max-w600:flex-1 @w600:w-[300px] @w600:shrink-0 @w600:border-t-0 @w600:border-l">
@@ -1488,7 +1494,8 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                     <Portrait look={getAgentLook(agent)} className="h-8 w-8" />
                     <div className="min-w-0 flex-1 truncate">
                         <span className="text-sm text-primary">{agent.name}</span> · {getAgentTitle(agent)} ·{" "}
-                        {EngineLabels[agent.engine]} · {getStatusLabel(run, agent)}
+                        {getStatusLabel(run, agent)}
+                        <div className="truncate text-muted">{getModelLabel(models, agent)}</div>
                     </div>
                     {!isBlank(agent.blockid) && (
                         <button

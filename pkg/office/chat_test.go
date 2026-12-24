@@ -110,6 +110,7 @@ func TestAMessageAnswersTheQuestionOfTheLeader(t *testing.T) {
 
 func TestTheEndOfAnOldTerminalIsIgnored(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Done)
+	rs.run.Fallback = wshrpc.OfficeFallback_Ask
 	mustAct(t, rs, wshrpc.OfficeAction_Chat, "Como eu testo?")
 	rs.agentGone("planner", "old", false)
 	if getTurn(rs.run, "planner") == nil {

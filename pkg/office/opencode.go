@@ -58,7 +58,7 @@ func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.
 
 func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string) string {
 	build := map[string]any{}
-	if effort := agentEffort(run, agent); effort != "" {
+	if effort := agentEffort(agent); effort != "" {
 		build["variant"] = effort
 	}
 	// a path on Windows starts with a letter, which would be read as the host

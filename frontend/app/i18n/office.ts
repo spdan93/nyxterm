@@ -74,9 +74,9 @@ export const OfficeTexts: Texts = {
         es: "El diseño y las pantallas se piensan antes del plan y se comprueban al final.",
     },
     Complete: { pt: "Completa", es: "Completo" },
-    "Adds someone to decide on risks. Plan, design and review think harder.": {
-        pt: "Traz alguém para decidir sobre os riscos. Plano, desenho e revisão pensam mais.",
-        es: "Añade a alguien que decide sobre los riesgos. El plan, el diseño y la revisión piensan más.",
+    "Adds someone to decide on risks and on choices that are expensive to undo.": {
+        pt: "Traz alguém para decidir sobre riscos e escolhas caras de desfazer.",
+        es: "Añade a alguien que decide sobre los riesgos y lo que es caro deshacer.",
     },
     Maximum: { pt: "Máxima", es: "Máximo" },
     "Every area looks at the goal. For something big or expensive to get wrong.": {
@@ -157,7 +157,46 @@ export const OfficeTexts: Texts = {
         es: "Usa Buscar modelos para ver más.",
     },
     Default: { pt: "Padrão", es: "Predeterminado" },
-    "Default ({0})": { pt: "Padrão ({0})", es: "Predeterminado ({0})" },
+    Effort: {
+        pt: "Esforço",
+        es: "Esfuerzo",
+    },
+    Low: {
+        pt: "Baixo",
+        es: "Bajo",
+    },
+    Medium: {
+        pt: "Médio",
+        es: "Medio",
+    },
+    High: {
+        pt: "Alto",
+        es: "Alto",
+    },
+    "Very high": {
+        pt: "Muito alto",
+        es: "Muy alto",
+    },
+    "Maximum effort": {
+        pt: "Máximo",
+        es: "Máximo",
+    },
+    "This model has no effort setting.": {
+        pt: "Este modelo não tem ajuste de esforço.",
+        es: "Este modelo no tiene ajuste de esfuerzo.",
+    },
+    "Suggested for this role: {0}": {
+        pt: "Sugerido para este papel: {0}",
+        es: "Sugerido para este puesto: {0}",
+    },
+    "One of the most expensive models. It can use up your plan or your money very quickly.": {
+        pt: "Um dos modelos mais caros. Pode esgotar o seu plano ou o seu dinheiro muito rápido.",
+        es: "Uno de los modelos más caros. Puede agotar tu plan o tu dinero muy rápido.",
+    },
+    "This effort uses many more tokens, often for a small gain.": {
+        pt: "Este esforço gasta muito mais tokens, muitas vezes por um ganho pequeno.",
+        es: "Este esfuerzo gasta muchos más tokens, a menudo por una mejora pequeña.",
+    },
     "{0} (not in the list)": { pt: "{0} (fora da lista)", es: "{0} (no está en la lista)" },
 
     // saved goals
@@ -236,13 +275,18 @@ export const OfficeTexts: Texts = {
         pt: "Com mais agentes, termina antes e usa mais memória. Os outros esperam uma vaga.",
         es: "Con más agentes se termina antes y se usa más memoria. Los demás esperan un sitio libre.",
     },
-    "When the plan of a program runs out": {
-        pt: "Quando o plano de um programa acabar",
-        es: "Cuando se agote el plan de un programa",
+    "When a program fails or its plan runs out": {
+        pt: "Quando um programa falhar ou o plano dele acabar",
+        es: "Cuando un programa falle o se agote su plan",
     },
-    "Everyone who used it goes on with the program you choose, for that goal only.": {
-        pt: "Todos que usavam esse programa continuam com o que você escolher, só naquele objetivo.",
-        es: "Todos los que lo usaban siguen con el programa que elijas, solo en ese objetivo.",
+    "The agent goes on with an equivalent model in another program, for that goal only. Never one of the most expensive models.":
+        {
+            pt: "O agente continua com um modelo equivalente em outro programa, só naquele objetivo. Nunca com um dos modelos mais caros.",
+            es: "El agente sigue con un modelo equivalente en otro programa, solo en ese objetivo. Nunca con uno de los modelos más caros.",
+        },
+    "Go on with an equivalent model": {
+        pt: "Continuar com um modelo equivalente",
+        es: "Seguir con un modelo equivalente",
     },
     "Stop and ask me": { pt: "Parar e me perguntar", es: "Parar y preguntarme" },
     "Go on with {0}": { pt: "Continuar com {0}", es: "Seguir con {0}" },
@@ -372,6 +416,14 @@ export const OfficeTexts: Texts = {
     "The plan ran out. You can go on with another program, or resume when it renews.": {
         pt: "O plano acabou. Você pode continuar com outro programa, ou retomar quando ele renovar.",
         es: "El plan se agotó. Puedes seguir con otro programa, o reanudar cuando se renueve.",
+    },
+    "Equivalent to the current one": {
+        pt: "Equivalente ao atual",
+        es: "Equivalente al actual",
+    },
+    "Changed program": {
+        pt: "Trocou de programa",
+        es: "Cambió de programa",
     },
     "Model of {0}": { pt: "Modelo de {0}", es: "Modelo de {0}" },
     "New cost limit in US$ (empty for none)": {

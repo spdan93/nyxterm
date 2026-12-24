@@ -70,7 +70,7 @@ describe("office texts", () => {
         const shown = goSource
             .split("\n")
             .filter((line) =>
-                /addLog\(run, from(Office|User)|\.interrupt\(|agentFailed\(|launchFailed\(|enterStuck\(|enterCorrection\(|callLeader\(|\.Interrupted = |rtn\.Error = |stopAll\(|park\(|\breason :?= |question :?= "/.test(
+                /addLog\(run, from(Office|User)|\.interrupt\(|agentFailed\(|programFailed\(|launchFailed\(|enterStuck\(|enterCorrection\(|callLeader\(|\.Interrupted = |rtn\.Error = |stopAll\(|park\(|\breason :?= |question :?= "/.test(
                     line
                 )
             )

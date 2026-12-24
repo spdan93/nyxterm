@@ -243,6 +243,7 @@ export class OfficeViewModel implements ViewModel {
             look: looks[numCustom % looks.length],
             moments: ["review"],
             engine: "claude",
+            ...globalStore.get(this.infoAtom)?.custommodels?.claude,
         };
         this.setTeam([...team, agent]);
         globalStore.set(this.editedAgentAtom, id);

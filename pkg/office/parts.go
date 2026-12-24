@@ -477,8 +477,12 @@ func saveCopies(ctx context.Context, run *wshrpc.OfficeRun) (map[string]string, 
 	return saved, errors.Join(errs...)
 }
 
-// upgradeRun reads a goal from when only one more developer could come.
+// upgradeRun reads a goal that an older version saved.
 func upgradeRun(run *wshrpc.OfficeRun) {
+	for _, agent := range slices.Concat(run.Team, run.Bench) {
+		// from when the default of the program was allowed
+		fillModel(agent)
+	}
 	hire := run.Hire
 	if hire == nil {
 		return
@@ -489,8 +493,9 @@ func upgradeRun(run *wshrpc.OfficeRun) {
 	if part.AgentId == "" {
 		agent := defaultAgent(getProfile(wshrpc.OfficeRole_ThirdDev))
 		if lead := getTechLead(run); lead != nil {
-			agent.Engine, agent.Model = lead.Engine, lead.Model
+			agent.Engine = lead.Engine
 		}
+		fillModel(agent)
 		run.Bench = append(run.Bench, agent)
 		part.AgentId = agent.Id
 	}

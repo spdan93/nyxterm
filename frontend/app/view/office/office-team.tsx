@@ -7,14 +7,15 @@ import * as jotai from "jotai";
 import * as React from "react";
 import { CustomLooks } from "./characters";
 import type { OfficeViewModel } from "./office-model";
-import { Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
+import { EffortPicker, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
 import { getAgentTemplates } from "./office-templates";
 import {
     countTurns,
     EngineLabels,
-    findModel,
     getAgentLook,
     getAgentTitle,
+    getCostWarning,
+    getModelLabel,
     isCore,
     isOnCall,
     matchesPreset,
@@ -43,12 +44,12 @@ function getPresence(agent: OfficeAgent, isSuggested: boolean, mainName: string)
 
 const MemberCard = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => {
     const [edited, setEdited] = jotai.useAtom(model.editedAgentAtom);
-    const engineModels = jotai.useAtomValue(model.modelsAtom)?.engines?.[agent.engine];
+    const models = jotai.useAtomValue(model.modelsAtom);
     const { suggestteam, team } = jotai.useAtomValue(model.formAtom);
     const isEdited = edited === agent.id;
     const presence = getPresence(agent, suggestteam, team.find((item) => item.role === "planner")?.name);
     const dimClass = !isCore(agent) && isLeftOut(agent, suggestteam) && "opacity-50";
-    const modelLabel = isBlank(agent.model) ? "" : (findModel(engineModels, agent.model)?.label ?? agent.model);
+    const isCostly = getCostWarning(agent.model, agent.effort) != null;
     return (
         <li
             className={cn(
@@ -76,10 +77,7 @@ const MemberCard = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAge
                     <span className={cn("flex flex-col", dimClass)}>
                         <span className="truncate text-sm text-primary">{agent.name}</span>
                         <span className="truncate text-secondary">{getAgentTitle(agent)}</span>
-                        <span className="truncate">
-                            {EngineLabels[agent.engine]}
-                            {modelLabel && ` · ${modelLabel}`}
-                        </span>
+                        <span className={cn(isCostly && "text-warning")}>{getModelLabel(models, agent)}</span>
                     </span>
                     <span className="truncate text-accent">{presence}</span>
                 </span>
@@ -185,6 +183,16 @@ const MemberEditor = ({
     const info = jotai.useAtomValue(model.infoAtom);
     const { suggestteam } = jotai.useAtomValue(model.formAtom);
     const isCustom = profile == null;
+    const models = jotai.useAtomValue(model.modelsAtom);
+    const choices = isCustom ? info?.custommodels : profile.models;
+    const suggested = choices?.[agent.engine];
+    const original = isCustom ? null : { engine: profile.engine, ...profile.models?.[profile.engine] };
+    const isOriginal =
+        agent.persona === profile?.persona &&
+        agent.name === profile?.name &&
+        agent.engine === original?.engine &&
+        agent.model === original?.model &&
+        agent.effort === original?.effort;
     return (
         <section
             className="flex flex-col gap-3 rounded border border-accent p-3"
@@ -228,7 +236,14 @@ const MemberEditor = ({
                     <select
                         className={cn(InputClass, "cursor-pointer")}
                         value={agent.engine}
-                        onChange={(e) => model.updateAgent(agent.id, { engine: e.target.value, model: "" })}
+                        onChange={(e) =>
+                            model.updateAgent(agent.id, {
+                                engine: e.target.value,
+                                model: "",
+                                effort: "",
+                                ...choices?.[e.target.value],
+                            })
+                        }
                     >
                         {Object.entries(EngineLabels).map(([key, label]) => (
                             <option key={key} value={key}>
@@ -246,6 +261,22 @@ const MemberEditor = ({
                         onChange={(value) => model.updateAgent(agent.id, { model: value })}
                     />
                 </Field>
+                {(agent.engine !== "opencode" || !isBlank(agent.model)) && (
+                    <Field
+                        label={t("Effort")}
+                        hint={
+                            isBlank(suggested?.model)
+                                ? undefined
+                                : t("Suggested for this role: {0}", getModelLabel(models, { ...agent, ...suggested }))
+                        }
+                    >
+                        <EffortPicker
+                            model={model}
+                            agent={agent}
+                            onChange={(effort) => model.updateAgent(agent.id, { effort })}
+                        />
+                    </Field>
+                )}
             </div>
             {isCustom && <CustomFields model={model} agent={agent} />}
             <Field label={t("Personality and expertise")}>
@@ -288,8 +319,10 @@ const MemberEditor = ({
                     <button
                         type="button"
                         className={PlainButton}
-                        disabled={agent.persona === profile.persona && agent.name === profile.name}
-                        onClick={() => model.updateAgent(agent.id, { persona: profile.persona, name: profile.name })}
+                        disabled={isOriginal}
+                        onClick={() =>
+                            model.updateAgent(agent.id, { persona: profile.persona, name: profile.name, ...original })
+                        }
                     >
                         {t("Restore original")}
                     </button>

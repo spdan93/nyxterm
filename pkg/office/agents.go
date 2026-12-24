@@ -191,7 +191,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	if agent.Model != "" {
 		args = append(args, "--model", resolveModel(agent.Engine, agent.Model))
 	}
-	if effort := agentEffort(run, agent); effort != "" {
+	if effort := agentEffort(agent); effort != "" {
 		args = append(args, "--effort", effort)
 	}
 	if hasConversation(agent) {
@@ -259,11 +259,12 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 	if isTechLead(run, agent.Id) {
 		helpers = maxHelpers
 	}
-	args = append(args, "-c", fmt.Sprintf("agents.max_concurrent_threads_per_session=%d", helpers))
+	args = append(args, "-c", fmt.Sprintf("agents.max_concurrent_threads_per_session=%d", helpers),
+		"-c", "agents.default_subagent_model="+jsonStr(codexSmallModel), "-c", "agents.default_subagent_reasoning_effort="+jsonStr(smallChoice.Effort))
 	if agent.Model != "" {
 		args = append(args, "--model", resolveModel(agent.Engine, agent.Model))
 	}
-	if effort := agentEffort(run, agent); effort != "" {
+	if effort := agentEffort(agent); effort != "" {
 		args = append(args, "-c", "model_reasoning_effort="+jsonStr(effort))
 	}
 	args = append(args, "--")
@@ -297,6 +298,13 @@ func writeLaunchFile(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt st
 		return err
 	}
 	env := map[string]string{"NYXTERM_BLOCKID": agent.BlockId}
+	if agent.Engine == wshrpc.OfficeEngine_Claude {
+		// without this, the agent chooses the model of its subagents, which can be a more expensive one than its own
+		env["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"] = "1"
+		if !smallModelRe.MatchString(agent.Model) {
+			env["CLAUDE_CODE_SUBAGENT_MODEL"] = claudeSmallModel
+		}
+	}
 	if agent.Engine == wshrpc.OfficeEngine_OpenCode {
 		env["OPENCODE_CONFIG_CONTENT"] = makeOpencodeConfig(run, agent, agentDir)
 		// OpenCode runs the plugins that it finds in a project without asking if the user trusts it
@@ -594,7 +602,7 @@ func (rs *runState) handleHook(run *wshrpc.OfficeRun, agentId string, event stri
 		return rs.agentStopped(run, agent, rt)
 	case Hook_Failed:
 		rt.pending = false
-		return rs.agentFailed(run, agentId, failureReason(agent, text))
+		return rs.programFailed(run, agentId, failureReason(agent, text))
 	}
 	return nil
 }
@@ -669,11 +677,28 @@ func (rs *runState) agentGone(agentId string, blockId string, blockDeleted bool)
 		}
 		var eff effect
 		if getQuestion(run, agentId) == nil {
-			eff = rs.agentFailed(run, agentId, fmt.Sprintf("The terminal of %s was closed.", agent.Name))
+			eff = rs.terminalClosed(run, agent, rt, blockDeleted)
 		}
-		agent.Status = wshrpc.OfficeAgentStatus_Offline
+		if !rs.agents[agentId].launched {
+			agent.Status = wshrpc.OfficeAgentStatus_Offline
+		}
 		return joinEffects(func(epoch int) { killProcs(rt.procs) }, eff), nil
 	})
+}
+
+// terminalClosed tells a program that couldn't even start from one that somebody closed.
+func (rs *runState) terminalClosed(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, rt agentRuntime, blockDeleted bool) effect {
+	turn := getTurn(run, agent.Id)
+	if rt.seen || blockDeleted || run.Interrupted != "" || turn == nil || turn.Waiting || turn.Problem != "" || pickFallback(run, agent) == "" {
+		return rs.agentFailed(run, agent.Id, fmt.Sprintf("The terminal of %s was closed.", agent.Name))
+	}
+	if rt.resumed {
+		// only the old conversation couldn't be opened, so the same program gets another try
+		turn.Waiting = true
+		rs.agents[agent.Id].again = true
+		return rs.startWaiting(run)
+	}
+	return rs.programFailed(run, agent.Id, fmt.Sprintf("%s couldn't start %s.", agent.Name, engineNames[agent.Engine]))
 }
 
 // closeTerminal ends the program of a terminal and everything it started, including what left its process group.

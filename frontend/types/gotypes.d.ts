@@ -1237,12 +1237,15 @@ declare global {
         blocked?: boolean;
         engine: string;
         model?: string;
+        effort?: string;
         persona?: string;
         skills?: boolean;
         blockid?: string;
         status?: string;
         says?: string;
         helpers?: number;
+        switchedfrom?: string;
+        fellback?: boolean;
         sessionid?: string;
         transcript?: string;
         usage?: OfficeUsage;
@@ -1322,6 +1325,12 @@ declare global {
         efforts?: string[];
     };
 
+    // wshrpc.OfficeModelChoice
+    type OfficeModelChoice = {
+        model: string;
+        effort: string;
+    };
+
     // wshrpc.OfficeModels
     type OfficeModels = {
         updatedts?: number;
@@ -1398,6 +1407,8 @@ declare global {
         never: string;
         persona: string;
         turns: number;
+        engine: string;
+        models?: {[key: string]: OfficeModelChoice};
     };
 
     // wshrpc.OfficeProjectInfo
@@ -1412,6 +1423,7 @@ declare global {
         engines?: {[key: string]: boolean};
         team: OfficeAgent[];
         profiles: OfficeProfile[];
+        custommodels?: {[key: string]: OfficeModelChoice};
         costlimit: number;
         maxactive: number;
         fallback?: string;
@@ -1476,6 +1488,7 @@ declare global {
         turns?: OfficeTurn[];
         maxactive: number;
         fallback?: string;
+        engines?: {[key: string]: boolean};
         bench?: OfficeAgent[];
         suggestteam?: boolean;
         suggestion?: OfficeSuggestion;

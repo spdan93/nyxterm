@@ -21,8 +21,6 @@ func isOnCall(role string) bool {
 
 // makeBench returns who can still be called: the developers, and everyone else when the main agent suggests the team.
 func makeBench(roster []*wshrpc.OfficeAgent, engines map[string]bool, suggest bool) []*wshrpc.OfficeAgent {
-	leadIdx := slices.IndexFunc(roster, func(agent *wshrpc.OfficeAgent) bool { return agent.Role == wshrpc.OfficeRole_Builder })
-	lead := roster[leadIdx]
 	var rtn []*wshrpc.OfficeAgent
 	for _, agent := range roster {
 		if isCore(agent.Role) || (suggest && agent.Blocked) || (!suggest && (!isOnCall(agent.Role) || agent.Out)) {
@@ -31,10 +29,9 @@ func makeBench(roster []*wshrpc.OfficeAgent, engines map[string]bool, suggest bo
 		member := *agent
 		member.Out = false
 		if !engines[member.Engine] {
-			member.Engine, member.Model = lead.Engine, lead.Model
-		}
-		if isOnCall(member.Role) && member.Engine == lead.Engine && member.Model == "" {
-			member.Model = lead.Model
+			if to := otherEngine(engines, "", member.Engine); to != "" {
+				setEngine(&member, to)
+			}
 		}
 		rtn = append(rtn, &member)
 	}

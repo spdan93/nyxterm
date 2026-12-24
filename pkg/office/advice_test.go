@@ -323,18 +323,3 @@ func TestCustomAgentIsCalledWhenTheUserChose(t *testing.T) {
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
 	expectTurns(t, playGoal(t, rs, map[string][]toolArgs{"custom-1": {{Verdict: wshrpc.OfficeVerdict_Nothing}}}), "builder reviewer custom-1 custom-1 planner")
 }
-
-func TestHighEffortIsForLargerTeams(t *testing.T) {
-	makeTestRepo(t)
-	models := &wshrpc.OfficeModels{Engines: map[string]*wshrpc.OfficeEngineModels{"claude": {DefaultModel: "claude-opus-5-6",
-		Models: []*wshrpc.OfficeModel{{Id: "opus", ResolvedId: "claude-opus-5-6", Efforts: []string{"low", "high", "xhigh", "max"}}, {Id: "haiku", Efforts: nil}}}}}
-	for model, want := range map[string]string{"": "xhigh", "Opus 5.6": "xhigh", "haiku": "", "unknown": ""} {
-		if got := highEffort(models, "claude", model); got != want {
-			t.Fatalf("%q: got %q, want %q", model, got, want)
-		}
-	}
-	small, large := makeTeamRun(t), makeTeamRun(t, allRoles()...)
-	if usesHighEffort(small.run, small.run.Team[0]) || !usesHighEffort(large.run, large.run.Team[0]) || usesHighEffort(large.run, large.run.Team[1]) {
-		t.Fatal("wrong effort")
-	}
-}

@@ -349,11 +349,16 @@ func (rs *runState) resume(run *wshrpc.OfficeRun, engine string, model *string) 
 	if run.Interrupted == "" && agent == nil {
 		return nil, fmt.Errorf("nothing to resume")
 	}
+	for _, item := range run.Team {
+		item.FellBack = false
+	}
 	var stops effect
 	if agent != nil && engine != "" && engine != agent.Engine {
-		stops = rs.switchEngine(run, agent.Engine, engine)
+		from := agent.Engine
+		stops = rs.switchEngine(run, from, engine)
+		addLog(run, fromOffice, "", fmt.Sprintf("Whoever used %s now works with %s, until the end of this goal.", engineNames[from], engineNames[engine]))
 	}
-	if agent != nil && model != nil && resolveModel(agent.Engine, *model) != agent.Model {
+	if agent != nil && model != nil && canUseModel(agent.Engine, *model) && resolveModel(agent.Engine, *model) != agent.Model {
 		agent.Model = resolveModel(agent.Engine, *model)
 		rs.agents[agent.Id].relaunch = true
 	}
@@ -480,7 +485,7 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 		return nil, fmt.Errorf("the cost limit can't be negative")
 	}
 	if data.Engine != "" {
-		if err := checkFallback(data.Engine, findEngines(context.Background())); err != nil {
+		if err := checkEngine(data.Engine, findEngines(context.Background())); err != nil {
 			return nil, err
 		}
 	}
@@ -522,8 +527,8 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	if data.Model != nil && data.Engine == "" && stopped != nil {
-		saveAgentModel(stopped.Id, resolveModel(stopped.Engine, *data.Model))
+	if data.Model != nil && data.Engine == "" && stopped != nil && canUseModel(stopped.Engine, *data.Model) {
+		saveAgentModel(stopped.Id, stopped.Engine, resolveModel(stopped.Engine, *data.Model))
 	}
 	return rs.snapshot(), nil
 }

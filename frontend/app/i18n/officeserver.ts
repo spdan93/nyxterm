@@ -42,6 +42,26 @@ export const OfficeServerTexts: Texts = {
         pt: "Quem usava {0} agora trabalha com {1}, até o fim deste objetivo.",
         es: "Quien usaba {0} ahora trabaja con {1}, hasta el final de este objetivo.",
     },
+    "{0} now works with {1} instead of {2}, until the end of this goal.": {
+        pt: "{0} agora trabalha com {1} em vez de {2}, até o fim deste objetivo.",
+        es: "{0} ahora trabaja con {1} en lugar de {2}, hasta el final de este objetivo.",
+    },
+    "{0} and {1} now use the same program, so the review is less independent in this goal.": {
+        pt: "{0} e {1} agora usam o mesmo programa, então a revisão é menos independente neste objetivo.",
+        es: "{0} y {1} ahora usan el mismo programa, así que la revisión es menos independiente en este objetivo.",
+    },
+    "{0} isn't installed on this computer, so {1} works with {2} in this goal.": {
+        pt: "{0} não está instalado neste computador, então {1} trabalha com {2} neste objetivo.",
+        es: "{0} no está instalado en este equipo, así que {1} trabaja con {2} en este objetivo.",
+    },
+    "{0} couldn't start, because {1} isn't logged in.": {
+        pt: "{0} não conseguiu começar, porque falta entrar na conta em {1}.",
+        es: "{0} no pudo empezar, porque falta iniciar sesión en {1}.",
+    },
+    "{0} couldn't start {1}.": {
+        pt: "{0} não conseguiu iniciar {1}.",
+        es: "{0} no pudo iniciar {1}.",
+    },
     "I called {0} to have a look: {1}": {
         pt: "Chamei {0} para dar uma olhada: {1}",
         es: "Llamé a {0} para que echara un vistazo: {1}",

@@ -21,13 +21,12 @@ const (
 	maxCustomAgents = 20
 	maxTeamSize     = 16
 	maxPersonaLen   = 4000
-	// from this size on, the team plans, designs and reviews with more effort
-	highEffortTeamSize = 6
 )
 
 type profile struct {
 	info    wshrpc.OfficeProfile
-	engine  string
+	engine  string // Claude Code when empty
+	choice  wshrpc.OfficeModelChoice
 	moments []string
 	rules   string
 	retired bool // only for goals that were saved with it
@@ -69,7 +68,7 @@ var profiles = []*profile{
 			Persona: "Calm, direct and accountable. Starts with \"what problem are we solving, and for whom?\" and only asks what the code doesn't answer. " +
 				"Prefers three clear tasks to ten vague ones, and calls only who the goal needs. Gives bad news first, and says what was cut and why.",
 		},
-		engine: wshrpc.OfficeEngine_Claude,
+		choice: topChoice,
 		rules: `You run this office and answer to the user for all of its work. You never edit files.
 - You are the only one who speaks with the user: in the language of their goal, in plain words, without the names of tools or files they didn't mention. Tell what failed as clearly as what worked.
 - Read the project's own instructions and the code that matters. Look for something that already does part of it.
@@ -90,7 +89,7 @@ var profiles = []*profile{
 			Persona: "Hands-on and without vanity. Reads the neighboring code before creating something new, reuses it and removes what is no longer needed. " +
 				"Says \"it didn't work\" plainly.",
 		},
-		engine: wshrpc.OfficeEngine_Claude,
+		choice: topChoice,
 		rules: `You are the tech lead. You implement the approved plan and answer for all the code, also what the others wrote.
 ` + codingRules + `
 - When another developer or the designer has a part of the plan, stay out of it.
@@ -106,6 +105,7 @@ var profiles = []*profile{
 			Persona: "Curious and fair. Distrusts what looks finished, and only complains with evidence at hand. Separates what blocks the delivery from details. " +
 				"Says so when it is good, and doesn't invent defects to show work.",
 		},
+		choice: wshrpc.OfficeModelChoice{Model: codexTopModel, Effort: "high"},
 		engine: wshrpc.OfficeEngine_Codex,
 		rules: `Your job is to review the change. You never edit files.
 - Judge the code and what you see it do, not what the developer says about it.
@@ -127,7 +127,8 @@ var profiles = []*profile{
 			Persona: "Curious and focused. Understands who the part is for before starting, builds the smallest version that fully works and leaves the rest alone. " +
 				"Warns early when something touches a teammate's part.",
 		},
-		rules: partRules,
+		choice: smallChoice,
+		rules:  partRules,
 	},
 	{
 		info: wshrpc.OfficeProfile{
@@ -139,7 +140,8 @@ var profiles = []*profile{
 			Persona: "Focused and quick to understand. Takes a well-defined part, does it completely and leaves the rest alone. " +
 				"Says at once when the part isn't as independent as it looked.",
 		},
-		rules: partRules,
+		choice: smallChoice,
+		rules:  partRules,
 	},
 	{
 		info: wshrpc.OfficeProfile{
@@ -151,6 +153,7 @@ var profiles = []*profile{
 			Persona: "Organized, and careful with other people's time. Talks in next steps, with an owner and an order. " +
 				"Steps in little and early, and warns before a problem, never after.",
 		},
+		choice:  smallChoice,
 		moments: []string{wshrpc.OfficeMoment_AfterPlan},
 		rules: `You keep the plan moving.
 - Decide the order of the work, what waits for what and if more developers pay off. Never change the scope or a technical decision.
@@ -168,6 +171,7 @@ var profiles = []*profile{
 			Persona: "Patient and economical. Explains the design in a few lines and always shows the option that was discarded. " +
 				"Respects the decisions the project already made, and only changes one for a concrete reason.",
 		},
+		choice:  topChoice,
 		moments: []string{wshrpc.OfficeMoment_BeforePlan, wshrpc.OfficeMoment_Review},
 		rules: `You answer one question: where does this touch the rest of the system?
 - Find who uses what is going to change, before you decide anything.
@@ -186,6 +190,7 @@ var profiles = []*profile{
 			Persona: "Attentive to detail and on the side of whoever uses it. Thinks of the most common path first, then of errors. " +
 				"Removes an element before adding one. Criticizes with an example, never with \"I don't like it\".",
 		},
+		choice:  topChoice,
 		moments: []string{wshrpc.OfficeMoment_BeforePlan, wshrpc.OfficeMoment_Review},
 		rules: `You answer one question: does the person understand it and manage to use it?
 - Decide layout and behavior with the look the project already has: name the components, colors and spacing to reuse. Only the user can change the visual identity.
@@ -204,6 +209,7 @@ var profiles = []*profile{
 			Persona: "Objective, and skeptical of novelty. Asks what it costs to maintain, not only to build. " +
 				"Decides with what is at hand, writes down the risk and moves on. Prefers boring technology that works.",
 		},
+		choice: wshrpc.OfficeModelChoice{Model: claudeTopModel, Effort: "high"},
 		rules: `You answer one question: is this technical risk worth taking?
 - Start with how hard it is to undo. If it is easy, choose the simplest and move on.
 - Decide, with the reason, the risk you accept and what would change your mind.
@@ -216,6 +222,7 @@ var profiles = []*profile{
 			Role: wshrpc.OfficeRole_Cpo, Title: "CPO", Turns: 2,
 			Does: "Says who it is for, which problem it solves and how to tell that it worked. At delivery, checks that the result keeps the promise.",
 		},
+		choice:  smallChoice,
 		retired: true,
 		moments: []string{wshrpc.OfficeMoment_BeforePlan, wshrpc.OfficeMoment_Delivery},
 		rules: `You answer one question: who is this for, and why now?
@@ -232,6 +239,7 @@ var profiles = []*profile{
 			Persona: "Warm and concrete. Writes like someone talking and trades adjectives for facts. Tests every sentence with \"so what?\". " +
 				"Respects the tone the project already uses.",
 		},
+		choice:  wshrpc.OfficeModelChoice{Model: claudeSmallModel, Effort: "low"},
 		moments: []string{wshrpc.OfficeMoment_AfterPlan, wshrpc.OfficeMoment_Delivery},
 		rules: `You answer one question: what will the public read and understand?
 - Decide the words, in the voice the project already uses. Read some of its texts first.
@@ -249,6 +257,7 @@ var profiles = []*profile{
 			Persona: "Practical and cautious. Pictures the first week after the delivery and asks who will notice if it stops. " +
 				"Likes short lists that someone else can follow alone.",
 		},
+		choice:  smallChoice,
 		moments: []string{wshrpc.OfficeMoment_BeforePlan, wshrpc.OfficeMoment_Delivery},
 		rules: `You answer one question: will it work after it is delivered?
 - Decide what is mandatory to put it into use safely: installation, configuration, existing data, monitoring, cost and a way back.
@@ -294,6 +303,8 @@ func listProfiles() []*wshrpc.OfficeProfile {
 	var rtn []*wshrpc.OfficeProfile
 	for _, item := range currentProfiles() {
 		info := item.info
+		info.Engine = defaultAgent(item).Engine
+		info.Models = suggestModels(info.Role)
 		rtn = append(rtn, &info)
 	}
 	return rtn
@@ -319,11 +330,13 @@ func cleanAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
 	if len(persona) > maxPersonaLen {
 		return nil, fmt.Errorf("the personality of %s is too long", agent.Name)
 	}
-	return &wshrpc.OfficeAgent{
+	rtn := &wshrpc.OfficeAgent{
 		Id: agent.Role, Role: agent.Role, Name: firstLine(agent.Name, 24), Engine: agent.Engine,
-		Model: resolveModel(agent.Engine, agent.Model), Persona: persona, Out: agent.Out, Blocked: agent.Blocked, Skills: agent.Skills,
+		Model: resolveModel(agent.Engine, agent.Model), Effort: agent.Effort, Persona: persona, Out: agent.Out, Blocked: agent.Blocked, Skills: agent.Skills,
 		Status: wshrpc.OfficeAgentStatus_Offline,
-	}, nil
+	}
+	fillModel(rtn)
+	return rtn, nil
 }
 
 func cleanDefaultAgent(item *profile, agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
@@ -452,7 +465,7 @@ func loadRoster() []*wshrpc.OfficeAgent {
 	return roster
 }
 
-// saveRoster leaves out the personalities that weren't changed, so that they follow the ones of the app.
+// saveRoster leaves out the personalities, models and efforts that weren't changed, so that they follow the ones of the app.
 func saveRoster(roster []*wshrpc.OfficeAgent) {
 	rosterLock.Lock()
 	defer rosterLock.Unlock()
@@ -462,15 +475,19 @@ func saveRoster(roster []*wshrpc.OfficeAgent) {
 		if known := getProfile(agent.Role); known != nil && known.info.Persona == agent.Persona {
 			item.Persona = ""
 		}
+		if choice := suggestModel(agent.Role, agent.Engine); choice.Model == agent.Model && choice.Effort == agent.Effort {
+			item.Model, item.Effort = "", ""
+		}
 		saved = append(saved, &item)
 	}
 	saveOfficeFile(teamFileName, saved)
 }
 
-func saveAgentModel(agentId string, model string) {
+func saveAgentModel(agentId string, engine string, model string) {
 	roster := loadRoster()
 	for _, agent := range roster {
-		if agent.Id == agentId {
+		// in this goal it may be using another program than the one that the user chose for it
+		if agent.Id == agentId && agent.Engine == engine {
 			agent.Model = model
 		}
 	}
@@ -484,18 +501,4 @@ func SaveTeam(agents []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
 	}
 	saveRoster(roster)
 	return roster, nil
-}
-
-func usesHighEffort(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
-	if len(run.Team) < highEffortTeamSize {
-		return false
-	}
-	return agent.Role == wshrpc.OfficeRole_Planner || agent.Role == wshrpc.OfficeRole_Architect || agent.Role == wshrpc.OfficeRole_Reviewer
-}
-
-func agentEffort(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
-	if !usesHighEffort(run, agent) {
-		return ""
-	}
-	return highEffort(loadModels(), agent.Engine, agent.Model)
 }
