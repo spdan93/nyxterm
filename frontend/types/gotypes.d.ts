@@ -1246,6 +1246,13 @@ declare global {
         memorybytes?: number;
     };
 
+    // wshrpc.OfficeCheck
+    type OfficeCheck = {
+        criterion: number;
+        result: string;
+        evidence: string;
+    };
+
     // wshrpc.OfficeEngineModels
     type OfficeEngineModels = {
         version?: string;
@@ -1393,6 +1400,7 @@ declare global {
         attempt: number;
         approved: boolean;
         summary: string;
+        checks?: OfficeCheck[];
         issues?: string[];
         overruled?: boolean;
     };

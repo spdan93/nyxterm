@@ -270,7 +270,7 @@ func makePlanSection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		title = "# Proposed plan"
 	}
 	return fmt.Sprintf("%s\n%s\n\nTasks:\n%s\n\nAcceptance criteria:\n%s", title, run.Plan.Summary,
-		numberedList(run.Plan.Tasks), bulletList(run.Plan.Criteria))
+		numberedList(run.Plan.Tasks), numberedList(run.Plan.Criteria))
 }
 
 // makeSplitSection tells each developer which tasks are theirs.
@@ -385,7 +385,7 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 			}
 			sections = append(sections, text)
 		}
-		do = "Review the change, then call submit_review."
+		do = "Review the change, then call submit_review with one check for each acceptance criterion, by its number."
 	}
 	if run.Feedback != "" {
 		title := "# Read this first: what changed since your last turn\n"

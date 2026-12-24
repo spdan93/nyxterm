@@ -521,22 +521,25 @@ const (
 	Tool_ReplyUser     = "reply_user"
 )
 
+var checkResults = []string{wshrpc.OfficeCheck_Met, wshrpc.OfficeCheck_NotMet, wshrpc.OfficeCheck_Unsure}
+
 const endTurnNote = " End your turn now; you'll get a message here if there is more to do."
 
 type toolArgs struct {
-	Summary  string   `json:"summary"`
-	Tasks    []string `json:"tasks"`
-	Criteria []string `json:"criteria"`
-	Approved *bool    `json:"approved"`
-	Issues   []string `json:"issues"`
-	Question string   `json:"question"`
-	Skip     []string `json:"skip"`
-	Decision string   `json:"decision"`
-	Verdict  string   `json:"verdict"`
-	Notes    []string `json:"notes"`
-	Document string   `json:"document"`
-	To       string   `json:"to"`
-	Text     string   `json:"text"`
+	Summary  string                `json:"summary"`
+	Tasks    []string              `json:"tasks"`
+	Criteria []string              `json:"criteria"`
+	Approved *bool                 `json:"approved"`
+	Issues   []string              `json:"issues"`
+	Question string                `json:"question"`
+	Skip     []string              `json:"skip"`
+	Decision string                `json:"decision"`
+	Verdict  string                `json:"verdict"`
+	Notes    []string              `json:"notes"`
+	Document string                `json:"document"`
+	Checks   []*wshrpc.OfficeCheck `json:"checks"`
+	To       string                `json:"to"`
+	Text     string                `json:"text"`
 	// the user asked for something that nobody can take now
 	NeedsWork bool `json:"needswork"`
 	// numbers of the plan's tasks for a second developer
@@ -563,6 +566,37 @@ func findSkipped(run *wshrpc.OfficeRun, ids []string) []string {
 		}
 	}
 	return rtn
+}
+
+// cleanChecks makes sure that the reviewer looked at every criterion, so an approval always comes with its evidence.
+func cleanChecks(run *wshrpc.OfficeRun, checks []*wshrpc.OfficeCheck, approved bool) ([]*wshrpc.OfficeCheck, error) {
+	if run.Plan == nil {
+		return nil, nil
+	}
+	rtn := make([]*wshrpc.OfficeCheck, len(run.Plan.Criteria))
+	for _, check := range checks {
+		if check == nil || check.Criterion < 1 || check.Criterion > len(rtn) {
+			return nil, fmt.Errorf("each check needs the number of a criterion, from 1 to %d", len(rtn))
+		}
+		if rtn[check.Criterion-1] != nil {
+			return nil, fmt.Errorf("criterion %d is there twice", check.Criterion)
+		}
+		if !slices.Contains(checkResults, check.Result) {
+			return nil, fmt.Errorf("the result of criterion %d must be \"met\", \"notmet\" or \"unsure\"", check.Criterion)
+		}
+		evidence := strings.TrimSpace(check.Evidence)
+		if evidence == "" {
+			return nil, fmt.Errorf("criterion %d needs evidence: what you ran or read, and what it showed", check.Criterion)
+		}
+		if approved && check.Result == wshrpc.OfficeCheck_NotMet {
+			return nil, fmt.Errorf("criterion %d isn't met, so the work can't be approved. Ask for the fix in issues", check.Criterion)
+		}
+		rtn[check.Criterion-1] = &wshrpc.OfficeCheck{Criterion: check.Criterion, Result: check.Result, Evidence: evidence}
+	}
+	if missing := slices.Index(rtn, nil); missing >= 0 {
+		return nil, fmt.Errorf("criterion %d has no check. Send one for each of the %d criteria", missing+1, len(rtn))
+	}
+	return rtn, nil
 }
 
 // CallTool handles what an agent sends through its MCP tools. Errors go back to the agent as text it can act on.
@@ -670,6 +704,10 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 		review := &wshrpc.OfficeReview{Attempt: run.Attempt, Approved: *args.Approved, Summary: args.Summary, Issues: cleanList(args.Issues)}
 		if !review.Approved && len(review.Issues) == 0 {
 			return "", nil, fmt.Errorf("list at least one issue when you don't approve")
+		}
+		var err error
+		if review.Checks, err = cleanChecks(run, args.Checks, review.Approved); err != nil {
+			return "", nil, err
 		}
 		kind := logGood
 		if !review.Approved {

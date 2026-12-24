@@ -84,7 +84,11 @@ func playTurn(rs *runState, id string, args *toolArgs) error {
 		if args == nil {
 			args = &toolArgs{Summary: "fine", Approved: &yes}
 		}
-		if err := callTool(rs, id, Tool_SubmitReview, *args); err != nil {
+		review := *args
+		for idx := range rs.run.Plan.Criteria {
+			review.Checks = append(review.Checks, &wshrpc.OfficeCheck{Criterion: idx + 1, Result: wshrpc.OfficeCheck_Unsure, Evidence: "read it"})
+		}
+		if err := callTool(rs, id, Tool_SubmitReview, review); err != nil {
 			return err
 		}
 		rs.applyReview(rs.run, &wshrpc.OfficeReview{Approved: *args.Approved, Summary: args.Summary, Issues: args.Issues}, "tree")

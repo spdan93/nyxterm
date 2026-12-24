@@ -52,6 +52,10 @@ const (
 	OfficeVerdict_Ok      = "ok"
 	OfficeVerdict_Block   = "block"
 	OfficeVerdict_Nothing = "nothing" // the goal doesn't touch this specialist's subject
+
+	OfficeCheck_Met    = "met"
+	OfficeCheck_NotMet = "notmet"
+	OfficeCheck_Unsure = "unsure" // couldn't be checked, so the user is told
 )
 
 // what an agent on turn is there for
@@ -348,12 +352,20 @@ type OfficeTestResult struct {
 	DurationMs int64  `json:"durationms"`
 }
 
+// OfficeCheck is what the reviewer found out about one acceptance criterion.
+type OfficeCheck struct {
+	Criterion int    `json:"criterion"` // number in the plan, starting at 1
+	Result    string `json:"result"`
+	Evidence  string `json:"evidence"`
+}
+
 type OfficeReview struct {
-	Attempt   int      `json:"attempt"`
-	Approved  bool     `json:"approved"`
-	Summary   string   `json:"summary"`
-	Issues    []string `json:"issues,omitempty"`
-	Overruled bool     `json:"overruled,omitempty"`
+	Attempt   int            `json:"attempt"`
+	Approved  bool           `json:"approved"`
+	Summary   string         `json:"summary"`
+	Checks    []*OfficeCheck `json:"checks,omitempty"` // one for each acceptance criterion, in order
+	Issues    []string       `json:"issues,omitempty"`
+	Overruled bool           `json:"overruled,omitempty"`
 }
 
 type OfficeQuestion struct {

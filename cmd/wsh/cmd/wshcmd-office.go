@@ -194,7 +194,15 @@ func getOfficeTools(role string, isLead bool) []map[string]any {
 		tools = append(tools, makeOfficeTool("submit_review", "Hand in your review.", false, map[string]any{
 			"approved": map[string]any{"type": "boolean", "description": "true only if every acceptance criterion is met"},
 			"summary":  str("Your conclusion in one or two sentences"),
-			"issues":   list("What must be fixed: file, problem and fix. Required when not approved"),
+			"checks": map[string]any{"type": "array", "description": "One for each acceptance criterion", "items": map[string]any{
+				"type": "object", "required": []string{"criterion", "result", "evidence"}, "properties": map[string]any{
+					"criterion": map[string]any{"type": "integer", "description": "The criterion's number"},
+					"result": map[string]any{"type": "string", "enum": []string{wshrpc.OfficeCheck_Met, wshrpc.OfficeCheck_NotMet, wshrpc.OfficeCheck_Unsure},
+						"description": "unsure when it can't be checked here, and the user is told"},
+					"evidence": str("In the language of the goal, one sentence: what you ran or read, and what it showed"),
+				},
+			}},
+			"issues": list("What must be fixed: file, problem and fix. Required when not approved"),
 		}))
 	default:
 		tools = append(tools, opinionTool())

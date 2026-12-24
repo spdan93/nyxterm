@@ -27,7 +27,9 @@ function decide(last, dir) {
         numReviews++;
         const approved = numReviews > 1;
         const issues = approved ? [] : ["sum.js: say what it does"];
-        return { tool: "submit_review", input: { approved, summary: approved ? "All good." : "Almost.", issues } };
+        const checks = [{ criterion: 1, result: "met", evidence: "node -e printed 4." }];
+        const summary = approved ? "All good." : "Almost.";
+        return { tool: "submit_review", input: { approved, summary, checks, issues } };
     }
     return { text: "ok" };
 }

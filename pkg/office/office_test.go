@@ -370,3 +370,43 @@ func TestFindCodexError(t *testing.T) {
 		t.Errorf("normal text was taken as an error: %q", got)
 	}
 }
+
+func TestReviewNeedsEvidenceForEachCriterion(t *testing.T) {
+	yes, no := true, false
+	check := func(number int, result string) *wshrpc.OfficeCheck {
+		return &wshrpc.OfficeCheck{Criterion: number, Result: result, Evidence: "ran it"}
+	}
+	met, notMet, unsure := wshrpc.OfficeCheck_Met, wshrpc.OfficeCheck_NotMet, wshrpc.OfficeCheck_Unsure
+	cases := []struct {
+		name     string
+		approved *bool
+		checks   []*wshrpc.OfficeCheck
+		ok       bool
+	}{
+		{"no checks", &yes, nil, false},
+		{"one is missing", &yes, []*wshrpc.OfficeCheck{check(1, met)}, false},
+		{"twice the same", &yes, []*wshrpc.OfficeCheck{check(1, met), check(1, met)}, false},
+		{"unknown criterion", &yes, []*wshrpc.OfficeCheck{check(1, met), check(3, met)}, false},
+		{"unknown result", &yes, []*wshrpc.OfficeCheck{check(1, met), check(2, "maybe")}, false},
+		{"without evidence", &yes, []*wshrpc.OfficeCheck{check(1, met), {Criterion: 2, Result: met, Evidence: " "}}, false},
+		{"approved with one not met", &yes, []*wshrpc.OfficeCheck{check(1, met), check(2, notMet)}, false},
+		{"approved with one unsure", &yes, []*wshrpc.OfficeCheck{check(2, unsure), check(1, met)}, true},
+		{"rejected", &no, []*wshrpc.OfficeCheck{check(1, met), check(2, notMet)}, true},
+	}
+	for _, tc := range cases {
+		rs := makeTestRun(t, wshrpc.OfficeStage_Reviewing)
+		rs.run.Plan = &wshrpc.OfficePlan{Summary: "plan", Tasks: []string{"a"}, Criteria: []string{"b", "c"}}
+		setTurn(rs, wshrpc.OfficeRole_Reviewer)
+		args := toolArgs{Summary: "done", Approved: tc.approved, Checks: tc.checks}
+		if !*tc.approved {
+			args.Issues = []string{"fix c"}
+		}
+		if err := callTool(rs, wshrpc.OfficeRole_Reviewer, Tool_SubmitReview, args); (err == nil) != tc.ok {
+			t.Errorf("%s: got %v", tc.name, err)
+		}
+	}
+	checks, err := cleanChecks(&wshrpc.OfficeRun{Plan: &wshrpc.OfficePlan{Criteria: []string{"b", "c"}}}, []*wshrpc.OfficeCheck{check(2, unsure), check(1, met)}, true)
+	if err != nil || checks[0].Criterion != 1 || checks[1].Result != unsure {
+		t.Fatalf("the checks aren't in the order of the plan: %v %v", checks, err)
+	}
+}

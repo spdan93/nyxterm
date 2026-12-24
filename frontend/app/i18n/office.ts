@@ -463,4 +463,9 @@ export const OfficeTexts: Texts = {
             pt: "Encerrar este objetivo? Depois disso não dá para retomar. Os agentes fecham, e o trabalho inacabado fica guardado na branch do escritório.",
             es: "¿Terminar este objetivo? Después no se puede reanudar. Los agentes se cierran y el trabajo sin terminar se guarda en la rama de la oficina.",
         },
+
+    // what the reviewer found out about each criterion
+    Met: { pt: "Atendido", es: "Cumplido" },
+    "Not met": { pt: "Não atendido", es: "No cumplido" },
+    "Couldn't be checked": { pt: "Não deu para conferir", es: "No se pudo comprobar" },
 };

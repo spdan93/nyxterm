@@ -715,6 +715,34 @@ const Opinions = ({ run }: { run: OfficeRun }) => {
     );
 };
 
+const CheckMarks: Record<string, { icon: string; color: string; label: string }> = {
+    met: { icon: "fa-check", color: "text-[#76c266]", label: "Met" },
+    notmet: { icon: "fa-xmark", color: "text-error", label: "Not met" },
+    unsure: { icon: "fa-question", color: "text-warning", label: "Couldn't be checked" },
+};
+
+const CheckList = ({ run, checks }: { run: OfficeRun; checks: OfficeCheck[] }) => (
+    <ul className="flex flex-col gap-1">
+        {checks.map((check) => {
+            const mark = CheckMarks[check.result];
+            return (
+                <li key={check.criterion} className="flex gap-2">
+                    <i
+                        role="img"
+                        aria-label={t(mark.label)}
+                        title={t(mark.label)}
+                        className={cn("fa-solid mt-1 w-3 shrink-0 text-center text-xs", mark.icon, mark.color)}
+                    />
+                    <span className="min-w-0">
+                        {run.plan?.criteria?.[check.criterion - 1]}
+                        <span className="block text-xs text-muted">{check.evidence}</span>
+                    </span>
+                </li>
+            );
+        })}
+    </ul>
+);
+
 const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const diff = jotai.useAtomValue(model.diffAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
@@ -767,6 +795,7 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                                 {t(review.approved ? "Approved" : "Changes requested")}
                             </span>
                             : {review.summary}
+                            {review.checks?.length > 0 && <CheckList run={run} checks={review.checks} />}
                             {review.issues?.length > 0 && (
                                 <ul className="list-disc pl-5">
                                     {review.issues.map((issue, i) => (
@@ -942,10 +971,16 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             },
             onSent
         );
+    const checks = run.reviews?.at(-1)?.checks;
     const hasWork = run.stage === "planapproval" || run.stage === "delivery" || run.stage === "blocked";
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
             <div className="max-h-72 overflow-y-auto whitespace-pre-wrap select-text">{ask.text}</div>
+            {ask.key === "delivery" && checks?.length > 0 && (
+                <div className="max-h-60 overflow-y-auto select-text">
+                    <CheckList run={run} checks={checks} />
+                </div>
+            )}
             {hasWork && (
                 <button
                     className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
