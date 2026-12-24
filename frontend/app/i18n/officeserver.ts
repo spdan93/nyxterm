@@ -340,9 +340,9 @@ export const OfficeServerTexts: Texts = {
             pt: "Confere cada critério e depois tenta quebrar o resultado: valores vazios, erros, permissões, segurança, comportamento antigo.",
             es: "Comprueba cada criterio y luego intenta romper el resultado: valores vacíos, errores, permisos, seguridad, comportamiento anterior.",
         },
-    "An approval, or a list of problems with file, evidence and fix": {
-        pt: "Uma aprovação, ou uma lista de problemas com arquivo, evidência e correção",
-        es: "Una aprobación, o una lista de problemas con archivo, evidencia y corrección",
+    "Evidence for each criterion, and an approval or a list of problems with file and fix": {
+        pt: "Prova para cada critério, e uma aprovação ou uma lista de problemas com arquivo e correção",
+        es: "Prueba para cada criterio, y una aprobación o una lista de problemas con archivo y corrección",
     },
     "Edits code or rejects as a matter of taste": {
         pt: "Altera código ou rejeita por gosto pessoal",
@@ -403,10 +403,10 @@ export const OfficeServerTexts: Texts = {
         pt: "Se precisa explicar, não está pronto",
         es: "Si hay que explicarlo, no está listo",
     },
-    "Defines the flow, the words on the screen and every state: empty, loading, error and small screens. In the review, opens the finished screen and compares.":
+    "Defines the flow, the words on the screen and every state: empty, loading, error and small screens. Makes sure it works with the keyboard. In the review, opens the finished screen and compares.":
         {
-            pt: "Define o fluxo, as palavras na tela e cada estado: vazio, carregando, erro e telas pequenas. Na revisão, abre a tela pronta e compara.",
-            es: "Define el flujo, las palabras de la pantalla y cada estado: vacío, cargando, error y pantallas pequeñas. En la revisión, abre la pantalla terminada y compara.",
+            pt: "Define o fluxo, as palavras na tela e cada estado: vazio, carregando, erro e telas pequenas. Garante que funciona pelo teclado. Na revisão, abre a tela pronta e compara.",
+            es: "Define el flujo, las palabras de la pantalla y cada estado: vacío, cargando, error y pantallas pequeñas. Se asegura de que funcione con el teclado. En la revisión, abre la pantalla terminada y compara.",
         },
     "A screen specification, and a visual check at the end": {
         pt: "Uma especificação da tela, e uma conferência visual no final",
