@@ -25,7 +25,7 @@ func makeBench(roster []*wshrpc.OfficeAgent, engines map[string]bool, suggest bo
 	lead := roster[leadIdx]
 	var rtn []*wshrpc.OfficeAgent
 	for _, agent := range roster {
-		if isCore(agent.Role) || (isOnCall(agent.Role) && agent.Out) || (!isOnCall(agent.Role) && (!suggest || agent.Blocked)) {
+		if isCore(agent.Role) || (suggest && agent.Blocked) || (!suggest && (!isOnCall(agent.Role) || agent.Out)) {
 			continue
 		}
 		member := *agent

@@ -6,6 +6,7 @@
 package office
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -221,11 +222,20 @@ func TestTheManagerOnlyComesForManyParts(t *testing.T) {
 func TestABlockedAgentIsntSuggested(t *testing.T) {
 	roster := defaultRoster()
 	for _, agent := range roster {
-		agent.Blocked = agent.Id == "designer" || agent.Id == "manager"
+		agent.Blocked = agent.Id == "designer" || agent.Id == "thirddev"
+		agent.Out = agent.Id == "developer"
 	}
 	for _, agent := range makeBench(roster, map[string]bool{"claude": true}, true) {
 		if agent.Blocked {
 			t.Fatalf("%s can still be called", agent.Name)
 		}
+	}
+	// what was picked by hand doesn't count when the main agent suggests, and the other way around
+	engines := map[string]bool{"claude": true}
+	if !slices.ContainsFunc(makeBench(roster, engines, true), func(agent *wshrpc.OfficeAgent) bool { return agent.Id == "developer" }) {
+		t.Fatal("the second developer can't be called")
+	}
+	if bench := makeBench(roster, engines, false); len(bench) != 1 || bench[0].Id != "thirddev" {
+		t.Fatalf("%d on the bench", len(bench))
 	}
 }

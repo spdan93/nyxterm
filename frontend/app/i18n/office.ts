@@ -567,7 +567,6 @@ export const OfficeTexts: Texts = {
         pt: "Abrir o relatório completo, com as mudanças e os testes",
         es: "Abrir el informe completo, con los cambios y las pruebas",
     },
-    "Isn't called": { pt: "Não é chamado", es: "No se llama" },
     Always: { pt: "Sempre", es: "Siempre" },
     "If needed": { pt: "Se precisar", es: "Si hace falta" },
     "{0} decides": { pt: "{0} decide", es: "{0} decide" },

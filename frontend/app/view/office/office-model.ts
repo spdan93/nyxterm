@@ -224,7 +224,7 @@ export class OfficeViewModel implements ViewModel {
         const { team } = globalStore.get(this.formAtom);
         this.setTeam(
             team.map((agent) =>
-                isCore(agent) || isOnCall(agent) ? agent : { ...agent, out: !roles.includes(agent.role) }
+                isCore(agent) ? agent : { ...agent, out: !isOnCall(agent) && !roles.includes(agent.role) }
             )
         );
         this.updateForm({ suggestteam: false });
