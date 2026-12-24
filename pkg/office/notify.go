@@ -1,0 +1,122 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package office
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/spdan93/nyxterm/pkg/panichandler"
+	"github.com/spdan93/nyxterm/pkg/wconfig"
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
+	"github.com/spdan93/nyxterm/pkg/wshutil"
+)
+
+// A goal can take an hour, so the user leaves. The system tells them when the office can't go on without them. This
+// comes from here and not from the screen, which isn't loaded while its tab is in the background for long.
+
+const (
+	notify_Question = "question"
+	notify_Plan     = "plan"
+	notify_Hire     = "hire"
+	notify_Delivery = "delivery"
+	notify_Blocked  = "blocked"
+	notify_Stopped  = "stopped"
+
+	maxNotifyGoalLen = 80
+)
+
+var notifyByStage = map[string]string{
+	wshrpc.OfficeStage_PlanApproval: notify_Plan,
+	wshrpc.OfficeStage_Hiring:       notify_Hire,
+	wshrpc.OfficeStage_Delivery:     notify_Delivery,
+	wshrpc.OfficeStage_Blocked:      notify_Blocked,
+}
+
+// The other texts of the office are translated by its screen, but nothing is on screen here.
+var notifyTexts = map[string]map[string]string{
+	"en": {
+		notify_Question: "The team has a question for you",
+		notify_Plan:     "The plan is ready for you to approve",
+		notify_Hire:     "The team asks for a second developer",
+		notify_Delivery: "The work is ready for you to approve",
+		notify_Blocked:  "The team is stuck and needs your decision",
+		notify_Stopped:  "The work stopped and needs you",
+	},
+	"pt": {
+		notify_Question: "A equipe tem uma pergunta para você",
+		notify_Plan:     "O plano está pronto para você aprovar",
+		notify_Hire:     "A equipe pede um segundo desenvolvedor",
+		notify_Delivery: "O trabalho está pronto para você aprovar",
+		notify_Blocked:  "A equipe travou e precisa da sua decisão",
+		notify_Stopped:  "O trabalho parou e precisa de você",
+	},
+	"es": {
+		notify_Question: "El equipo tiene una pregunta para ti",
+		notify_Plan:     "El plan está listo para que lo apruebes",
+		notify_Hire:     "El equipo pide un segundo desarrollador",
+		notify_Delivery: "El trabajo está listo para que lo apruebes",
+		notify_Blocked:  "El equipo está atascado y necesita tu decisión",
+		notify_Stopped:  "El trabajo se detuvo y te necesita",
+	},
+}
+
+// getNeed returns what the user has to do now, or nothing. The second value tells apart two needs of the same kind.
+func getNeed(run *wshrpc.OfficeRun) (string, string) {
+	if run.Parked || isFinishedStage(run.Stage) || run.Stopped == wshrpc.OfficeStopped_User {
+		return "", ""
+	}
+	if run.Interrupted != "" {
+		return notify_Stopped, run.Interrupted
+	}
+	if len(run.Questions) > 0 {
+		last := run.Questions[len(run.Questions)-1]
+		return notify_Question, last.AgentId + last.Text
+	}
+	if agent := stoppedAgent(run); agent != nil {
+		return notify_Stopped, agent.Id
+	}
+	return notifyByStage[run.Stage], ""
+}
+
+func getNeedKey(run *wshrpc.OfficeRun) string {
+	kind, detail := getNeed(run)
+	return kind + detail
+}
+
+func (rs *runState) checkNeed_nolock() {
+	kind, _ := getNeed(rs.run)
+	key := getNeedKey(rs.run)
+	if key == rs.needKey {
+		return
+	}
+	rs.needKey = key
+	if kind != "" {
+		go tellUser(kind, rs.run.TabId, firstLine(rs.run.Goal, maxNotifyGoalLen))
+	}
+}
+
+func makeNotification(kind string, lang string, tabId string, goal string) wshrpc.WaveNotificationOptions {
+	texts := notifyTexts[lang]
+	if texts == nil {
+		texts = notifyTexts["en"]
+	}
+	return wshrpc.WaveNotificationOptions{Title: "NyxTerm Office", Body: fmt.Sprintf("%s: %s", texts[kind], goal), TabId: tabId, OnlyAway: true}
+}
+
+func tellUser(kind string, tabId string, goal string) {
+	defer func() {
+		panichandler.PanicHandler("office:tellUser", recover())
+	}()
+	settings := wconfig.GetWatcher().GetFullConfig().Settings
+	if settings.TermNotify != nil && !*settings.TermNotify {
+		return
+	}
+	options := makeNotification(kind, settings.AppLanguage, tabId, goal)
+	err := wshclient.NotifyCommand(wshclient.GetBareRpcClient(), options, &wshrpc.RpcOpts{Route: wshutil.ElectronRoute, NoResponse: true})
+	if err != nil {
+		log.Printf("[office] couldn't notify the user: %v\n", err)
+	}
+}

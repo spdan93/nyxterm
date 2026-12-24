@@ -455,6 +455,8 @@ type WaveNotificationOptions struct {
 	Body   string `json:"body,omitempty"`
 	Silent bool   `json:"silent,omitempty"`
 	TabId  string `json:"tabid,omitempty"`
+	// leaves the user alone when they are looking at the tab
+	OnlyAway bool `json:"onlyaway,omitempty"`
 }
 
 type VDomUrlRequestData struct {

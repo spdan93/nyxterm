@@ -362,7 +362,7 @@ export const AppCommands: AppCommand[] = [
         label: "Agent notifications",
         category: "Terminal",
         description:
-            "When an agent finishes or asks for permission (OSC 9/777/99 or a bell) and you are not looking at it, the tab gets a badge and the system shows a notification. Settings: term:notify, term:bellnotify.",
+            "When an agent finishes or asks for permission (OSC 9/777/99 or a bell) and you are not looking at it, the tab gets a badge and the system shows a notification. The Office also tells you when it needs you. Settings: term:notify, term:bellnotify.",
     },
 
     // Windows & workspaces

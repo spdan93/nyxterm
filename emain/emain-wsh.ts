@@ -38,6 +38,10 @@ export class ElectronWshClientType extends WshClient {
     }
 
     async handle_notify(rh: RpcResponseHelper, notificationOptions: WaveNotificationOptions) {
+        const shownIn = notificationOptions.onlyaway ? getWaveWindowByTabId(notificationOptions.tabid) : null;
+        if (shownIn?.isFocused() && shownIn.activeTabView?.waveTabId === notificationOptions.tabid) {
+            return;
+        }
         const notification = new Notification({
             title: notificationOptions.title,
             body: notificationOptions.body,

@@ -83,6 +83,7 @@ type runState struct {
 	stageCtx    context.Context
 	stageCancel context.CancelFunc
 	launches    int
+	needKey     string // what the user was last told that the office needs
 	// terminals that are being closed
 	closing sync.WaitGroup
 
@@ -143,6 +144,7 @@ func (m *manager) loadRuns() {
 		}
 		rs := makeRunState(&run)
 		rs.markRestarted()
+		rs.needKey = getNeedKey(rs.run)
 		m.runs[run.RunId] = rs
 	}
 }
@@ -343,6 +345,7 @@ func (rs *runState) lockedUpdate(epoch int, fn func(run *wshrpc.OfficeRun) (effe
 		return nil, 0, err
 	}
 	rs.saveAndPublish_nolock()
+	rs.checkNeed_nolock()
 	return eff, rs.epoch, nil
 }
 

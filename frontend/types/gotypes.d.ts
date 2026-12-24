@@ -2137,6 +2137,7 @@ declare global {
         body?: string;
         silent?: boolean;
         tabid?: string;
+        onlyaway?: boolean;
     };
 
     // waveobj.WaveObj

@@ -22,6 +22,7 @@ const SameEverywhere = [
     "CPO",
     "CMO",
     "COO",
+    "NyxTerm Office",
 ];
 
 function readSources(dir: string, pattern: RegExp): string {
