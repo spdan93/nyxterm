@@ -2,6 +2,18 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [1.1.0] - 2026-12-24
+
+- Office: a team of coding agents that works on a goal inside NyxTerm. You write the goal, approve the plan and approve the delivery. The agents plan, write the code, run the project's tests and review the change on a separate copy of the project, and the result is a commit on its own branch. Nothing is merged or pushed.
+- The team has at least a planner, a developer and a reviewer. Project Manager, CTO, CMO, COO, CPO, Architect and UI/UX designer can join, and you can edit every profile or create your own agents. Up to 8 agents work at the same time.
+- A second developer can join when part of the work is independent, on another copy of the project. The office puts both parts together before the tests.
+- Chat with the team during the work and after the delivery, and read the notes that agents leave for each other.
+- Stop everything, resume later with the same conversations, and go back to earlier goals from the lobby.
+- A meter shows tokens, time, memory, plan usage and the equivalent API cost, with an optional cost limit for each goal.
+- Agents run in Claude Code, Codex or OpenCode, always the official program with your own login. "Find models" lists the models of each one.
+- Autonomous mode is chosen for each goal. Claude Code reviews each command itself and Codex stays in its sandbox.
+- Language in Settings: English, Portuguese or Spanish. The Office is translated; the rest of the app follows in a later version.
+
 ## [1.0.0] - 2026-12-17
 
 - First stable release.
