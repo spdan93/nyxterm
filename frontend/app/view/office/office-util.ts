@@ -47,6 +47,11 @@ const MomentSteps: Record<string, string> = {
     direction: "build",
 };
 
+// The ones who are always there.
+export function isCore(agent: OfficeAgent): boolean {
+    return agent.role in RoleTitles;
+}
+
 // Developers who only come when the plan has a part for them.
 export function isOnCall(agent: OfficeAgent): boolean {
     return agent.role === "developer" || agent.role === "thirddev";
@@ -93,7 +98,7 @@ export function countTurns(team: OfficeAgent[], profiles: OfficeProfile[]): numb
 
 export function matchesPreset(team: OfficeAgent[], preset: TeamPreset): boolean {
     return team.every((agent) => {
-        const isFixed = agent.role in RoleTitles || isOnCall(agent);
+        const isFixed = isCore(agent) || isOnCall(agent);
         return isFixed || !agent.out === preset.roles.includes(agent.role);
     });
 }

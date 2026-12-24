@@ -4,7 +4,7 @@ Each `## [version]` section becomes the notes of the GitHub release for that tag
 
 ## [Unreleased]
 
-- Office: ClaudIA (CEO - Product Owner - Planner) runs the office and is the only one who speaks with you. She suggests who else each goal needs, and you confirm or change it.
+- Office: ClaudIA (CEO - Product Owner - Planner) runs the office and is the only one who speaks with you. She suggests who else each goal needs, and you confirm or change it. Each card says who is always there, who comes if needed and who she decides about, and you can block anyone you don't want called.
 - Office: the tech lead can have up to two more developers and the frontend designer building at the same time, each on a separate copy of the project. The plan shows who does what. The project manager only joins when three or more build at once.
 - Office: every goal ends with a complete report: what was done, how to try it, the decisions the team made and what was left out, next to the tests, cost and time. ClaudIA stays to answer your questions.
 - Office: only the tech lead can use subagents, and agents write to each other in short English to save tokens.

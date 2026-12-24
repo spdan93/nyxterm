@@ -15,6 +15,7 @@ import {
     findModel,
     getAgentLook,
     getAgentTitle,
+    isCore,
     isOnCall,
     matchesPreset,
     MomentLabels,
@@ -23,21 +24,26 @@ import {
 
 const CustomMoments = ["beforeplan", "review", "delivery"];
 
-const MemberCard = ({
-    model,
-    agent,
-    profile,
-}: {
-    model: OfficeViewModel;
-    agent: OfficeAgent;
-    profile: OfficeProfile;
-}) => {
+function getPresence(agent: OfficeAgent, isSuggested: boolean, mainName: string): string {
+    if (isCore(agent)) {
+        return t("Always");
+    }
+    if (isOnCall(agent)) {
+        return t(agent.out ? "Isn't called" : "If needed");
+    }
+    if (!isSuggested) {
+        return "";
+    }
+    return agent.blocked ? t("Isn't called") : t("{0} decides", mainName);
+}
+
+const MemberCard = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => {
     const [edited, setEdited] = jotai.useAtom(model.editedAgentAtom);
     const engineModels = jotai.useAtomValue(model.modelsAtom)?.engines?.[agent.engine];
-    const { suggestteam } = jotai.useAtomValue(model.formAtom);
+    const { suggestteam, team } = jotai.useAtomValue(model.formAtom);
     const isEdited = edited === agent.id;
-    const onCall = isOnCall(agent);
-    const isSuggested = suggestteam && !profile?.core && !onCall;
+    const presence = getPresence(agent, suggestteam, team.find((item) => item.role === "planner")?.name);
+    const isLeftOut = suggestteam && !isOnCall(agent) ? agent.blocked : agent.out;
     const modelLabel = isBlank(agent.model) ? "" : (findModel(engineModels, agent.model)?.label ?? agent.model);
     return (
         <li
@@ -46,14 +52,12 @@ const MemberCard = ({
                 isEdited ? "border-accent" : "border-border"
             )}
         >
-            {!isSuggested && (
+            {isBlank(presence) && (
                 <input
                     type="checkbox"
-                    className="shrink-0 cursor-pointer disabled:cursor-default"
-                    aria-label={t(onCall ? "{0} can be called" : "{0} is in the team", agent.name)}
-                    title={profile?.core ? t("Always in the team") : undefined}
+                    className="shrink-0 cursor-pointer"
+                    aria-label={t("{0} is in the team", agent.name)}
                     checked={!agent.out}
-                    disabled={profile?.core}
                     onChange={(e) => model.updateAgent(agent.id, { out: !e.target.checked })}
                 />
             )}
@@ -61,7 +65,7 @@ const MemberCard = ({
                 type="button"
                 className={cn(
                     "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left",
-                    agent.out && !isSuggested && "opacity-50"
+                    isLeftOut && "opacity-50"
                 )}
                 aria-expanded={isEdited}
                 onClick={() => setEdited(isEdited ? "" : agent.id)}
@@ -74,9 +78,7 @@ const MemberCard = ({
                         {EngineLabels[agent.engine]}
                         {modelLabel && ` · ${modelLabel}`}
                     </span>
-                    {(onCall || isSuggested) && (
-                        <span className="truncate">{t(onCall && agent.out ? "Isn't called" : "Comes if needed")}</span>
-                    )}
+                    {!isBlank(presence) && <span className="truncate">{presence}</span>}
                 </span>
             </button>
         </li>
@@ -178,7 +180,10 @@ const MemberEditor = ({
     profile: OfficeProfile;
 }) => {
     const info = jotai.useAtomValue(model.infoAtom);
+    const { suggestteam } = jotai.useAtomValue(model.formAtom);
     const isCustom = profile == null;
+    const onCall = isOnCall(agent);
+    const canBlock = onCall || (suggestteam && !isCore(agent));
     return (
         <section
             className="flex flex-col gap-3 rounded border border-accent p-3"
@@ -252,6 +257,19 @@ const MemberEditor = ({
                     onChange={(e) => model.updateAgent(agent.id, { persona: e.target.value })}
                 />
             </Field>
+            {canBlock && (
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        className="cursor-pointer"
+                        checked={!(onCall ? agent.out : agent.blocked)}
+                        onChange={(e) =>
+                            model.updateAgent(agent.id, { [onCall ? "out" : "blocked"]: !e.target.checked })
+                        }
+                    />
+                    {t("Can be called when the goal needs it")}
+                </label>
+            )}
             {agent.engine !== "codex" && (
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                     <input
@@ -346,7 +364,7 @@ export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
             </div>
             <ul className="grid grid-cols-1 gap-2 @w600:grid-cols-3">
                 {team.map((agent) => (
-                    <MemberCard key={agent.id} model={model} agent={agent} profile={getProfile(agent)} />
+                    <MemberCard key={agent.id} model={model} agent={agent} />
                 ))}
             </ul>
             {edited != null && (

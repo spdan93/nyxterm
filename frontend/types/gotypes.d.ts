@@ -1234,6 +1234,7 @@ declare global {
         look?: string;
         moments?: string[];
         out?: boolean;
+        blocked?: boolean;
         engine: string;
         model?: string;
         persona?: string;

@@ -272,7 +272,6 @@ export const OfficeTexts: Texts = {
     "New agent": { pt: "Novo agente", es: "Nuevo agente" },
     Specialist: { pt: "Especialista", es: "Especialista" },
     "{0} is in the team": { pt: "{0} está na equipe", es: "{0} está en el equipo" },
-    "Always in the team": { pt: "Sempre na equipe", es: "Siempre en el equipo" },
     When: { pt: "Quando", es: "Cuándo" },
     Does: { pt: "Faz", es: "Hace" },
     "Hands in": { pt: "Entrega", es: "Entrega" },
@@ -568,9 +567,14 @@ export const OfficeTexts: Texts = {
         pt: "Abrir o relatório completo, com as mudanças e os testes",
         es: "Abrir el informe completo, con los cambios y las pruebas",
     },
-    "{0} can be called": { pt: "{0} pode ser chamado", es: "{0} puede ser llamado" },
     "Isn't called": { pt: "Não é chamado", es: "No se llama" },
-    "Comes if needed": { pt: "Vem se precisar", es: "Viene si hace falta" },
+    Always: { pt: "Sempre", es: "Siempre" },
+    "If needed": { pt: "Se precisar", es: "Si hace falta" },
+    "{0} decides": { pt: "{0} decide", es: "{0} decide" },
+    "Can be called when the goal needs it": {
+        pt: "Pode ser chamado quando o objetivo precisar",
+        es: "Se puede llamar cuando el objetivo lo necesite",
+    },
     "{0} suggests": { pt: "{0} sugere", es: "{0} sugiere" },
     "{0} looks at the goal and suggests who else takes part. You confirm before anyone comes, except in autonomous mode.":
         {

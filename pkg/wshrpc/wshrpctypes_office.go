@@ -289,6 +289,7 @@ type OfficeAgent struct {
 	Look    string   `json:"look,omitempty"`    // the character of an agent made by the user
 	Moments []string `json:"moments,omitempty"` // when an agent made by the user is called
 	Out     bool     `json:"out,omitempty"`     // known, but not in the team
+	Blocked bool     `json:"blocked,omitempty"` // the main agent may not suggest this one
 	Engine  string   `json:"engine"`
 	Model   string   `json:"model,omitempty"`
 	Persona string   `json:"persona,omitempty"`

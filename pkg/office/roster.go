@@ -321,7 +321,7 @@ func cleanAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
 	}
 	return &wshrpc.OfficeAgent{
 		Id: agent.Role, Role: agent.Role, Name: firstLine(agent.Name, 24), Engine: agent.Engine,
-		Model: resolveModel(agent.Engine, agent.Model), Persona: persona, Out: agent.Out, Skills: agent.Skills,
+		Model: resolveModel(agent.Engine, agent.Model), Persona: persona, Out: agent.Out, Blocked: agent.Blocked, Skills: agent.Skills,
 		Status: wshrpc.OfficeAgentStatus_Offline,
 	}, nil
 }
@@ -333,6 +333,7 @@ func cleanDefaultAgent(item *profile, agent *wshrpc.OfficeAgent) (*wshrpc.Office
 	}
 	rtn.Title = item.info.Title
 	rtn.Out = agent.Out && !item.info.Core
+	rtn.Blocked = agent.Blocked && !item.info.Core
 	if rtn.Name == "" || rtn.Name == oldNames[item.info.Role] {
 		rtn.Name = item.info.Name
 	}

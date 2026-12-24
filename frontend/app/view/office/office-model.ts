@@ -15,14 +15,12 @@ import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import { CustomLooks } from "./characters";
 import { OfficeView } from "./office";
-import { isOnCall } from "./office-util";
+import { isCore, isOnCall } from "./office-util";
 
 const SlowRpcTimeoutMs = 30000;
 const ModelsRpcTimeoutMs = 60000;
 const ProjectInfoDebounceMs = 400;
 const SaveTeamDebounceMs = 800;
-
-const CoreRoles = { planner: true, builder: true, reviewer: true };
 
 export type OfficeTab = "room" | "terminals" | "work";
 
@@ -226,7 +224,7 @@ export class OfficeViewModel implements ViewModel {
         const { team } = globalStore.get(this.formAtom);
         this.setTeam(
             team.map((agent) =>
-                agent.role in CoreRoles || isOnCall(agent) ? agent : { ...agent, out: !roles.includes(agent.role) }
+                isCore(agent) || isOnCall(agent) ? agent : { ...agent, out: !roles.includes(agent.role) }
             )
         );
         this.updateForm({ suggestteam: false });

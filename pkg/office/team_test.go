@@ -217,3 +217,15 @@ func TestTheManagerOnlyComesForManyParts(t *testing.T) {
 		t.Fatal("three can't work at once here")
 	}
 }
+
+func TestABlockedAgentIsntSuggested(t *testing.T) {
+	roster := defaultRoster()
+	for _, agent := range roster {
+		agent.Blocked = agent.Id == "designer" || agent.Id == "manager"
+	}
+	for _, agent := range makeBench(roster, map[string]bool{"claude": true}, true) {
+		if agent.Blocked {
+			t.Fatalf("%s can still be called", agent.Name)
+		}
+	}
+}
