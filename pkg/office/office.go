@@ -142,6 +142,7 @@ func (m *manager) loadRuns() {
 		if run.OpenedTs == 0 {
 			run.OpenedTs = run.CreatedTs
 		}
+		upgradeRun(&run)
 		rs := makeRunState(&run)
 		rs.markRestarted()
 		rs.needKey = getNeedKey(rs.run)
@@ -173,8 +174,8 @@ func (rs *runState) markRestarted() {
 
 func isRunningStage(stage string) bool {
 	switch stage {
-	case wshrpc.OfficeStage_Preparing, wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_Building,
-		wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Reviewing, wshrpc.OfficeStage_Advising, wshrpc.OfficeStage_Merging:
+	case wshrpc.OfficeStage_Preparing, wshrpc.OfficeStage_Choosing, wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_Building,
+		wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Reviewing, wshrpc.OfficeStage_Advising, wshrpc.OfficeStage_Merging, wshrpc.OfficeStage_Reporting:
 		return true
 	}
 	return false
@@ -390,6 +391,7 @@ func addLog(run *wshrpc.OfficeRun, from string, kind string, text string) {
 	run.Log = append(run.Log, &wshrpc.OfficeLogEntry{Ts: time.Now().UnixMilli(), From: from, Kind: kind, Text: text})
 	if agent := getAgent(run, from); agent != nil {
 		agent.Says = firstLine(text, 140)
+		run.Log[len(run.Log)-1].Internal = !isMain(run, from)
 	}
 }
 
@@ -409,6 +411,7 @@ type officePrefs struct {
 	CostLimit float64 `json:"costlimit"`
 	MaxActive int     `json:"maxactive"`
 	Fallback  string  `json:"fallback,omitempty"`
+	OwnTeam   bool    `json:"ownteam,omitempty"`
 }
 
 func loadPrefs() officePrefs {
@@ -444,7 +447,7 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	prefs := loadPrefs()
 	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), CostLimit: prefs.CostLimit,
-		MaxActive: prefs.MaxActive, AutoActive: autoActive()}
+		MaxActive: prefs.MaxActive, OwnTeam: prefs.OwnTeam, AutoActive: autoActive()}
 	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(dir))
 	if err != nil || !filepath.IsAbs(dir) {
 		rtn.Error = "Enter the full path of a project folder."
@@ -505,7 +508,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err != nil {
 		return nil, err
 	}
-	team, err := pickTeam(roster)
+	team, err := pickTeam(roster, data.SuggestTeam)
 	if err != nil {
 		return nil, err
 	}
@@ -542,7 +545,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch, BaseCommit: baseCommit,
-		Team: team, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, CreatedTs: now, OpenedTs: now,
+		Team: team, Bench: makeBench(roster, info.Engines, data.SuggestTeam), SuggestTeam: data.SuggestTeam, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, CreatedTs: now, OpenedTs: now,
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
@@ -552,7 +555,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		return nil, err
 	}
 	saveRoster(roster)
-	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback})
+	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback, OwnTeam: !data.SuggestTeam})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}

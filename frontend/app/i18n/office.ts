@@ -29,10 +29,6 @@ export const OfficeTexts: Texts = {
         es: "está viendo por qué volvió el trabajo",
     },
     "is building": { pt: "está construindo", es: "está construyendo" },
-    "is joining the work of both developers": {
-        pt: "está juntando o trabalho dos dois devs",
-        es: "está uniendo el trabajo de los dos desarrolladores",
-    },
     "is reviewing": { pt: "está revisando", es: "está revisando" },
     "The planner": { pt: "Quem planeja", es: "Quien planifica" },
     "A specialist": { pt: "Um especialista", es: "Un especialista" },
@@ -50,14 +46,6 @@ export const OfficeTexts: Texts = {
         es: "Preparando una copia separada del proyecto",
     },
     "The plan needs your approval": { pt: "O plano precisa da sua aprovação", es: "El plan necesita tu aprobación" },
-    "The team wants a second developer": {
-        pt: "A equipe quer um segundo dev",
-        es: "El equipo quiere un segundo desarrollador",
-    },
-    "Joining the work of both developers": {
-        pt: "Juntando o trabalho dos dois devs",
-        es: "Uniendo el trabajo de los dos desarrolladores",
-    },
     "Running the tests": { pt: "Rodando os testes", es: "Ejecutando las pruebas" },
     "The work needs your approval": {
         pt: "O trabalho precisa da sua aprovação",
@@ -86,9 +74,9 @@ export const OfficeTexts: Texts = {
         es: "El diseño y las pantallas se piensan antes del plan y se comprueban al final.",
     },
     Complete: { pt: "Completa", es: "Completo" },
-    "Adds someone to order the work and someone to decide on risks. Plan, design and review think harder.": {
-        pt: "Traz alguém para ordenar o trabalho e alguém para decidir sobre os riscos. Plano, desenho e revisão pensam mais.",
-        es: "Añade a alguien que ordena el trabajo y a alguien que decide sobre los riesgos. El plan, el diseño y la revisión piensan más.",
+    "Adds someone to decide on risks. Plan, design and review think harder.": {
+        pt: "Traz alguém para decidir sobre os riscos. Plano, desenho e revisão pensam mais.",
+        es: "Añade a alguien que decide sobre los riesgos. El plan, el diseño y la revisión piensan más.",
     },
     Maximum: { pt: "Máxima", es: "Máximo" },
     "Every area looks at the goal. For something big or expensive to get wrong.": {
@@ -179,10 +167,6 @@ export const OfficeTexts: Texts = {
     "Plan waiting for you": { pt: "Plano esperando você", es: "El plan te espera" },
     "Work waiting for you": { pt: "Trabalho esperando você", es: "El trabajo te espera" },
     "Waiting for your decision": { pt: "Esperando a sua decisão", es: "Esperando tu decisión" },
-    "Second developer waiting for your ok": {
-        pt: "Segundo dev esperando o seu ok",
-        es: "Segundo desarrollador esperando tu visto bueno",
-    },
     Stopped: { pt: "Parado", es: "Parado" },
 
     // meter
@@ -354,16 +338,10 @@ export const OfficeTexts: Texts = {
     "Show the code": { pt: "Mostrar o código", es: "Mostrar el código" },
 
     // cards that ask for something
-    "{0} wants a second developer to work at the same time, on a separate copy of the project.": {
-        pt: "{0} quer um segundo dev trabalhando ao mesmo tempo, em uma cópia separada do projeto.",
-        es: "{0} quiere un segundo desarrollador trabajando a la vez, en una copia separada del proyecto.",
-    },
-    "For the second developer:": { pt: "Para o segundo dev:", es: "Para el segundo desarrollador:" },
     "Something the developers should know (optional)": {
         pt: "Algo que os devs devem saber (opcional)",
         es: "Algo que los desarrolladores deban saber (opcional)",
     },
-    "Bring the second developer": { pt: "Trazer o segundo dev", es: "Traer al segundo desarrollador" },
     "Go on without": { pt: "Seguir sem", es: "Seguir sin él" },
     "What should change in the plan?": { pt: "O que deve mudar no plano?", es: "¿Qué debe cambiar en el plan?" },
     "Approve plan": { pt: "Aprovar plano", es: "Aprobar plan" },
@@ -541,4 +519,76 @@ export const OfficeTexts: Texts = {
             pt: "Escreve para quem chega amanhã. Na entrega, confere se as instruções do projeto ainda batem com o que o código faz e entrega o texto corrigido no documento, pronto para colar. Testa cada comando antes de escrever. Frases curtas, um exemplo para cada coisa.",
             es: "Escribe para quien llega mañana. En la entrega, comprueba si las instrucciones del proyecto siguen coincidiendo con lo que hace el código y entrega el texto corregido en el documento, listo para pegar. Prueba cada comando antes de escribirlo. Frases cortas, un ejemplo para cada cosa.",
         },
+
+    "is joining the parts of the work": {
+        pt: "está juntando as partes do trabalho",
+        es: "está uniendo las partes del trabajo",
+    },
+    "is looking at who the goal needs": {
+        pt: "está vendo quem o objetivo precisa",
+        es: "está viendo a quién necesita el objetivo",
+    },
+    "is writing the report": { pt: "está escrevendo o relatório", es: "está escribiendo el informe" },
+    "The team needs your approval": { pt: "A equipe precisa da sua aprovação", es: "El equipo necesita tu aprobación" },
+    "The team wants a third developer": {
+        pt: "A equipe quer um terceiro developer",
+        es: "El equipo quiere un tercer developer",
+    },
+    "Joining the parts of the work": { pt: "Juntando as partes do trabalho", es: "Uniendo las partes del trabajo" },
+    "Third developer waiting for your ok": {
+        pt: "Terceiro developer esperando o seu ok",
+        es: "Tercer developer esperando tu ok",
+    },
+    "Team waiting for your ok": { pt: "Equipe esperando o seu ok", es: "Equipo esperando tu ok" },
+    "I suggest a team": { pt: "Sugiro uma equipe", es: "Sugiero un equipo" },
+    "The report is ready": { pt: "O relatório está pronto", es: "El informe está listo" },
+    "Any questions? I'm here": { pt: "Dúvidas? Estou aqui", es: "¿Dudas? Aquí estoy" },
+    "{0} wants a third developer to work at the same time, on a separate copy of the project.": {
+        pt: "{0} quer um terceiro developer para trabalhar ao mesmo tempo, em uma cópia separada do projeto.",
+        es: "{0} quiere un tercer developer para trabajar a la vez, en una copia separada del proyecto.",
+    },
+    "For the third developer:": { pt: "Para o terceiro developer:", es: "Para el tercer developer:" },
+    "Bring the third developer": { pt: "Chamar o terceiro developer", es: "Llamar al tercer developer" },
+    "{0} joins to coordinate, because several parts go at the same time.": {
+        pt: "{0} entra para coordenar, porque várias partes andam ao mesmo tempo.",
+        es: "{0} se une para coordinar, porque varias partes avanzan a la vez.",
+    },
+    "Approve team": { pt: "Aprovar equipe", es: "Aprobar equipo" },
+    "Only the essential team": { pt: "Só a equipe essencial", es: "Solo el equipo esencial" },
+    "Who does what, at the same time": { pt: "Quem faz o quê, ao mesmo tempo", es: "Quién hace qué, a la vez" },
+    "task {0}": { pt: "tarefa {0}", es: "tarea {0}" },
+    "tasks {0}": { pt: "tarefas {0}", es: "tareas {0}" },
+    "{0} needs to know:": { pt: "{0} precisa saber:", es: "{0} necesita saber:" },
+    "Ask {0} anything about this work.": {
+        pt: "Tire suas dúvidas com {0}.",
+        es: "Pregúntale tus dudas a {0}.",
+    },
+    "Open the report": { pt: "Abrir o relatório", es: "Abrir el informe" },
+    "Open the full report, with the changes and tests": {
+        pt: "Abrir o relatório completo, com as mudanças e os testes",
+        es: "Abrir el informe completo, con los cambios y las pruebas",
+    },
+    "{0} can be called": { pt: "{0} pode ser chamado", es: "{0} puede ser llamado" },
+    "Isn't called": { pt: "Não é chamado", es: "No se llama" },
+    "Comes if needed": { pt: "Vem se precisar", es: "Viene si hace falta" },
+    "{0} suggests": { pt: "{0} sugere", es: "{0} sugiere" },
+    "{0} looks at the goal and suggests who else takes part. You confirm before anyone comes, except in autonomous mode.":
+        {
+            pt: "{0} olha o objetivo e sugere quem mais participa. Você confirma antes de alguém vir, exceto no modo autônomo.",
+            es: "{0} mira el objetivo y sugiere quién más participa. Confirmas antes de que venga alguien, salvo en modo autónomo.",
+        },
+    "Final report": { pt: "Relatório final", es: "Informe final" },
+    "What was done": { pt: "O que foi feito", es: "Qué se hizo" },
+    "How to try it": { pt: "Como experimentar", es: "Cómo probarlo" },
+    "Decisions the team made": { pt: "Decisões que a equipe tomou", es: "Decisiones que tomó el equipo" },
+    "Left out or needs attention": {
+        pt: "O que ficou de fora ou pede atenção",
+        es: "Lo que quedó fuera o requiere atención",
+    },
+    Numbers: { pt: "Números", es: "Números" },
+    Rounds: { pt: "Rodadas", es: "Rondas" },
+    Time: { pt: "Tempo", es: "Tiempo" },
+    "Who took part": { pt: "Quem participou", es: "Quiénes participaron" },
+    Branch: { pt: "Branch", es: "Rama" },
+    "Criteria met": { pt: "Critérios atendidos", es: "Criterios cumplidos" },
 };

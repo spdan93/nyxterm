@@ -8,14 +8,17 @@ import "context"
 
 const (
 	OfficeStage_Preparing    = "preparing"
+	OfficeStage_Choosing     = "choosing"     // the main agent looks at who the goal needs
+	OfficeStage_TeamApproval = "teamapproval" // the user decides about the team that was suggested
 	OfficeStage_Planning     = "planning"
 	OfficeStage_Advising     = "advising" // a specialist is on turn; the run's moment says what for
 	OfficeStage_PlanApproval = "planapproval"
-	OfficeStage_Hiring       = "hiring" // the user decides about a second developer
+	OfficeStage_Hiring       = "hiring" // the user decides about a developer that wasn't in the plan
 	OfficeStage_Building     = "building"
-	OfficeStage_Merging      = "merging" // the work of the second developer joins the rest
+	OfficeStage_Merging      = "merging" // the parts that were made side by side are joined
 	OfficeStage_Testing      = "testing"
 	OfficeStage_Reviewing    = "reviewing"
+	OfficeStage_Reporting    = "reporting" // the main agent writes the report for the user
 	OfficeStage_Delivery     = "delivery"
 	OfficeStage_Blocked      = "blocked"
 	OfficeStage_Done         = "done"
@@ -23,14 +26,16 @@ const (
 )
 
 const (
-	OfficeRole_Planner   = "planner"
-	OfficeRole_Builder   = "builder"
+	OfficeRole_Planner   = "planner"   // the main agent, and the only one who speaks with the user
+	OfficeRole_Builder   = "builder"   // the tech lead
+	OfficeRole_Developer = "developer" // comes when a goal has parts that can go side by side
+	OfficeRole_ThirdDev  = "thirddev"  // comes when two developers aren't enough
 	OfficeRole_Reviewer  = "reviewer"
 	OfficeRole_Manager   = "manager"
 	OfficeRole_Architect = "architect"
 	OfficeRole_Designer  = "designer"
 	OfficeRole_Cto       = "cto"
-	OfficeRole_Cpo       = "cpo"
+	OfficeRole_Cpo       = "cpo" // only in goals from before its work went to the main agent
 	OfficeRole_Cmo       = "cmo"
 	OfficeRole_Coo       = "coo"
 	OfficeRole_Custom    = "custom" // made by the user
@@ -73,10 +78,10 @@ const (
 )
 
 const (
-	OfficeHire_Asked    = "asked"
-	OfficeHire_Accepted = "accepted"
-	OfficeHire_Declined = "declined"
-	OfficeHire_Merged   = "merged"
+	OfficePart_Asked    = "asked"
+	OfficePart_Accepted = "accepted"
+	OfficePart_Declined = "declined"
+	OfficePart_Merged   = "merged"
 )
 
 const (
@@ -149,7 +154,8 @@ type OfficeProjectInfo struct {
 	CostLimit  float64 `json:"costlimit"`
 	MaxActive  int     `json:"maxactive"` // 0 for automatic
 	Fallback   string  `json:"fallback,omitempty"`
-	AutoActive int     `json:"autoactive"` // what automatic means on this computer
+	OwnTeam    bool    `json:"ownteam,omitempty"` // the user picks the team instead of the main agent
+	AutoActive int     `json:"autoactive"`        // what automatic means on this computer
 	Error      string  `json:"error,omitempty"`
 }
 
@@ -199,6 +205,8 @@ type CommandOfficeStartData struct {
 	SetupCmd string         `json:"setupcmd,omitempty"`
 	Rules    *string        `json:"rules,omitempty"` // of the project, when the user changed them
 	Team     []*OfficeAgent `json:"team"`
+	// the main agent suggests who takes part, instead of the ones in the team
+	SuggestTeam bool `json:"suggestteam,omitempty"`
 	// lets the agents run anything without asking for permission
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
@@ -212,6 +220,8 @@ type CommandOfficeActionData struct {
 	Text     string `json:"text,omitempty"`
 	Remember bool   `json:"remember,omitempty"` // keep the text as a rule of the project
 	AgentId  string `json:"agentid,omitempty"`  // whose question is being answered
+	// who joins, out of the team that was suggested
+	Agents []string `json:"agents,omitempty"`
 	// a new model for the agent that stopped, used when resuming
 	Model *string `json:"model,omitempty"`
 	// another program for everyone who uses the one that stopped, used when resuming
@@ -260,7 +270,8 @@ type OfficeProfile struct {
 	Role    string `json:"role"`
 	Title   string `json:"title"`
 	Name    string `json:"name"`
-	Core    bool   `json:"core,omitempty"` // always in the team
+	Core    bool   `json:"core,omitempty"`   // always in the team
+	OnCall  bool   `json:"oncall,omitempty"` // only comes when the plan gives them a part
 	Motto   string `json:"motto"`
 	When    string `json:"when"`
 	Does    string `json:"does"`
@@ -296,11 +307,12 @@ type OfficeAgent struct {
 }
 
 type OfficePlan struct {
-	Summary  string   `json:"summary"`
-	Tasks    []string `json:"tasks"`
-	Criteria []string `json:"criteria"`
-	Skip     []string `json:"skip,omitempty"`     // ids of the teammates with nothing to do in this goal
-	Decision string   `json:"decision,omitempty"` // a question for the CTO
+	Summary     string   `json:"summary"`
+	Tasks       []string `json:"tasks"`
+	Criteria    []string `json:"criteria"`
+	Skip        []string `json:"skip,omitempty"`        // ids of the teammates with nothing to do in this goal
+	Decision    string   `json:"decision,omitempty"`    // a question for the CTO
+	Coordinator string   `json:"coordinator,omitempty"` // who joins to follow the work, when many parts go at the same time
 }
 
 // OfficeTurn is an agent with something to do now. Several can be on turn at the same time.
@@ -312,17 +324,47 @@ type OfficeTurn struct {
 	Reason  string `json:"reason,omitempty"`  // what the leader was called for
 }
 
-// OfficeHire is the second developer, who takes some of the plan's tasks and works on another copy of the project.
+// OfficeSuggestion is the team that the main agent thinks the goal needs, besides the ones who are always there.
+type OfficeSuggestion struct {
+	Agents []string `json:"agents"`
+	Reason string   `json:"reason"`
+}
+
+// OfficePart is some of the plan's tasks in the hands of someone who works at the same time as the tech lead, on
+// another copy of the project.
+type OfficePart struct {
+	AgentId   string   `json:"agentid"`
+	AskedBy   string   `json:"askedby"`
+	Reason    string   `json:"reason,omitempty"`
+	Tasks     []int    `json:"tasks"` // numbers of the plan's tasks, starting at 1
+	State     string   `json:"state"`
+	Worktree  string   `json:"worktree,omitempty"`
+	Branch    string   `json:"branch,omitempty"`
+	Summary   string   `json:"summary,omitempty"`
+	Conflicts []string `json:"conflicts,omitempty"` // files where both copies changed the same lines
+	Solved    bool     `json:"solved,omitempty"`    // the tech lead put the conflicts together
+}
+
+// OfficeHire is how goals from before 1.2 kept the only part that they could have.
 type OfficeHire struct {
 	AskedBy   string   `json:"askedby"`
 	Reason    string   `json:"reason"`
-	Tasks     []int    `json:"tasks"` // numbers of the plan's tasks, starting at 1
+	Tasks     []int    `json:"tasks"`
 	State     string   `json:"state"`
 	AgentId   string   `json:"agentid,omitempty"`
 	Worktree  string   `json:"worktree,omitempty"`
 	Branch    string   `json:"branch,omitempty"`
 	Summary   string   `json:"summary,omitempty"`
-	Conflicts []string `json:"conflicts,omitempty"` // files where both copies changed the same lines
+	Conflicts []string `json:"conflicts,omitempty"`
+}
+
+// OfficeReport is what the main agent tells the user at the end, in the user's language.
+type OfficeReport struct {
+	Summary   string   `json:"summary"`
+	Done      []string `json:"done"`
+	Try       []string `json:"try,omitempty"` // how to see it working
+	Decisions []string `json:"decisions,omitempty"`
+	Open      []string `json:"open,omitempty"` // what was left out or needs attention
 }
 
 // OfficeNote is a short message between two agents.
@@ -397,6 +439,8 @@ type OfficeLogEntry struct {
 	Kind string `json:"kind,omitempty"` // "", "good" or "bad"
 	// what the user asked for in the chat, when it takes a decision or a new goal
 	Request string `json:"request,omitempty"`
+	// between the agents, so the user only sees it when they want to
+	Internal bool `json:"internal,omitempty"`
 }
 
 type OfficeRun struct {
@@ -429,7 +473,12 @@ type OfficeRun struct {
 	Turns       []*OfficeTurn       `json:"turns,omitempty"`
 	MaxActive   int                 `json:"maxactive"` // agents working at once
 	Fallback    string              `json:"fallback,omitempty"`
-	Hire        *OfficeHire         `json:"hire,omitempty"`
+	Bench       []*OfficeAgent      `json:"bench,omitempty"` // who can still be called
+	SuggestTeam bool                `json:"suggestteam,omitempty"`
+	Suggestion  *OfficeSuggestion   `json:"suggestion,omitempty"`
+	Parts       []*OfficePart       `json:"parts,omitempty"`
+	Hire        *OfficeHire         `json:"hire,omitempty"` // old goals only
+	Report      *OfficeReport       `json:"report,omitempty"`
 	Notes       []*OfficeNote       `json:"notes,omitempty"`
 	Messages    []*OfficeMessage    `json:"messages,omitempty"` // of the user, waiting for an answer
 	LeadCalls   int                 `json:"leadcalls,omitempty"`

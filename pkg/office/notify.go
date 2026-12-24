@@ -20,6 +20,7 @@ import (
 const (
 	notify_Question = "question"
 	notify_Plan     = "plan"
+	notify_Team     = "team"
 	notify_Hire     = "hire"
 	notify_Delivery = "delivery"
 	notify_Blocked  = "blocked"
@@ -29,6 +30,7 @@ const (
 )
 
 var notifyByStage = map[string]string{
+	wshrpc.OfficeStage_TeamApproval: notify_Team,
 	wshrpc.OfficeStage_PlanApproval: notify_Plan,
 	wshrpc.OfficeStage_Hiring:       notify_Hire,
 	wshrpc.OfficeStage_Delivery:     notify_Delivery,
@@ -40,24 +42,27 @@ var notifyTexts = map[string]map[string]string{
 	"en": {
 		notify_Question: "The team has a question for you",
 		notify_Plan:     "The plan is ready for you to approve",
-		notify_Hire:     "The team asks for a second developer",
-		notify_Delivery: "The work is ready for you to approve",
+		notify_Team:     "There is a team suggestion for you to approve",
+		notify_Hire:     "The team asks for a third developer",
+		notify_Delivery: "The work and its report are ready for you",
 		notify_Blocked:  "The team is stuck and needs your decision",
 		notify_Stopped:  "The work stopped and needs you",
 	},
 	"pt": {
 		notify_Question: "A equipe tem uma pergunta para você",
 		notify_Plan:     "O plano está pronto para você aprovar",
-		notify_Hire:     "A equipe pede um segundo desenvolvedor",
-		notify_Delivery: "O trabalho está pronto para você aprovar",
+		notify_Team:     "Há uma sugestão de equipe para você aprovar",
+		notify_Hire:     "A equipe pede um terceiro desenvolvedor",
+		notify_Delivery: "O trabalho e o relatório estão prontos para você",
 		notify_Blocked:  "A equipe travou e precisa da sua decisão",
 		notify_Stopped:  "O trabalho parou e precisa de você",
 	},
 	"es": {
 		notify_Question: "El equipo tiene una pregunta para ti",
 		notify_Plan:     "El plan está listo para que lo apruebes",
-		notify_Hire:     "El equipo pide un segundo desarrollador",
-		notify_Delivery: "El trabajo está listo para que lo apruebes",
+		notify_Team:     "Hay una sugerencia de equipo para que la apruebes",
+		notify_Hire:     "El equipo pide un tercer desarrollador",
+		notify_Delivery: "El trabajo y su informe están listos para ti",
 		notify_Blocked:  "El equipo está atascado y necesita tu decisión",
 		notify_Stopped:  "El trabajo se detuvo y te necesita",
 	},

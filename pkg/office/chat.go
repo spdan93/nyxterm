@@ -11,7 +11,7 @@ import (
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
-// The user can write to the team at any time, also after the delivery. The leader answers. A message decides nothing
+// The user can write to the team at any time, also after the delivery. The main agent answers. A message decides nothing
 // by itself: approvals, corrections and new goals stay with the buttons of the office.
 
 const (
@@ -21,7 +21,7 @@ const (
 )
 
 func canChat(run *wshrpc.OfficeRun) bool {
-	return run.Stage != wshrpc.OfficeStage_Cancelled && getLeader(run) != nil
+	return run.Stage != wshrpc.OfficeStage_Cancelled && getMain(run) != nil
 }
 
 func (rs *runState) chat(run *wshrpc.OfficeRun, text string) (effect, error) {
@@ -31,7 +31,7 @@ func (rs *runState) chat(run *wshrpc.OfficeRun, text string) (effect, error) {
 	if len(text) > maxMessageLen {
 		return nil, fmt.Errorf("the message is too long")
 	}
-	if leader := getLeader(run); getQuestion(run, leader.Id) != nil && run.Interrupted == "" {
+	if leader := getMain(run); getQuestion(run, leader.Id) != nil && run.Interrupted == "" {
 		return rs.userAction(run, wshrpc.CommandOfficeActionData{Action: wshrpc.OfficeAction_Answer, AgentId: leader.Id, Text: text})
 	}
 	addLog(run, fromUser, "", text)
@@ -39,17 +39,19 @@ func (rs *runState) chat(run *wshrpc.OfficeRun, text string) (effect, error) {
 	return rs.startWaiting(run), nil
 }
 
-// openChat calls the leader when the user is waiting for an answer. A leader who is already working gets the message
+// openChat calls the main agent when the user is waiting for an answer. If it is already working, it gets the message
 // along with the work.
 func (rs *runState) openChat(run *wshrpc.OfficeRun) {
 	if len(run.Messages) == 0 || !canChat(run) || run.Stage == wshrpc.OfficeStage_Preparing {
 		return
 	}
-	leader := getLeader(run)
+	leader := getMain(run)
 	if getTurn(run, leader.Id) != nil {
 		return
 	}
-	if !rs.agents[leader.Id].launched {
+	// the conversation of the report is short and has what the user asks about now
+	continues := run.Report != nil && (run.Stage == wshrpc.OfficeStage_Delivery || run.Stage == wshrpc.OfficeStage_Done)
+	if !rs.agents[leader.Id].launched && !continues {
 		forgetSession(leader)
 	}
 	run.Turns = append(run.Turns, &wshrpc.OfficeTurn{AgentId: leader.Id, Task: wshrpc.OfficeTask_Chat, Waiting: true})
@@ -70,7 +72,7 @@ func listMessages(run *wshrpc.OfficeRun) []string {
 
 // takeMessages returns what the user wrote and the agent didn't see yet, or everything without an answer.
 func takeMessages(run *wshrpc.OfficeRun, agentId string, all bool) string {
-	if !isLeader(run, agentId) {
+	if !isMain(run, agentId) {
 		return ""
 	}
 	var items []string
@@ -111,11 +113,14 @@ var stageTexts = map[string]string{
 	wshrpc.OfficeStage_Planning:     "The plan is being written.",
 	wshrpc.OfficeStage_Advising:     "The specialists are giving their opinion.",
 	wshrpc.OfficeStage_PlanApproval: "The plan is ready and waits for the user's approval.",
-	wshrpc.OfficeStage_Hiring:       "The user has to decide if a second developer comes.",
+	wshrpc.OfficeStage_Choosing:     "The team for this goal is being chosen.",
+	wshrpc.OfficeStage_TeamApproval: "The user has to decide about the team that you suggested.",
+	wshrpc.OfficeStage_Hiring:       "The user has to decide if a third developer comes.",
 	wshrpc.OfficeStage_Building:     "The code is being written.",
-	wshrpc.OfficeStage_Merging:      "The work of both developers is being joined.",
+	wshrpc.OfficeStage_Merging:      "The parts of the work are being joined.",
 	wshrpc.OfficeStage_Testing:      "The office is running the tests.",
 	wshrpc.OfficeStage_Reviewing:    "The work is being reviewed.",
+	wshrpc.OfficeStage_Reporting:    "The work is ready, and you are writing the report.",
 	wshrpc.OfficeStage_Delivery:     "The work is ready and waits for the user's approval.",
 	wshrpc.OfficeStage_Blocked:      "The work is stuck and the user has to decide.",
 }
@@ -157,6 +162,9 @@ func makeChatBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	if working := makeWorkingList(run, agent.Id); working != "" {
 		sections = append(sections, working)
 	}
+	if run.Report != nil {
+		sections = append(sections, "# Your report to the user\n"+formatReport(run.Report))
+	}
 	if run.WorkSummary != "" {
 		sections = append(sections, "# What the developers reported\n"+run.WorkSummary)
 	}
@@ -164,7 +172,7 @@ func makeChatBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		sections = append(sections, "# Files changed\n"+run.DiffStat)
 	}
 	sections = append(sections, makeChatHistory(run), "# What the user wrote now\n"+bulletList(listMessages(run)))
-	do := "Answer the user with reply_user: in the user's language, straight to the point, in plain words. Look into the project when the answer isn't above, and never guess. Don't edit files.\n"
+	do := "You answer for the whole office. Answer the user with reply_user: in the user's language, straight to the point, in plain words. Look into the project when the answer isn't above, and never guess. Don't edit files.\n"
 	if slices.ContainsFunc(run.Turns, func(turn *wshrpc.OfficeTurn) bool { return turn.Task == wshrpc.OfficeTask_Stage }) {
 		do += "If someone who is working has to know it, tell them with send_note before you answer. "
 	}

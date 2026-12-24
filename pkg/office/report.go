@@ -1,0 +1,97 @@
+// Copyright 2026, Nodyx
+// SPDX-License-Identifier: Apache-2.0
+
+package office
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/spdan93/nyxterm/pkg/wshrpc"
+)
+
+// The main agent closes every goal with a report for the user, who reads it before approving the delivery. What the
+// office knows by itself, such as tests, files, time and cost, goes next to it on the screen and costs no tokens.
+
+func (rs *runState) enterReporting(run *wshrpc.OfficeRun) effect {
+	if overLimit(run) {
+		return rs.skipReport(run)
+	}
+	rs.setStage(run, wshrpc.OfficeStage_Reporting)
+	main := getMain(run)
+	if !rs.agents[main.Id].launched {
+		// the task has what the report needs, and what the user asks later continues from it
+		forgetSession(main)
+	}
+	return rs.giveTurns(run, main)
+}
+
+// skipReport hands over the work without a report, because the work is ready and shouldn't wait for it.
+func (rs *runState) skipReport(run *wshrpc.OfficeRun) effect {
+	addLog(run, fromOffice, "", "The report couldn't be written. The work itself is ready.")
+	rs.setStage(run, wshrpc.OfficeStage_Delivery)
+	return nil
+}
+
+func (rs *runState) submitReport(run *wshrpc.OfficeRun, agentId string, args toolArgs) (string, effect, error) {
+	report := &wshrpc.OfficeReport{Summary: args.Summary, Done: cleanList(args.Done), Try: cleanList(args.Try),
+		Decisions: cleanList(args.Decisions), Open: cleanList(args.Open)}
+	if len(report.Done) == 0 {
+		return "", nil, fmt.Errorf("done needs at least one item")
+	}
+	run.Report = report
+	addLog(run, agentId, logGood, report.Summary)
+	rs.setStage(run, wshrpc.OfficeStage_Delivery)
+	return "Report received. The user is reading it and may write to you." + endTurnNote, nil, nil
+}
+
+func makeReportSections(run *wshrpc.OfficeRun) []string {
+	sections := makeChangeSections(run)
+	if len(run.Reviews) > 0 {
+		last := run.Reviews[len(run.Reviews)-1]
+		items := []string{last.Summary}
+		for _, check := range last.Checks {
+			items = append(items, fmt.Sprintf("Criterion %d: %s. %s", check.Criterion, check.Result, check.Evidence))
+		}
+		sections = append(sections, "# What the reviewer found\n"+bulletList(items))
+	}
+	var opinions, against []string
+	for _, opinion := range cycleOpinions(run) {
+		if opinion.Overruled {
+			against = append(against, formatOpinion(run, opinion))
+		} else if slices.Contains([]string{wshrpc.OfficeMoment_Review, wshrpc.OfficeMoment_Delivery, wshrpc.OfficeMoment_Ruling}, opinion.Moment) &&
+			opinion.Verdict == wshrpc.OfficeVerdict_Ok {
+			opinions = append(opinions, firstLine(formatOpinion(run, opinion), 300))
+		}
+	}
+	for _, review := range run.Reviews {
+		if review.Overruled {
+			against = append(against, formatReview(review))
+		}
+	}
+	if len(opinions) > 0 {
+		sections = append(sections, "# What the specialists said about the result\n"+bulletList(opinions))
+	}
+	if len(against) > 0 {
+		sections = append(sections, "# Objections that were overruled. The user has to know them\n"+strings.Join(against, "\n\n"))
+	}
+	return sections
+}
+
+func formatReport(report *wshrpc.OfficeReport) string {
+	text := report.Summary + "\n" + bulletList(report.Done)
+	for _, section := range []struct {
+		title string
+		items []string
+	}{{"How to try it", report.Try}, {"Decisions", report.Decisions}, {"Open", report.Open}} {
+		if len(section.items) > 0 {
+			text += "\n" + section.title + ":\n" + bulletList(section.items)
+		}
+	}
+	return text
+}
+
+const reportTask = "Write the final report for the user with submit_report, in the language of the goal and in plain words. It is the only thing they read about this work, so it has to be complete, " +
+	"and every sentence has to tell them something. The office shows tests, files, time and cost next to it, so leave those out. Say plainly what couldn't be checked. " +
+	"What teammates told you is in short English: look at the change itself when it isn't enough, and never report something that you can't back."

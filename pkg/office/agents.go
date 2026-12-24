@@ -113,8 +113,11 @@ func jsonStr(val any) string {
 
 func makeMcpArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	args := []string{"office", "mcp", "--role", agent.Role}
-	if isLeader(run, agent.Id) {
+	if isCoordinator(run, agent.Id) {
 		args = append(args, "--lead")
+	}
+	if canEdit(run, agent) {
+		args = append(args, "--edit")
 	}
 	return args
 }
@@ -164,9 +167,12 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		"--mcp-config", filepath.Join(agentDir, "mcp.json"), "--strict-mcp-config",
 		"--append-system-prompt-file", filepath.Join(agentDir, "prompt.md"),
 	}
-	if agent.Role == wshrpc.OfficeRole_Builder {
+	if canEdit(run, agent) {
 		args = append(args, permissions("acceptEdits")...)
 		args = append(args, "--disallowedTools")
+		if !isTechLead(run, agent.Id) {
+			args = append(args, "Agent", "Task")
+		}
 		args = append(args, allowCommand("git push:*")...)
 		if run.TestCmd != "" {
 			allowed = append(allowed, allowCommand(run.TestCmd)...)
@@ -176,7 +182,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit", "Agent", "Task")
 		args = append(args, allowCommand("git push:*")...)
 	}
-	args = append(args, "--tools", strings.Join(claudeTools(agent), ","))
+	args = append(args, "--tools", strings.Join(claudeTools(run, agent), ","))
 	for _, sub := range []string{"diff", "log", "show", "status"} {
 		allowed = append(allowed, allowCommand(fmt.Sprintf("git %s:*", sub))...)
 	}
@@ -212,10 +218,13 @@ func allowCommand(rule string) []string {
 
 // claudeTools are the ones that each role needs. The full set is several times larger, and is read again with every
 // request.
-func claudeTools(agent *wshrpc.OfficeAgent) []string {
+func claudeTools(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	rtn := append(claudeShellTools(), "Read", "WebSearch", "WebFetch")
-	if agent.Role == wshrpc.OfficeRole_Builder {
-		rtn = append(rtn, "Edit", "Write", "NotebookEdit", "Agent")
+	if canEdit(run, agent) {
+		rtn = append(rtn, "Edit", "Write", "NotebookEdit")
+	}
+	if isTechLead(run, agent.Id) {
+		rtn = append(rtn, "Agent")
 	}
 	if agent.Skills {
 		rtn = append(rtn, "Skill")
@@ -225,11 +234,11 @@ func claudeTools(agent *wshrpc.OfficeAgent) []string {
 
 func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt string) []string {
 	sandbox := "read-only"
-	if agent.Role == wshrpc.OfficeRole_Builder {
+	if canEdit(run, agent) {
 		sandbox = "workspace-write"
 	}
 	permissions := []string{"--sandbox", sandbox, "--ask-for-approval", "never"}
-	if run.Autonomous && agent.Role == wshrpc.OfficeRole_Builder {
+	if run.Autonomous && canEdit(run, agent) {
 		// installing packages needs the network, and writing outside the project's copy stays blocked
 		permissions = append(permissions, "-c", "sandbox_workspace_write.network_access=true")
 	}
@@ -247,7 +256,7 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 		"-c", "notify="+jsonStr([]string{getWshPath(), "office", "hook", Hook_Stop}),
 	)
 	helpers := 1
-	if agent.Role == wshrpc.OfficeRole_Builder {
+	if isTechLead(run, agent.Id) {
 		helpers = maxHelpers
 	}
 	args = append(args, "-c", fmt.Sprintf("agents.max_concurrent_threads_per_session=%d", helpers))
@@ -342,8 +351,8 @@ func createAgentBlock(ctx context.Context, run *wshrpc.OfficeRun, agent *wshrpc.
 func (rs *runState) launchAgent(launchId int, agentId string, prompt string) error {
 	rs.closing.Wait()
 	run := rs.snapshot()
-	if isHired(run, agentId) {
-		if err := prepareSecondCopy(rs.getStageCtx(), run); err != nil {
+	if hasOpenCopy(run, agentId) {
+		if err := prepareCopy(rs.getStageCtx(), run, getPart(run, agentId)); err != nil {
 			return err
 		}
 	}
@@ -616,6 +625,10 @@ func (rs *runState) agentStopped(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgen
 		removeTurn(run, agent.Id)
 		agent.Status = wshrpc.OfficeAgentStatus_Idle
 		return nil
+	}
+	if rt.nudges >= maxNudges && run.Stage == wshrpc.OfficeStage_Reporting {
+		agent.Status = wshrpc.OfficeAgentStatus_Idle
+		return rs.skipReport(run)
 	}
 	if rt.nudges >= maxNudges {
 		agent.Status = wshrpc.OfficeAgentStatus_NeedsYou

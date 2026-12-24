@@ -510,6 +510,9 @@ func (rs *runState) tickMeter(now time.Time) {
 			run.ActiveMs += min(now.Sub(rs.meterTs), maxMeterStep).Milliseconds()
 		}
 		rs.meterTs = now
+		if isRunning(run) && overLimit(run) && run.Stage == wshrpc.OfficeStage_Reporting {
+			return joinEffects(rs.skipReport(run), rs.stopAgents(run)), nil
+		}
 		if isRunning(run) && overLimit(run) {
 			reason := fmt.Sprintf("This goal reached its cost limit of US$ %.2f, so I stopped the office. Everything is closed and the work so far is kept.", run.CostLimit)
 			addLog(run, fromOffice, logBad, reason)

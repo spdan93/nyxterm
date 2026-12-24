@@ -30,7 +30,7 @@ var opencodeModelRe = regexp.MustCompile(`(?m)^([^\s/{}"]+/[^\s{}"]+)\n\{`)
 
 // opencodePermissions is a list of rules where the last match wins.
 func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.RawMessage {
-	isBuilder := agent.Role == wshrpc.OfficeRole_Builder
+	canWrite := canEdit(run, agent)
 	action := func(allowed bool) string {
 		if allowed {
 			return "allow"
@@ -46,14 +46,14 @@ func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.
 		for _, sub := range []string{"diff", "log", "show", "status"} {
 			bash += fmt.Sprintf(`,"git %s*":"allow"`, sub)
 		}
-		if isBuilder && run.TestCmd != "" {
+		if canWrite && run.TestCmd != "" {
 			bash += fmt.Sprintf(`,%s:"allow"`, jsonStr(run.TestCmd))
 		}
 		bash += `,"git push*":"deny"}`
 	}
 	// written by hand, because the order matters and Go sorts the keys of a map
 	return json.RawMessage(fmt.Sprintf(`{"*":"allow","edit":"%s","task":"%s","todowrite":"%s","skill":"%s","question":"deny","external_directory":"%s","bash":%s}`,
-		action(isBuilder), action(isBuilder), action(isBuilder), action(agent.Skills), outside, bash))
+		action(canWrite), action(isTechLead(run, agent.Id)), action(canWrite), action(agent.Skills), outside, bash))
 }
 
 func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string) string {

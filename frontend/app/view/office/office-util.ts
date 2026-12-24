@@ -5,7 +5,7 @@ import { formatDecimal, getLanguage, t, tMessage } from "@/app/i18n/i18n";
 import { isBlank } from "@/util/util";
 import { getCharacter } from "./characters";
 import type { ScenePose, SceneTask } from "./officescene";
-import { getScreenKind, type MonitorInfo } from "./officescreens";
+import { getScreenKind, type MonitorInfo, type ScreenKind } from "./officescreens";
 
 // for goals from before agents had a title
 const RoleTitles: Record<string, string> = {
@@ -47,6 +47,11 @@ const MomentSteps: Record<string, string> = {
     direction: "build",
 };
 
+// Developers who only come when the plan has a part for them.
+export function isOnCall(agent: OfficeAgent): boolean {
+    return agent.role === "developer" || agent.role === "thirddev";
+}
+
 export type TeamPreset = { label: string; hint: string; roles: string[] };
 
 export const TeamPresets: TeamPreset[] = [
@@ -58,13 +63,13 @@ export const TeamPresets: TeamPreset[] = [
     },
     {
         label: "Complete",
-        hint: "Adds someone to order the work and someone to decide on risks. Plan, design and review think harder.",
-        roles: ["architect", "designer", "manager", "cto"],
+        hint: "Adds someone to decide on risks. Plan, design and review think harder.",
+        roles: ["architect", "designer", "cto"],
     },
     {
         label: "Maximum",
         hint: "Every area looks at the goal. For something big or expensive to get wrong.",
-        roles: ["architect", "designer", "manager", "cto", "cpo", "cmo", "coo"],
+        roles: ["architect", "designer", "manager", "cto", "cmo", "coo"],
     },
 ];
 
@@ -88,8 +93,8 @@ export function countTurns(team: OfficeAgent[], profiles: OfficeProfile[]): numb
 
 export function matchesPreset(team: OfficeAgent[], preset: TeamPreset): boolean {
     return team.every((agent) => {
-        const isCore = agent.role in RoleTitles;
-        return isCore || !agent.out === preset.roles.includes(agent.role);
+        const isFixed = agent.role in RoleTitles || isOnCall(agent);
+        return isFixed || !agent.out === preset.roles.includes(agent.role);
     });
 }
 
@@ -117,11 +122,11 @@ export function isPlanLimit(text: string): boolean {
 export type StageStep = { key: string; label: string; stages: string[] };
 
 export const StageSteps: StageStep[] = [
-    { key: "plan", label: "Plan", stages: ["preparing", "planning", "planapproval"] },
+    { key: "plan", label: "Plan", stages: ["preparing", "choosing", "teamapproval", "planning", "planapproval"] },
     { key: "build", label: "Build", stages: ["hiring", "building", "merging"] },
     { key: "test", label: "Test", stages: ["testing"] },
     { key: "review", label: "Review", stages: ["reviewing"] },
-    { key: "deliver", label: "Deliver", stages: ["delivery", "done"] },
+    { key: "deliver", label: "Deliver", stages: ["reporting", "delivery", "done"] },
 ];
 
 export function getStageStep(run: OfficeRun): string {
@@ -131,7 +136,17 @@ export function getStageStep(run: OfficeRun): string {
     return StageSteps.find((step) => step.stages.includes(run.stage))?.key;
 }
 
-const RunningStages = ["preparing", "planning", "advising", "building", "merging", "testing", "reviewing"];
+const RunningStages = [
+    "preparing",
+    "choosing",
+    "planning",
+    "advising",
+    "building",
+    "merging",
+    "testing",
+    "reviewing",
+    "reporting",
+];
 
 export function isFinished(run: OfficeRun): boolean {
     return run == null || run.stage === "done" || run.stage === "cancelled";
@@ -248,7 +263,8 @@ const GoalStateLabels: Record<string, string> = {
     planapproval: "Plan waiting for you",
     delivery: "Work waiting for you",
     blocked: "Waiting for your decision",
-    hiring: "Second developer waiting for your ok",
+    teamapproval: "Team waiting for your ok",
+    hiring: "Third developer waiting for your ok",
     done: "Delivered",
     cancelled: "Ended",
 };
@@ -275,12 +291,15 @@ export function getStatusLabel(run: OfficeRun, agent: OfficeAgent): string {
     return t(StatusLabels[agent.status] ?? "Resting");
 }
 
+// The main agent stands ready while the user decides, and stays for questions after the end.
+const MainAgentStages = ["teamapproval", "planapproval", "hiring", "delivery", "done"];
+
 export function getAgentPose(run: OfficeRun, agent: OfficeAgent): ScenePose {
     if (hasQuestion(run, agent) || agent.status === "needsyou") {
         return "needsyou";
     }
-    const isLeader = agent.id === getLeader(run)?.id;
-    if ((agent.role === "planner" && run.stage === "planapproval") || (isLeader && run.stage === "hiring")) {
+    const isCoordinator = agent.id === getCoordinator(run)?.id;
+    if (agent.role === "planner" && MainAgentStages.includes(run.stage) && getTurn(run, agent.id) == null) {
         return "board";
     }
     const turn = getTurn(run, agent.id);
@@ -293,12 +312,34 @@ export function getAgentPose(run: OfficeRun, agent: OfficeAgent): ScenePose {
         }
         return turn.waiting ? "queued" : "working";
     }
-    const watches = isLeader && ["building", "merging", "testing", "reviewing"].includes(run.stage);
+    const watches = isCoordinator && ["building", "merging", "testing", "reviewing"].includes(run.stage);
     return watches && isWorking(run) ? "board" : "resting";
 }
 
-export function getLeader(run: OfficeRun): OfficeAgent {
-    return run.team.find((agent) => agent.role === "manager") ?? run.team.find((agent) => agent.role === "planner");
+// The only one who speaks with the user.
+export function getMainAgent(run: OfficeRun): OfficeAgent {
+    return run.team.find((agent) => agent.role === "planner");
+}
+
+function getCoordinator(run: OfficeRun): OfficeAgent {
+    return run.team.find((agent) => agent.role === "manager") ?? getMainAgent(run);
+}
+
+export function getMember(run: OfficeRun, agentId: string): OfficeAgent {
+    return [...run.team, ...(run.bench ?? [])].find((agent) => agent.id === agentId);
+}
+
+// What somebody does next to the tech lead, on a copy that wasn't joined yet.
+function hasOpenPart(run: OfficeRun, agent: OfficeAgent): boolean {
+    return run.parts?.some((part) => part.agentid === agent.id && part.state === "accepted") ?? false;
+}
+
+export function getAgentScreen(run: OfficeRun, agent: OfficeAgent): ScreenKind {
+    return hasOpenPart(run, agent) ? "code" : getScreenKind(agent.role);
+}
+
+export function getHire(run: OfficeRun): OfficePart {
+    return run.parts?.find((part) => part.state === "asked" && getMember(run, part.agentid)?.role === "thirddev");
 }
 
 const MonitorTitles: Record<string, string> = {
@@ -322,9 +363,10 @@ export function getMonitorInfo(run: OfficeRun, agent: OfficeAgent): MonitorInfo 
     }
     lines = lines.filter((line) => !isBlank(line));
     return {
-        kind: getScreenKind(agent.role),
+        kind: getAgentScreen(run, agent),
         pose: getAgentPose(run, agent),
-        title: agent.role === "builder" ? (run.branch ?? run.goal) : t(MonitorTitles[agent.role] ?? "Goal"),
+        title:
+            getAgentScreen(run, agent) === "code" ? (run.branch ?? run.goal) : t(MonitorTitles[agent.role] ?? "Goal"),
         color: getCharacter(getAgentLook(agent)).shirt,
         figures: [
             [t("Stage"), t(StageSteps.find((step) => step.key === getStageStep(run))?.label ?? "-")],
@@ -351,10 +393,19 @@ export function getAgentBubble(run: OfficeRun, agent: OfficeAgent): { text: stri
     if (agent.role === "planner" && run.stage === "planapproval") {
         return { text: t("The plan is ready"), ask: true };
     }
-    if (run.stage === "hiring" && run.hire?.askedby === agent.id) {
+    if (agent.role === "planner" && run.stage === "teamapproval") {
+        return { text: t("I suggest a team"), ask: true };
+    }
+    if (agent.role === "planner" && run.stage === "delivery") {
+        return { text: t("The report is ready"), ask: true };
+    }
+    if (agent.role === "planner" && run.stage === "done") {
+        return { text: t("Any questions? I'm here") };
+    }
+    if (agent.role === "planner" && run.stage === "hiring") {
         return { text: t("Can we bring one more developer?"), ask: true };
     }
-    if (agent.role === "reviewer" && run.stage === "delivery") {
+    if (agent.role === "reviewer" && run.stage === "delivery" && run.reviews?.at(-1)?.approved) {
         return { text: t("Checked and approved") };
     }
     return null;
@@ -371,7 +422,7 @@ export function getBoardTasks(run: OfficeRun): SceneTask[] {
         run?.stage === "reviewing"
     ) {
         state = "doing";
-    } else if (run?.stage === "delivery" || run?.stage === "done") {
+    } else if (run?.stage === "reporting" || run?.stage === "delivery" || run?.stage === "done") {
         state = "done";
     }
     return Array.from({ length: count }, () => state);
@@ -405,6 +456,12 @@ export function getHeadline(run: OfficeRun): string {
     switch (run.stage) {
         case "preparing":
             return t("Preparing a separate copy of the project");
+        case "choosing":
+            return describe("The planner", "is looking at who the goal needs");
+        case "teamapproval":
+            return t("The team needs your approval");
+        case "reporting":
+            return describe("The planner", "is writing the report");
         case "planning":
             return describe("The planner", "is planning");
         case "advising":
@@ -412,13 +469,13 @@ export function getHeadline(run: OfficeRun): string {
         case "planapproval":
             return t("The plan needs your approval");
         case "hiring":
-            return t("The team wants a second developer");
+            return t("The team wants a third developer");
         case "building":
             return `${describe("The developer", "is building")} (${t("round {0} of {1}", run.attempt, run.maxattempts)})`;
         case "merging":
             return names.length > 0
-                ? describe("", "is joining the work of both developers")
-                : t("Joining the work of both developers");
+                ? describe("", "is joining the parts of the work")
+                : t("Joining the parts of the work");
         case "testing":
             return t("Running the tests");
         case "reviewing":
@@ -442,7 +499,7 @@ export function getSpeakerName(run: OfficeRun, from: string): string {
     if (from === "office") {
         return t("Office");
     }
-    return run.team?.find((a) => a.id === from)?.name ?? from;
+    return getMember(run, from)?.name ?? from;
 }
 
 export type TeamNote = { ts: number; from: string; to: string; text: string };
@@ -453,7 +510,10 @@ export function getTeamNotes(run: OfficeRun): TeamNote[] {
     const opinions = (run.opinions ?? []).flatMap((opinion) =>
         (opinion.notes ?? []).map((text) => ({ ts: opinion.ts ?? 0, from: opinion.agentid, to: t("everyone"), text }))
     );
-    return [...opinions, ...notes].sort((a, b) => a.ts - b.ts);
+    const reports = (run.log ?? [])
+        .filter((entry) => entry.internal)
+        .map(({ ts, from, text }) => ({ ts, from, to: t("everyone"), text }));
+    return [...reports, ...opinions, ...notes].sort((a, b) => a.ts - b.ts);
 }
 
 export type RequestAction = { label: string; action: string; hint?: string };

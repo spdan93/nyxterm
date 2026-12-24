@@ -15,6 +15,7 @@ import {
     findModel,
     getAgentLook,
     getAgentTitle,
+    isOnCall,
     matchesPreset,
     MomentLabels,
     TeamPresets,
@@ -33,7 +34,10 @@ const MemberCard = ({
 }) => {
     const [edited, setEdited] = jotai.useAtom(model.editedAgentAtom);
     const engineModels = jotai.useAtomValue(model.modelsAtom)?.engines?.[agent.engine];
+    const { suggestteam } = jotai.useAtomValue(model.formAtom);
     const isEdited = edited === agent.id;
+    const onCall = isOnCall(agent);
+    const isSuggested = suggestteam && !profile?.core && !onCall;
     const modelLabel = isBlank(agent.model) ? "" : (findModel(engineModels, agent.model)?.label ?? agent.model);
     return (
         <li
@@ -42,20 +46,22 @@ const MemberCard = ({
                 isEdited ? "border-accent" : "border-border"
             )}
         >
-            <input
-                type="checkbox"
-                className="shrink-0 cursor-pointer disabled:cursor-default"
-                aria-label={t("{0} is in the team", agent.name)}
-                title={profile?.core ? t("Always in the team") : undefined}
-                checked={!agent.out}
-                disabled={profile?.core}
-                onChange={(e) => model.updateAgent(agent.id, { out: !e.target.checked })}
-            />
+            {!isSuggested && (
+                <input
+                    type="checkbox"
+                    className="shrink-0 cursor-pointer disabled:cursor-default"
+                    aria-label={t(onCall ? "{0} can be called" : "{0} is in the team", agent.name)}
+                    title={profile?.core ? t("Always in the team") : undefined}
+                    checked={!agent.out}
+                    disabled={profile?.core}
+                    onChange={(e) => model.updateAgent(agent.id, { out: !e.target.checked })}
+                />
+            )}
             <button
                 type="button"
                 className={cn(
                     "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left",
-                    agent.out && "opacity-50"
+                    agent.out && !isSuggested && "opacity-50"
                 )}
                 aria-expanded={isEdited}
                 onClick={() => setEdited(isEdited ? "" : agent.id)}
@@ -68,6 +74,9 @@ const MemberCard = ({
                         {EngineLabels[agent.engine]}
                         {modelLabel && ` · ${modelLabel}`}
                     </span>
+                    {(onCall || isSuggested) && (
+                        <span className="truncate">{t(onCall && agent.out ? "Isn't called" : "Comes if needed")}</span>
+                    )}
                 </span>
             </button>
         </li>
@@ -279,7 +288,7 @@ const MemberEditor = ({
 };
 
 export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
-    const { team } = jotai.useAtomValue(model.formAtom);
+    const { team, suggestteam } = jotai.useAtomValue(model.formAtom);
     const profiles = jotai.useAtomValue(model.infoAtom)?.profiles;
     const editedId = jotai.useAtomValue(model.editedAgentAtom);
     if (team.length === 0) {
@@ -287,11 +296,21 @@ export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
     }
     const getProfile = (agent: OfficeAgent) => profiles?.find((item) => item.role === agent.role);
     const edited = team.find((agent) => agent.id === editedId);
-    const preset = TeamPresets.find((item) => matchesPreset(team, item));
+    const preset = suggestteam ? null : TeamPresets.find((item) => matchesPreset(team, item));
+    const mainName = team.find((agent) => agent.role === "planner")?.name;
+    const members = team.filter((agent) => !agent.out && !isOnCall(agent));
     return (
         <section className="flex flex-col gap-2" aria-label={t("Team")}>
             <div className="flex flex-wrap items-center gap-2">
                 <h3 className="mr-1 text-sm font-medium">{t("Team")}</h3>
+                <button
+                    type="button"
+                    className={cn(PlainButton, "px-2 py-0.5 text-xs", suggestteam && "border-accent")}
+                    aria-pressed={suggestteam}
+                    onClick={() => model.updateForm({ suggestteam: true })}
+                >
+                    {t("{0} suggests", mainName)}
+                </button>
                 {TeamPresets.map((item) => (
                     <button
                         key={item.label}
@@ -313,11 +332,16 @@ export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
                 </button>
             </div>
             <div className="text-xs text-muted">
-                {t(
-                    "{0} agents, up to {1} turns when nothing has to be corrected. More agents check more, and use more tokens.",
-                    team.filter((agent) => !agent.out).length,
-                    countTurns(team, profiles)
-                )}
+                {suggestteam
+                    ? t(
+                          "{0} looks at the goal and suggests who else takes part. You confirm before anyone comes, except in autonomous mode.",
+                          mainName
+                      )
+                    : t(
+                          "{0} agents, up to {1} turns when nothing has to be corrected. More agents check more, and use more tokens.",
+                          members.length,
+                          countTurns(members, profiles)
+                      )}
                 {preset != null && ` ${t(preset.hint)}`}
             </div>
             <ul className="grid grid-cols-1 gap-2 @w600:grid-cols-3">

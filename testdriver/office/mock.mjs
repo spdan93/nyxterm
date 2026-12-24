@@ -12,6 +12,13 @@ function decide(last, dir) {
     if (/get_task tool|stopped without/.test(last)) {
         return { tool: "get_task", input: {} };
     }
+    if (/Then call suggest_team/.test(last)) {
+        return { tool: "suggest_team", input: { agents: [], reason: "The essential team is enough." } };
+    }
+    if (/Write the final report for the user with submit_report/.test(last)) {
+        const input = { summary: "sum.js adds two numbers.", done: ["Created sum.js"], try: ["Run node -e"] };
+        return { tool: "submit_report", input };
+    }
     if (/Study the project and call submit_plan/.test(last)) {
         const input = { summary: "Add sum.js.", tasks: ["Create sum.js"], criteria: ["sum(2, 2) returns 4"] };
         return { tool: "submit_plan", input };

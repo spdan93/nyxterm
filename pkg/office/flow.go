@@ -45,8 +45,8 @@ func workDir(run *wshrpc.OfficeRun) string {
 }
 
 func agentWorkDir(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
-	if isHired(run, agent.Id) {
-		return workDir(secondCopy(run))
+	if hasOpenCopy(run, agent.Id) {
+		return workDir(partCopy(run, getPart(run, agent.Id)))
 	}
 	return workDir(run)
 }
@@ -98,7 +98,7 @@ func (rs *runState) prepare(epoch int) {
 			}
 		}
 		run.Feedback = ""
-		return rs.enterAdvising(run, wshrpc.OfficeMoment_BeforePlan, specialistsFor(run, wshrpc.OfficeMoment_BeforePlan)), nil
+		return rs.enterStart(run), nil
 	})
 }
 
@@ -111,11 +111,14 @@ func (rs *runState) enterPlanning(run *wshrpc.OfficeRun, feedback string) effect
 func (rs *runState) enterBuilding(run *wshrpc.OfficeRun, feedback string) effect {
 	rs.setStage(run, wshrpc.OfficeStage_Building)
 	run.Feedback = feedback
-	first := getAgentByRole(run, wshrpc.OfficeRole_Builder)
-	if run.Hire != nil && run.Hire.State == wshrpc.OfficeHire_Accepted && run.Hire.Summary == "" {
-		return rs.giveTurns(run, first, getAgent(run, run.Hire.AgentId))
+	run.Report = nil
+	agents := []*wshrpc.OfficeAgent{getTechLead(run)}
+	for _, part := range run.Parts {
+		if part.State == wshrpc.OfficePart_Accepted && part.Summary == "" {
+			agents = append(agents, getAgent(run, part.AgentId))
+		}
 	}
-	return rs.giveTurns(run, first)
+	return rs.giveTurns(run, agents...)
 }
 
 func (rs *runState) enterTesting(run *wshrpc.OfficeRun) effect {
@@ -135,7 +138,7 @@ func (rs *runState) enterCorrection(run *wshrpc.OfficeRun, reason string, feedba
 		return rs.enterStuck(run, fmt.Sprintf("%s after %d rounds.", reason, run.Attempt), feedback)
 	}
 	run.Attempt++
-	if leader := getLeader(run); leader != nil && run.Attempt == run.MaxAttempts {
+	if leader := getCoordinator(run); leader != nil && run.Attempt == run.MaxAttempts {
 		run.Feedback = feedback
 		return rs.enterAdvising(run, wshrpc.OfficeMoment_Direction, []string{leader.Id})
 	}
@@ -240,7 +243,7 @@ func (rs *runState) deliver(epoch int) {
 		})
 		return
 	}
-	dropSecondBranch(ctx, run)
+	dropCopyBranches(ctx, run)
 	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.Commit = commit
 		rs.setStage(run, wshrpc.OfficeStage_Done)
@@ -265,22 +268,18 @@ func (rs *runState) cancel(run *wshrpc.OfficeRun) (effect, error) {
 		}
 		snap := rs.snapshot()
 		commit, err := commitUnfinished(context.Background(), snap)
-		var secondBranch string
-		if hire := snap.Hire; hire != nil && hire.State == wshrpc.OfficeHire_Accepted {
-			if second, secondErr := commitUnfinished(context.Background(), secondCopy(snap)); secondErr != nil {
-				err = errors.Join(err, secondErr)
-			} else if second != snap.BaseCommit {
-				secondBranch = hire.Branch
-			}
-		}
-		dropSecondBranch(context.Background(), snap)
+		saved, savedErr := saveCopies(context.Background(), snap)
+		err = errors.Join(err, savedErr)
+		dropCopyBranches(context.Background(), snap)
 		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 			if err != nil {
 				addLog(run, fromOffice, logBad, fmt.Sprintf("Couldn't save the unfinished work: %v. The files are still in %s.", err, run.Worktree))
 				return nil, nil
 			}
-			if secondBranch != "" {
-				addLog(run, fromOffice, "", fmt.Sprintf("The part of the second developer is saved on branch %s.", secondBranch))
+			for _, part := range run.Parts {
+				if branch := saved[part.AgentId]; branch != "" {
+					addLog(run, fromOffice, "", fmt.Sprintf("The part of %s is saved on branch %s.", getAgent(run, part.AgentId).Name, branch))
+				}
 			}
 			run.Commit = commit
 			run.WipCommit = ""
@@ -372,6 +371,10 @@ func (rs *runState) enterAgain(run *wshrpc.OfficeRun) (effect, error) {
 	switch run.Stage {
 	case wshrpc.OfficeStage_Preparing:
 		return rs.enterPreparing(run), nil
+	case wshrpc.OfficeStage_Choosing:
+		return rs.enterChoosing(run), nil
+	case wshrpc.OfficeStage_Reporting:
+		return rs.enterReporting(run), nil
 	case wshrpc.OfficeStage_Planning:
 		return rs.enterPlanning(run, run.Feedback), nil
 	case wshrpc.OfficeStage_Building:
@@ -415,7 +418,12 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 			runEffect(rs.stopAgent(run, wshrpc.OfficeRole_Planner), rs.epoch)
 		}
 		run.Feedback = text
+		if run.Plan.Coordinator != "" {
+			rs.joinTeam(run, run.Plan.Coordinator)
+		}
 		return rs.enterAdvising(run, wshrpc.OfficeMoment_AfterPlan, specialistsFor(run, wshrpc.OfficeMoment_AfterPlan)), nil
+	case run.Stage == wshrpc.OfficeStage_TeamApproval && (action == wshrpc.OfficeAction_Approve || action == wshrpc.OfficeAction_Reject):
+		return rs.decideTeam(run, action == wshrpc.OfficeAction_Approve, data.Agents, text), nil
 	case run.Stage == wshrpc.OfficeStage_Hiring && (action == wshrpc.OfficeAction_Approve || action == wshrpc.OfficeAction_Reject):
 		return rs.decideHire(run, action == wshrpc.OfficeAction_Approve, text), nil
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery:
@@ -446,8 +454,7 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Accept && run.Stage == wshrpc.OfficeStage_Blocked && run.CanAccept:
 		addLog(run, fromUser, logGood, "Accept the work as it is.")
 		overruleObjections(run)
-		rs.setStage(run, wshrpc.OfficeStage_Delivery)
-		return nil, nil
+		return rs.enterReporting(run), nil
 	case action == wshrpc.OfficeAction_Answer && len(run.Questions) > 0 && run.Interrupted == "":
 		question := run.Questions[0]
 		if data.AgentId != "" {
@@ -530,6 +537,8 @@ const (
 	Tool_AskUser       = "ask_user"
 	Tool_SendNote      = "send_note"
 	Tool_ReplyUser     = "reply_user"
+	Tool_SuggestTeam   = "suggest_team"
+	Tool_SubmitReport  = "submit_report"
 )
 
 var checkResults = []string{wshrpc.OfficeCheck_Met, wshrpc.OfficeCheck_NotMet, wshrpc.OfficeCheck_Unsure}
@@ -553,9 +562,16 @@ type toolArgs struct {
 	Text     string                `json:"text"`
 	// the user asked for something that nobody can take now
 	NeedsWork bool `json:"needswork"`
-	// numbers of the plan's tasks for a second developer
-	HireTasks  []int  `json:"hiretasks"`
-	HireReason string `json:"hirereason"`
+	// the plan's tasks that others take from the tech lead
+	Parts       []partArgs `json:"parts"`
+	PartsReason string     `json:"partsreason"`
+	CallManager bool       `json:"callmanager"`
+	Agents      []string   `json:"agents"`
+	Reason      string     `json:"reason"`
+	Done        []string   `json:"done"`
+	Try         []string   `json:"try"`
+	Decisions   []string   `json:"decisions"`
+	Open        []string   `json:"open"`
 }
 
 func cleanList(items []string) []string {
@@ -608,6 +624,15 @@ func cleanChecks(run *wshrpc.OfficeRun, checks []*wshrpc.OfficeCheck, approved b
 		return nil, fmt.Errorf("criterion %d has no check. Send one for each of the %d criteria", missing+1, len(rtn))
 	}
 	return rtn, nil
+}
+
+// logVerdict tells the user what somebody decided. The words are between the agents.
+func logVerdict(run *wshrpc.OfficeRun, agentId string, approved bool) {
+	if approved {
+		addLog(run, fromOffice, logGood, fmt.Sprintf("%s approved the work.", getAgent(run, agentId).Name))
+		return
+	}
+	addLog(run, fromOffice, logBad, fmt.Sprintf("%s asked for changes.", getAgent(run, agentId).Name))
 }
 
 // CallTool handles what an agent sends through its MCP tools. Errors go back to the agent as text it can act on.
@@ -666,6 +691,7 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 		run.Questions = append(run.Questions, &wshrpc.OfficeQuestion{AgentId: agentId, Text: question})
 		getAgent(run, agentId).Status = wshrpc.OfficeAgentStatus_NeedsYou
 		addLog(run, agentId, "", question)
+		run.Log[len(run.Log)-1].Internal = false
 		return "The user will see your question. End your turn now; the answer arrives here as a new message.", rs.settle(run), nil
 	}
 	if tool == Tool_SendNote {
@@ -677,7 +703,7 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 	if turn.Task != wshrpc.OfficeTask_Stage {
 		return "", nil, fmt.Errorf("you were only called to have a look. Use send_note if a teammate should know something, and then end your turn")
 	}
-	if len(run.Messages) > 0 && isLeader(run, agentId) {
+	if len(run.Messages) > 0 && isMain(run, agentId) {
 		return "Not recorded yet, because the user is waiting.\n\n" + takeMessages(run, agentId, true), nil, nil
 	}
 	if notes := takeNotes(run, agentId); notes != "" {
@@ -686,18 +712,26 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 	if tool == Tool_SubmitOpinion && run.Stage == wshrpc.OfficeStage_Advising {
 		return rs.submitOpinion(run, agentId, args)
 	}
+	if tool == Tool_SuggestTeam && run.Stage == wshrpc.OfficeStage_Choosing {
+		return rs.suggestTeam(run, agentId, args)
+	}
 	if args.Summary == "" {
 		return "", nil, fmt.Errorf("summary is required")
 	}
 	switch {
+	case tool == Tool_SubmitReport && run.Stage == wshrpc.OfficeStage_Reporting:
+		return rs.submitReport(run, agentId, args)
 	case tool == Tool_SubmitPlan && run.Stage == wshrpc.OfficeStage_Planning:
 		plan := &wshrpc.OfficePlan{Summary: args.Summary, Tasks: cleanList(args.Tasks), Criteria: cleanList(args.Criteria),
 			Skip: findSkipped(run, args.Skip), Decision: strings.TrimSpace(args.Decision)}
 		if len(plan.Tasks) == 0 || len(plan.Criteria) == 0 {
 			return "", nil, fmt.Errorf("tasks and criteria each need at least one item")
 		}
-		run.Plan, run.Hire = plan, nil
-		if err := askForHire(run, agentId, args); err != nil {
+		run.Plan, run.Parts = plan, nil
+		if err := askForParts(run, agentId, args); err != nil {
+			return "", nil, err
+		}
+		if err := askForManager(run, args.CallManager); err != nil {
 			return "", nil, err
 		}
 		addLog(run, agentId, "", plan.Summary)
@@ -725,6 +759,7 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 			kind = logBad
 		}
 		addLog(run, agentId, kind, review.Summary)
+		logVerdict(run, agentId, review.Approved)
 		removeTurn(run, agentId)
 		rs.epoch++
 		return "Review received." + endTurnNote, func(epoch int) { rs.finishReview(epoch, review) }, nil

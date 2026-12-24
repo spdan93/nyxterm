@@ -68,6 +68,10 @@ func specialistsFor(run *wshrpc.OfficeRun, moment string) []string {
 		if !slices.Contains(agentMoments(agent), moment) || hasNothingToDo(run, agent) {
 			continue
 		}
+		if moment == wshrpc.OfficeMoment_Review && getPart(run, agent.Id) != nil {
+			// nobody approves their own work
+			continue
+		}
 		if agent.Role == wshrpc.OfficeRole_Manager && run.Plan != nil && len(run.Plan.Tasks) < 2 {
 			continue
 		}
@@ -128,8 +132,7 @@ func (rs *runState) enterChecks(run *wshrpc.OfficeRun) effect {
 			return rs.enterAdvising(run, moment, queue)
 		}
 	}
-	rs.setStage(run, wshrpc.OfficeStage_Delivery)
-	return nil
+	return rs.enterReporting(run)
 }
 
 func (rs *runState) weighObjections(run *wshrpc.OfficeRun, moment string) effect {
@@ -212,16 +215,16 @@ func countRejections(run *wshrpc.OfficeRun) int {
 	return count
 }
 
-// enterStuck asks the project manager, if there is one, to explain the options before the user has to decide.
+// enterStuck asks the main agent to explain the options before the user has to decide.
 func (rs *runState) enterStuck(run *wshrpc.OfficeRun, reason string, feedback string) effect {
-	manager := getAgentByRole(run, wshrpc.OfficeRole_Manager)
-	if manager == nil {
+	main := getMain(run)
+	if main == nil || overLimit(run) {
 		return rs.enterBlocked(run, reason, feedback)
 	}
 	run.Feedback = feedback
 	run.StuckReason = reason
 	addLog(run, fromOffice, logBad, reason)
-	return rs.enterAdvising(run, wshrpc.OfficeMoment_Stuck, []string{manager.Id})
+	return rs.enterAdvising(run, wshrpc.OfficeMoment_Stuck, []string{main.Id})
 }
 
 func (rs *runState) enterBlocked(run *wshrpc.OfficeRun, reason string, feedback string) effect {
@@ -291,7 +294,7 @@ func (rs *runState) submitOpinion(run *wshrpc.OfficeRun, agentId string, args to
 	if err != nil {
 		return "", nil, err
 	}
-	if err := askForHire(run, agentId, args); err != nil {
+	if err := askForParts(run, agentId, args); err != nil {
 		return "", nil, err
 	}
 	run.Opinions = append(run.Opinions, opinion)
@@ -303,6 +306,9 @@ func (rs *runState) submitOpinion(run *wshrpc.OfficeRun, agentId string, args to
 		}
 	}
 	addLog(run, agentId, kind, opinion.Summary)
+	if opinion.Verdict == wshrpc.OfficeVerdict_Block {
+		logVerdict(run, agentId, false)
+	}
 	eff := rs.endTurn(run, agentId)
 	if len(stageTurns(run)) > 0 {
 		return "Received." + endTurnNote, eff, nil

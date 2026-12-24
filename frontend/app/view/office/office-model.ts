@@ -15,6 +15,7 @@ import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import { CustomLooks } from "./characters";
 import { OfficeView } from "./office";
+import { isOnCall } from "./office-util";
 
 const SlowRpcTimeoutMs = 30000;
 const ModelsRpcTimeoutMs = 60000;
@@ -34,6 +35,7 @@ export type OfficeForm = {
     setupcmd: string;
     rules: string;
     team: OfficeAgent[];
+    suggestteam: boolean;
     autonomous: boolean;
     costlimit: number;
     maxactive: number;
@@ -67,6 +69,7 @@ export class OfficeViewModel implements ViewModel {
         setupcmd: "",
         rules: "",
         team: [],
+        suggestteam: true,
         autonomous: false,
         costlimit: 0,
         maxactive: 0,
@@ -222,8 +225,11 @@ export class OfficeViewModel implements ViewModel {
     choosePreset(roles: string[]) {
         const { team } = globalStore.get(this.formAtom);
         this.setTeam(
-            team.map((agent) => (agent.role in CoreRoles ? agent : { ...agent, out: !roles.includes(agent.role) }))
+            team.map((agent) =>
+                agent.role in CoreRoles || isOnCall(agent) ? agent : { ...agent, out: !roles.includes(agent.role) }
+            )
         );
+        this.updateForm({ suggestteam: false });
     }
 
     addAgent() {
@@ -278,6 +284,7 @@ export class OfficeViewModel implements ViewModel {
         const form = globalStore.get(this.formAtom);
         this.updateForm({
             team: form.team.length > 0 ? form.team : info.team,
+            suggestteam: form.team.length > 0 ? form.suggestteam : !info.ownteam,
             costlimit: form.team.length > 0 ? form.costlimit : info.costlimit,
             maxactive: form.team.length > 0 ? form.maxactive : info.maxactive,
             fallback: form.team.length > 0 ? form.fallback : (info.fallback ?? ""),

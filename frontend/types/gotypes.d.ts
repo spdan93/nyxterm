@@ -357,6 +357,7 @@ declare global {
         text?: string;
         remember?: boolean;
         agentid?: string;
+        agents?: string[];
         model?: string;
         engine?: string;
         costlimit?: number;
@@ -397,6 +398,7 @@ declare global {
         setupcmd?: string;
         rules?: string;
         team: OfficeAgent[];
+        suggestteam?: boolean;
         autonomous?: boolean;
         costlimit?: number;
         maxactive?: number;
@@ -1301,6 +1303,7 @@ declare global {
         text: string;
         kind?: string;
         request?: string;
+        internal?: boolean;
     };
 
     // wshrpc.OfficeMessage
@@ -1348,6 +1351,20 @@ declare global {
         overruled?: boolean;
     };
 
+    // wshrpc.OfficePart
+    type OfficePart = {
+        agentid: string;
+        askedby: string;
+        reason?: string;
+        tasks: number[];
+        state: string;
+        worktree?: string;
+        branch?: string;
+        summary?: string;
+        conflicts?: string[];
+        solved?: boolean;
+    };
+
     // wshrpc.OfficePlan
     type OfficePlan = {
         summary: string;
@@ -1355,6 +1372,7 @@ declare global {
         criteria: string[];
         skip?: string[];
         decision?: string;
+        coordinator?: string;
     };
 
     // wshrpc.OfficePlanLimit
@@ -1371,6 +1389,7 @@ declare global {
         title: string;
         name: string;
         core?: boolean;
+        oncall?: boolean;
         motto: string;
         when: string;
         does: string;
@@ -1395,6 +1414,7 @@ declare global {
         costlimit: number;
         maxactive: number;
         fallback?: string;
+        ownteam?: boolean;
         autoactive: number;
         error?: string;
     };
@@ -1403,6 +1423,15 @@ declare global {
     type OfficeQuestion = {
         agentid: string;
         text: string;
+    };
+
+    // wshrpc.OfficeReport
+    type OfficeReport = {
+        summary: string;
+        done: string[];
+        try?: string[];
+        decisions?: string[];
+        open?: string[];
     };
 
     // wshrpc.OfficeReview
@@ -1446,7 +1475,12 @@ declare global {
         turns?: OfficeTurn[];
         maxactive: number;
         fallback?: string;
+        bench?: OfficeAgent[];
+        suggestteam?: boolean;
+        suggestion?: OfficeSuggestion;
+        parts?: OfficePart[];
         hire?: OfficeHire;
+        report?: OfficeReport;
         notes?: OfficeNote[];
         messages?: OfficeMessage[];
         leadcalls?: number;
@@ -1471,6 +1505,12 @@ declare global {
         createdts: number;
         openedts: number;
         updatedts: number;
+    };
+
+    // wshrpc.OfficeSuggestion
+    type OfficeSuggestion = {
+        agents: string[];
+        reason: string;
     };
 
     // wshrpc.OfficeTestResult

@@ -20,8 +20,8 @@ const (
 	// memory that an agent with its tests, tools and share of the system can take
 	bytesPerActiveAgent = 5 * 1024 * 1024 * 1024
 
-	maxNotesPerRound = 5
-	maxNoteLen       = 500
+	maxNotesPerRound = 4
+	maxNoteLen       = 300
 	maxLeadCalls     = 4
 	// how long a round of coding can take before the leader has a look
 	leadCheckAfter = 20 * time.Minute
@@ -215,6 +215,10 @@ func (rs *runState) agentFailed(run *wshrpc.OfficeRun, agentId string, reason st
 		}
 		return rs.endTurn(run, agentId)
 	}
+	if run.Stage == wshrpc.OfficeStage_Reporting {
+		agent.Status = wshrpc.OfficeAgentStatus_Idle
+		return rs.skipReport(run)
+	}
 	agent.Status = wshrpc.OfficeAgentStatus_NeedsYou
 	turn.Problem = reason
 	return rs.settle(run)
@@ -268,31 +272,41 @@ func (rs *runState) resetAgent(agentId string) {
 // less than reading an old conversation again.
 func keepsOpen(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
 	switch {
-	case isHired(run, agent.Id):
-		return run.Hire.State == wshrpc.OfficeHire_Accepted
+	case hasOpenCopy(run, agent.Id):
+		return getPart(run, agent.Id).Summary == ""
 	case agent.Role == wshrpc.OfficeRole_Planner:
-		return run.Plan == nil || run.Stage == wshrpc.OfficeStage_Planning || run.Stage == wshrpc.OfficeStage_PlanApproval ||
-			run.Moment == wshrpc.OfficeMoment_Decision
+		return run.Plan == nil || run.Moment == wshrpc.OfficeMoment_Decision ||
+			slices.Contains([]string{wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_PlanApproval, wshrpc.OfficeStage_Reporting, wshrpc.OfficeStage_Delivery}, run.Stage)
 	}
-	return agent.Role == wshrpc.OfficeRole_Builder || agent.Role == wshrpc.OfficeRole_Reviewer
+	return isTechLead(run, agent.Id) || agent.Role == wshrpc.OfficeRole_Reviewer
 }
 
-// getLeader is who follows the work from a distance and is only called when something happens.
-func getLeader(run *wshrpc.OfficeRun) *wshrpc.OfficeAgent {
-	if manager := getAgentByRole(run, wshrpc.OfficeRole_Manager); manager != nil {
-		return manager
-	}
+// getMain is the agent who answers to the user: suggests the team, writes the plan and the report, and stays for
+// questions. Nobody else speaks with the user.
+func getMain(run *wshrpc.OfficeRun) *wshrpc.OfficeAgent {
 	return getAgentByRole(run, wshrpc.OfficeRole_Planner)
 }
 
-func isLeader(run *wshrpc.OfficeRun, agentId string) bool {
-	leader := getLeader(run)
-	return leader != nil && leader.Id == agentId
+func isMain(run *wshrpc.OfficeRun, agentId string) bool {
+	agent := getMain(run)
+	return agent != nil && agent.Id == agentId
 }
 
-// callLeader asks the leader to look at something while the others go on. Each call costs tokens, so there are few.
-func (rs *runState) callLeader(run *wshrpc.OfficeRun, reason string) effect {
-	leader := getLeader(run)
+// getCoordinator is who follows the work from inside, and is only called when something happens.
+func getCoordinator(run *wshrpc.OfficeRun) *wshrpc.OfficeAgent {
+	if manager := getAgentByRole(run, wshrpc.OfficeRole_Manager); manager != nil {
+		return manager
+	}
+	return getMain(run)
+}
+
+func isCoordinator(run *wshrpc.OfficeRun, agentId string) bool {
+	agent := getCoordinator(run)
+	return agent != nil && agent.Id == agentId
+}
+
+// callLeader asks the coordinator, or the main agent, to look at something while the others go on. Each call costs tokens, so there are few.
+func (rs *runState) callLeader(run *wshrpc.OfficeRun, leader *wshrpc.OfficeAgent, reason string) effect {
 	if leader == nil || run.LeadCalls >= maxLeadCalls {
 		return nil
 	}
@@ -318,12 +332,31 @@ func (rs *runState) checkProgress() {
 			return nil, errNothingNew
 		}
 		run.Checked = true
-		return rs.callLeader(run, fmt.Sprintf("The developers have been working on this round for %d minutes.", int(leadCheckAfter.Minutes()))), nil
+		return rs.callLeader(run, getCoordinator(run), fmt.Sprintf("The developers have been working on this round for %d minutes.", int(leadCheckAfter.Minutes()))), nil
 	})
 }
 
+// findReader returns who takes a note, because some agents aren't called again: the tech lead goes on with the parts
+// that are ready, and the coordinator with everything else.
+func findReader(run *wshrpc.OfficeRun, fromId string, agentId string) *wshrpc.OfficeAgent {
+	to := getAgent(run, agentId)
+	if to == nil || getTurn(run, agentId) != nil || isTechLead(run, agentId) {
+		return to
+	}
+	if part := getPart(run, agentId); part != nil && part.Summary != "" {
+		return getTechLead(run)
+	}
+	if run.Stage != wshrpc.OfficeStage_Building && run.Stage != wshrpc.OfficeStage_Merging {
+		return to
+	}
+	if isCoordinator(run, fromId) {
+		return getMain(run)
+	}
+	return getCoordinator(run)
+}
+
 func (rs *runState) sendNote(run *wshrpc.OfficeRun, fromId string, args toolArgs) (string, effect, error) {
-	to := getAgent(run, strings.TrimSpace(args.To))
+	to := findReader(run, fromId, strings.TrimSpace(args.To))
 	text := strings.TrimSpace(args.Text)
 	switch {
 	case to == nil || to.Id == fromId:
@@ -342,20 +375,20 @@ func (rs *runState) sendNote(run *wshrpc.OfficeRun, fromId string, args toolArgs
 	if count >= maxNotesPerRound {
 		return "", nil, fmt.Errorf("you already sent %d notes in this round, so go on with what you know", maxNotesPerRound)
 	}
-	if messages := listMessages(run); len(messages) > 0 && isLeader(run, fromId) {
+	if messages := listMessages(run); len(messages) > 0 && isMain(run, fromId) {
 		text += "\nThis is about what the user wrote in the chat: " + strings.Join(messages, " / ")
 	}
 	run.Notes = append(run.Notes, &wshrpc.OfficeNote{Ts: time.Now().UnixMilli(), From: fromId, To: to.Id, Text: text, Attempt: run.Attempt})
-	if isLeader(run, to.Id) && getTurn(run, to.Id) == nil {
+	if (isCoordinator(run, to.Id) || isMain(run, to.Id)) && getTurn(run, to.Id) == nil {
 		from := getAgent(run, fromId)
 		return "Sent. The answer reaches you while you work, so go on with what doesn't depend on it.",
-			rs.callLeader(run, fmt.Sprintf("%s wrote you a note.", from.Name)), nil
+			rs.callLeader(run, to, fmt.Sprintf("%s wrote you a note.", from.Name)), nil
 	}
 	return "Sent.", nil, nil
 }
 
 func hasUnreadNotes(run *wshrpc.OfficeRun, agentId string) bool {
-	if isLeader(run, agentId) && slices.ContainsFunc(run.Messages, func(message *wshrpc.OfficeMessage) bool { return !message.Seen }) {
+	if isMain(run, agentId) && slices.ContainsFunc(run.Messages, func(message *wshrpc.OfficeMessage) bool { return !message.Seen }) {
 		return true
 	}
 	return slices.ContainsFunc(run.Notes, func(note *wshrpc.OfficeNote) bool { return note.To == agentId && !note.Read })
@@ -385,8 +418,12 @@ func takeNotes(run *wshrpc.OfficeRun, agentId string) string {
 	return strings.Join(sections, "\n\n")
 }
 
-// askForHelper decides if a developer may open one more subagent, and returns why not.
+// askForHelper decides if an agent may open one more subagent, and returns why not. Work is split by calling other
+// developers, so subagents are only for the tech lead.
 func (rs *runState) askForHelper(run *wshrpc.OfficeRun, agentId string) string {
+	if !isTechLead(run, agentId) {
+		return "Only the tech lead can open subagents. Do this part yourself."
+	}
 	rt := rs.agents[agentId]
 	now := time.Now()
 	// one that was allowed but never started doesn't count for long

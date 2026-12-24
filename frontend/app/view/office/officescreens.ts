@@ -16,7 +16,7 @@ const MonoFont = "25px 'JetBrains Mono', monospace";
 const CodeColors = ["#c792ea", "#82aaff", "#ffcb6b"];
 
 export function getScreenKind(role: string): ScreenKind {
-    if (role === "builder" || role === "hired") {
+    if (["builder", "developer", "thirddev"].includes(role)) {
         return "code";
     }
     return ["manager", "cto", "cpo", "cmo", "coo"].includes(role) ? "dash" : "web";

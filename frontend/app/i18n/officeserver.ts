@@ -37,22 +37,6 @@ export const OfficeServerTexts: Texts = {
         pt: "O trabalho inacabado está salvo na branch {0}.",
         es: "El trabajo sin terminar está guardado en la rama {0}.",
     },
-    "The part of the second developer is saved on branch {0}.": {
-        pt: "A parte do segundo dev está salva na branch {0}.",
-        es: "La parte del segundo desarrollador está guardada en la rama {0}.",
-    },
-    "{0} joined the team and works on a separate copy of the project.": {
-        pt: "{0} entrou na equipe e trabalha em uma cópia separada do projeto.",
-        es: "{0} se unió al equipo y trabaja en una copia separada del proyecto.",
-    },
-    "The work of both developers is together.": {
-        pt: "O trabalho dos dois devs está junto.",
-        es: "El trabajo de los dos desarrolladores está unido.",
-    },
-    "Both developers changed {0}, so {1} puts it together.": {
-        pt: "Os dois devs mudaram {0}, então {1} junta as partes.",
-        es: "Los dos desarrolladores cambiaron {0}, así que {1} une las partes.",
-    },
     "{0} is working again.": { pt: "{0} voltou a trabalhar.", es: "{0} volvió a trabajar." },
     "Whoever used {0} now works with {1}, until the end of this goal.": {
         pt: "Quem usava {0} agora trabalha com {1}, até o fim deste objetivo.",
@@ -74,11 +58,6 @@ export const OfficeServerTexts: Texts = {
     "Delivery approved.": { pt: "Entrega aprovada.", es: "Entrega aprobada." },
     "Accept the work as it is.": { pt: "Aceitar o trabalho como está.", es: "Aceptar el trabajo como está." },
     "Cancelled.": { pt: "Encerrado.", es: "Terminado." },
-    "Bring the second developer.": { pt: "Trazer o segundo dev.", es: "Traer al segundo desarrollador." },
-    "Go on without a second developer.": {
-        pt: "Seguir sem um segundo dev.",
-        es: "Seguir sin un segundo desarrollador.",
-    },
 
     // why the work came back or stopped
     "The tests still fail": { pt: "Os testes ainda falham", es: "Las pruebas siguen fallando" },
@@ -125,14 +104,6 @@ export const OfficeServerTexts: Texts = {
         pt: "O comando de preparação ({0}) falhou:\n{1}",
         es: "El comando de preparación ({0}) falló:\n{1}",
     },
-    "the setup command ({0}) failed in the second copy:\n{1}": {
-        pt: "o comando de preparação ({0}) falhou na segunda cópia:\n{1}",
-        es: "el comando de preparación ({0}) falló en la segunda copia:\n{1}",
-    },
-    "couldn't create the second copy of the project: {0}": {
-        pt: "não consegui criar a segunda cópia do projeto: {0}",
-        es: "no pude crear la segunda copia del proyecto: {0}",
-    },
     "the office folder {0} has uncommitted changes from an earlier run on branch {1}; commit or discard them there first":
         {
             pt: "a pasta do escritório {0} tem mudanças sem commit de um objetivo anterior na branch {1}; antes, faça commit ou descarte essas mudanças lá",
@@ -153,10 +124,6 @@ export const OfficeServerTexts: Texts = {
     "Couldn't bring back the files of this goal: {0}": {
         pt: "Não consegui trazer de volta os arquivos deste objetivo: {0}",
         es: "No pude recuperar los archivos de este objetivo: {0}",
-    },
-    "Couldn't join the work of the two developers: {0}": {
-        pt: "Não consegui juntar o trabalho dos dois devs: {0}",
-        es: "No pude unir el trabajo de los dos desarrolladores: {0}",
     },
     "Couldn't open the terminal of {0}: {1}": {
         pt: "Não consegui abrir o terminal de {0}: {1}",
@@ -287,29 +254,6 @@ export const OfficeServerTexts: Texts = {
 
     // profiles
     Architect: { pt: "Arquiteto", es: "Arquitecto" },
-    "Thinks before anyone types": {
-        pt: "Pensa antes que alguém digite",
-        es: "Piensa antes de que alguien teclee",
-    },
-    "Opens every goal": { pt: "Abre todo objetivo", es: "Abre cada objetivo" },
-    "Reads the project, gathers what the specialists brought and turns the goal into the smallest plan that solves it.":
-        {
-            pt: "Lê o projeto, reúne o que os especialistas trouxeram e transforma o objetivo no menor plano que resolve.",
-            es: "Lee el proyecto, reúne lo que trajeron los especialistas y convierte el objetivo en el plan más pequeño que lo resuelve.",
-        },
-    "A plan with ordered tasks, criteria that can be checked, risks and what is left out": {
-        pt: "Um plano com tarefas em ordem, critérios que dá para conferir, riscos e o que fica de fora",
-        es: "Un plan con tareas ordenadas, criterios comprobables, riesgos y lo que queda fuera",
-    },
-    "Edits files, hides a doubt or makes the goal bigger without asking you": {
-        pt: "Altera arquivos, esconde uma dúvida ou aumenta o objetivo sem perguntar",
-        es: "Edita archivos, oculta una duda o agranda el objetivo sin preguntarte",
-    },
-    'Calm and direct. Starts with "what problem are we solving?" and only asks what the code doesn\'t answer. Prefers three clear tasks to ten vague ones. When something is cut, says what and why.':
-        {
-            pt: 'Com calma e sem rodeios. Começa por "que problema estamos resolvendo?" e só pergunta o que o código não responde. Prefere três tarefas claras a dez vagas. Quando corta algo, diz o quê e por quê.',
-            es: 'Con calma y sin rodeos. Empieza por "¿qué problema estamos resolviendo?" y solo pregunta lo que el código no responde. Prefiere tres tareas claras a diez vagas. Cuando recorta algo, dice qué y por qué.',
-        },
     "Small steps, working code": {
         pt: "Passos pequenos, código funcionando",
         es: "Pasos pequeños, código que funciona",
@@ -354,23 +298,6 @@ export const OfficeServerTexts: Texts = {
             es: "Con curiosidad y justicia. Desconfía de lo que parece terminado, y solo se queja con evidencia en la mano. Separa lo que impide la entrega de los detalles. Dice cuándo está bien, y no inventa defectos para aparentar trabajo.",
         },
     "Nobody idle, nobody run over": { pt: "Ninguém parado, ninguém atropelado", es: "Nadie parado, nadie atropellado" },
-    "After the plan, and when something gets stuck": {
-        pt: "Depois do plano, e quando algo trava",
-        es: "Después del plan, y cuando algo se atasca",
-    },
-    "Puts the plan's tasks in working order, says what depends on what, asks for a second developer when it pays off, and steps in when the work gets stuck.":
-        {
-            pt: "Põe as tarefas do plano em ordem de trabalho, diz o que depende do quê, pede um segundo dev quando compensa e intervém quando o trabalho trava.",
-            es: "Pone las tareas del plan en orden de trabajo, dice qué depende de qué, pide un segundo desarrollador cuando compensa e interviene cuando el trabajo se atasca.",
-        },
-    "The order of the work, early warnings, and the options when you have to decide": {
-        pt: "A ordem do trabalho, avisos com antecedência e as opções quando você precisa decidir",
-        es: "El orden del trabajo, avisos a tiempo y las opciones cuando tienes que decidir",
-    },
-    "Changes the scope or decides technical matters": {
-        pt: "Muda o escopo ou decide questões técnicas",
-        es: "Cambia el alcance o decide cuestiones técnicas",
-    },
     "Organized, and careful with other people's time. Talks in next steps, with an owner and an order. Steps in little and early, and warns before a problem, never after.":
         {
             pt: "Com organização e cuidado com o tempo dos outros. Fala em próximos passos, com responsável e ordem. Intervém pouco e cedo, e avisa antes do problema, nunca depois.",
@@ -403,19 +330,6 @@ export const OfficeServerTexts: Texts = {
         pt: "Se precisa explicar, não está pronto",
         es: "Si hay que explicarlo, no está listo",
     },
-    "Defines the flow, the words on the screen and every state: empty, loading, error and small screens. Makes sure it works with the keyboard. In the review, opens the finished screen and compares.":
-        {
-            pt: "Define o fluxo, as palavras na tela e cada estado: vazio, carregando, erro e telas pequenas. Garante que funciona pelo teclado. Na revisão, abre a tela pronta e compara.",
-            es: "Define el flujo, las palabras de la pantalla y cada estado: vacío, cargando, error y pantallas pequeñas. Se asegura de que funcione con el teclado. En la revisión, abre la pantalla terminada y compara.",
-        },
-    "A screen specification, and a visual check at the end": {
-        pt: "Uma especificação da tela, e uma conferência visual no final",
-        es: "Una especificación de la pantalla, y una comprobación visual al final",
-    },
-    "Changes the project's visual identity without you asking, or approves a screen that wasn't opened": {
-        pt: "Muda a identidade visual do projeto sem você pedir, ou aprova uma tela que não foi aberta",
-        es: "Cambia la identidad visual del proyecto sin que lo pidas, o aprueba una pantalla que no se abrió",
-    },
     'Attentive to detail and on the side of whoever uses it. Thinks of the most common path first, then of errors. Removes an element before adding one. Criticizes with an example, never with "I don\'t like it".':
         {
             pt: 'Com atenção ao detalhe e do lado de quem usa. Pensa primeiro no caminho mais comum, depois nos erros. Tira um elemento antes de pôr outro. Critica com um exemplo, nunca com "não gostei".',
@@ -447,25 +361,11 @@ export const OfficeServerTexts: Texts = {
             pt: "Com objetividade, e pé atrás com novidade. Pergunta quanto custa manter, não só construir. Decide com o que tem, registra o risco e segue. Prefere tecnologia sem graça que funciona.",
             es: "Con objetividad, y con reservas ante la novedad. Pregunta cuánto cuesta mantenerlo, no solo construirlo. Decide con lo que hay, anota el riesgo y sigue. Prefiere tecnología aburrida que funciona.",
         },
-    "Whose life does this improve?": { pt: "A vida de quem isto melhora?", es: "¿A quién le mejora la vida esto?" },
     "Before the plan and at delivery": { pt: "Antes do plano e na entrega", es: "Antes del plan y en la entrega" },
     "Says who it is for, which problem it solves and how to tell that it worked. At delivery, checks that the result keeps the promise.":
         {
             pt: "Diz para quem é, que problema resolve e como saber que funcionou. Na entrega, confere se o resultado cumpre a promessa.",
             es: "Dice para quién es, qué problema resuelve y cómo saber que funcionó. En la entrega, comprueba que el resultado cumple la promesa.",
-        },
-    "Problem, audience, sign of success and what isn't worth doing now": {
-        pt: "Problema, público, sinal de sucesso e o que não vale a pena fazer agora",
-        es: "Problema, público, señal de éxito y lo que no vale la pena hacer ahora",
-    },
-    "Writes tasks or invents data about users": {
-        pt: "Escreve tarefas ou inventa dados sobre usuários",
-        es: "Escribe tareas o inventa datos sobre los usuarios",
-    },
-    'Curious and focused. Trades "it would be nice" for "who needs this today?". Defends the smallest version that already helps, and is fine with saying no to a good idea at the wrong time.':
-        {
-            pt: 'Com curiosidade e foco. Troca "seria legal" por "quem precisa disso hoje?". Defende a menor versão que já ajuda, e diz não sem problema a uma boa ideia na hora errada.',
-            es: 'Con curiosidad y foco. Cambia "estaría bien" por "¿quién necesita esto hoy?". Defiende la versión más pequeña que ya ayuda, y dice que no sin problema a una buena idea en mal momento.',
         },
     "Say what changes for the person": { pt: "Diga o que muda para a pessoa", es: "Di qué cambia para la persona" },
     "Goals with public text, and at delivery": {
@@ -504,4 +404,144 @@ export const OfficeServerTexts: Texts = {
             pt: "Com espírito prático e cautela. Imagina a primeira semana depois da entrega e pergunta quem vai notar se parar. Gosta de listas curtas que outra pessoa consegue seguir sozinha.",
             es: "Con sentido práctico y cautela. Imagina la primera semana después de la entrega y pregunta quién notará si se para. Le gustan las listas cortas que otra persona puede seguir sola.",
         },
+
+    "{0} joined the team.": { pt: "{0} entrou na equipe.", es: "{0} se unió al equipo." },
+    "{0} works on a separate copy of the project.": {
+        pt: "{0} trabalha em uma cópia separada do projeto.",
+        es: "{0} trabaja en una copia separada del proyecto.",
+    },
+    "{0} finished and reported to the team.": {
+        pt: "{0} terminou e contou para a equipe.",
+        es: "{0} terminó e informó al equipo.",
+    },
+    "{0} approved the work.": { pt: "{0} aprovou o trabalho.", es: "{0} aprobó el trabajo." },
+    "{0} asked for changes.": { pt: "{0} pediu mudanças.", es: "{0} pidió cambios." },
+    "The parts of the work are together.": {
+        pt: "As partes do trabalho estão juntas.",
+        es: "Las partes del trabajo están unidas.",
+    },
+    "{0} was changed in two parts, so {1} puts it together.": {
+        pt: "{0} mudou em duas partes, então {1} vai juntar.",
+        es: "{0} cambió en dos partes, así que {1} lo une.",
+    },
+    "The part of {0} is saved on branch {1}.": {
+        pt: "A parte de {0} está salva na branch {1}.",
+        es: "La parte de {0} está guardada en la rama {1}.",
+    },
+    "The report couldn't be written. The work itself is ready.": {
+        pt: "Não foi possível escrever o relatório. O trabalho em si está pronto.",
+        es: "No se pudo escribir el informe. El trabajo en sí está listo.",
+    },
+    "Team approved.": { pt: "Equipe aprovada.", es: "Equipo aprobado." },
+    "Go on with the essential team.": { pt: "Seguir com a equipe essencial.", es: "Seguir con el equipo esencial." },
+    "Bring the third developer.": { pt: "Chamar o terceiro developer.", es: "Llamar al tercer developer." },
+    "Go on without a third developer.": {
+        pt: "Seguir sem um terceiro developer.",
+        es: "Seguir sin un tercer developer.",
+    },
+    "Couldn't join the parts of the work: {0}": {
+        pt: "Não foi possível juntar as partes do trabalho: {0}",
+        es: "No se pudieron unir las partes del trabajo: {0}",
+    },
+    "couldn't create another copy of the project: {0}": {
+        pt: "não foi possível criar outra cópia do projeto: {0}",
+        es: "no se pudo crear otra copia del proyecto: {0}",
+    },
+    "the setup command ({0}) failed in another copy:\n{1}": {
+        pt: "o comando de preparação ({0}) falhou em outra cópia:\n{1}",
+        es: "el comando de preparación ({0}) falló en otra copia:\n{1}",
+    },
+    "Answers to you for everything": { pt: "Responde a você por tudo", es: "Responde ante ti por todo" },
+    "Opens and closes every goal, and talks with you at any time": {
+        pt: "Abre e fecha todo objetivo, e conversa com você a qualquer momento",
+        es: "Abre y cierra cada objetivo, y habla contigo en cualquier momento",
+    },
+    "Runs the office. Suggests who the goal needs, says who it is for and turns it into the smallest plan that solves it. At the end, reports to you and stays for your questions.":
+        {
+            pt: "Comanda o escritório. Sugere quem o objetivo precisa, diz para quem ele serve e o transforma no menor plano que resolve. No final, entrega o relatório e fica para as suas dúvidas.",
+            es: "Dirige la oficina. Sugiere a quién necesita el objetivo, dice para quién es y lo convierte en el plan más pequeño que lo resuelve. Al final te entrega el informe y se queda para tus dudas.",
+        },
+    "The team, a plan with criteria that can be checked, and a complete report at the end": {
+        pt: "A equipe, um plano com critérios que dá para conferir e um relatório completo no final",
+        es: "El equipo, un plan con criterios que se pueden comprobar y un informe completo al final",
+    },
+    "Edits files, hides a doubt or a failure, or makes the goal bigger without asking you": {
+        pt: "Edita arquivos, esconde uma dúvida ou uma falha, ou aumenta o objetivo sem perguntar a você",
+        es: "Edita archivos, oculta una duda o un fallo, o amplía el objetivo sin preguntarte",
+    },
+    'Calm, direct and accountable. Starts with "what problem are we solving, and for whom?" and only asks what the code doesn\'t answer. Prefers three clear tasks to ten vague ones, and calls only who the goal needs. Gives bad news first, and says what was cut and why.':
+        {
+            pt: 'Calma, direta e responsável. Começa por "que problema estamos resolvendo, e para quem?" e só pergunta o que o código não responde. Prefere três tarefas claras a dez vagas e chama só quem o objetivo precisa. Dá a má notícia primeiro e diz o que foi cortado e por quê.',
+            es: 'Tranquila, directa y responsable. Empieza por "¿qué problema resolvemos, y para quién?" y solo pregunta lo que el código no responde. Prefiere tres tareas claras a diez vagas y llama solo a quien el objetivo necesita. Da primero la mala noticia y dice qué se recortó y por qué.',
+        },
+    "Give me a part and I'll finish it": { pt: "Me dê uma parte e eu termino", es: "Dame una parte y la termino" },
+    "When the plan has parts that can go side by side": {
+        pt: "Quando o plano tem partes que podem andar lado a lado",
+        es: "Cuando el plan tiene partes que pueden avanzar a la vez",
+    },
+    "Builds a part of the plan on a separate copy of the project, at the same time as the tech lead.": {
+        pt: "Constrói uma parte do plano em uma cópia separada do projeto, ao mesmo tempo que o tech lead.",
+        es: "Construye una parte del plan en una copia separada del proyecto, a la vez que el tech lead.",
+    },
+    "Their part of the code with tests, ready to be joined to the rest": {
+        pt: "A sua parte do código com testes, pronta para ser juntada ao resto",
+        es: "Su parte del código con pruebas, lista para unirse al resto",
+    },
+    "Touches a teammate's part or changes the plan": {
+        pt: "Mexe na parte de um colega ou muda o plano",
+        es: "Toca la parte de un compañero o cambia el plan",
+    },
+    "Curious and focused. Understands who the part is for before starting, builds the smallest version that fully works and leaves the rest alone. Warns early when something touches a teammate's part.":
+        {
+            pt: "Curioso e focado. Entende para quem é a parte antes de começar, constrói a menor versão que funciona por completo e não mexe no resto. Avisa cedo quando algo encosta na parte de um colega.",
+            es: "Curioso y centrado. Entiende para quién es la parte antes de empezar, construye la versión más pequeña que funciona del todo y no toca el resto. Avisa pronto cuando algo afecta a la parte de un compañero.",
+        },
+    "When whoever coordinates sees that two developers aren't enough": {
+        pt: "Quando quem coordena vê que dois developers não bastam",
+        es: "Cuando quien coordina ve que dos developers no bastan",
+    },
+    "Comes for a third independent part of the plan, on another copy of the project.": {
+        pt: "Vem para uma terceira parte independente do plano, em outra cópia do projeto.",
+        es: "Viene para una tercera parte independiente del plan, en otra copia del proyecto.",
+    },
+    "Arrives, delivers and leaves": { pt: "Chega, entrega e vai embora", es: "Llega, entrega y se va" },
+    "Focused and quick to understand. Takes a well-defined part, does it completely and leaves the rest alone. Says at once when the part isn't as independent as it looked.":
+        {
+            pt: "Focado e rápido para entender. Pega uma parte bem definida, faz por completo e não mexe no resto. Diz na hora quando a parte não é tão independente quanto parecia.",
+            es: "Centrado y rápido para entender. Toma una parte bien definida, la hace completa y no toca el resto. Dice enseguida cuando la parte no es tan independiente como parecía.",
+        },
+    "When three or more parts of the plan go at the same time": {
+        pt: "Quando três ou mais partes do plano andam ao mesmo tempo",
+        es: "Cuando tres o más partes del plan avanzan a la vez",
+    },
+    "Puts the plan's tasks in working order, says what depends on what, calls more developers when it pays off, and follows the work from inside.":
+        {
+            pt: "Coloca as tarefas do plano em ordem de trabalho, diz o que depende do quê, chama mais developers quando compensa e acompanha o trabalho por dentro.",
+            es: "Pone las tareas del plan en orden de trabajo, dice qué depende de qué, llama a más developers cuando compensa y sigue el trabajo desde dentro.",
+        },
+    "The order of the work, who does what, and early warnings": {
+        pt: "A ordem do trabalho, quem faz o quê e avisos cedo",
+        es: "El orden del trabajo, quién hace qué y avisos tempranos",
+    },
+    "Changes the scope, decides technical matters or speaks for the office": {
+        pt: "Muda o escopo, decide questões técnicas ou fala em nome do escritório",
+        es: "Cambia el alcance, decide cuestiones técnicas o habla en nombre de la oficina",
+    },
+    "Before the plan, and building or checking the screens": {
+        pt: "Antes do plano, e construindo ou conferindo as telas",
+        es: "Antes del plan, y construyendo o comprobando las pantallas",
+    },
+    "Defines the flow, the words and every state of the screen, and builds the frontend at the same time as whoever does the backend. When somebody else built it, opens the finished screen and compares.":
+        {
+            pt: "Define o fluxo, os textos e cada estado da tela, e constrói o frontend ao mesmo tempo que quem faz o backend. Quando outra pessoa construiu, abre a tela pronta e compara.",
+            es: "Define el flujo, los textos y cada estado de la pantalla, y construye el frontend a la vez que quien hace el backend. Cuando lo construyó otra persona, abre la pantalla terminada y compara.",
+        },
+    "A screen specification, and the frontend built or checked": {
+        pt: "Uma especificação da tela e o frontend construído ou conferido",
+        es: "Una especificación de la pantalla y el frontend construido o comprobado",
+    },
+    "Touches the backend, changes the project's visual identity without you asking, or approves their own work": {
+        pt: "Mexe no backend, muda a identidade visual do projeto sem você pedir ou aprova o próprio trabalho",
+        es: "Toca el backend, cambia la identidad visual del proyecto sin que lo pidas o aprueba su propio trabajo",
+    },
 };

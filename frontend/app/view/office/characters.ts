@@ -503,6 +503,8 @@ function makeCasual(
     };
 }
 
+const Violet = makeCasual("#4b5568", "#3b4454", ["#6a55c9", "#5341a8", "#8672e0"], "#f0c39a", "#2c3b52");
+
 const Characters: Record<string, Character> = {
     planner: Planner,
     builder: Developer,
@@ -511,6 +513,9 @@ const Characters: Record<string, Character> = {
     architect: Architect,
     designer: Designer,
     cto: Cto,
+    developer: Cpo,
+    thirddev: Violet,
+    // goals from before the CPO became a developer
     cpo: Cpo,
     cmo: Cmo,
     coo: Coo,
@@ -518,7 +523,7 @@ const Characters: Record<string, Character> = {
 
 // The looks that the user can choose for their own agents.
 export const CustomLooks: Record<string, Character> = {
-    violet: makeCasual("#4b5568", "#3b4454", ["#6a55c9", "#5341a8", "#8672e0"], "#f0c39a", "#2c3b52"),
+    violet: Violet,
     red: makeCasual("#c7443a", "#9c332b", ["#2b2f37", "#1a1c21", "#4a505c"], "#c98f62", "#4a2320"),
     green: makeCasual("#3f8f5b", "#2f6f46", ["#a8622e", "#824a20", "#c98246"], "#f3cda9", "#1f3f2c"),
     gold: makeCasual("#d99a2b", "#b07a1c", ["#1fa39a", "#167a73", "#4cc4bb"], "#8d5a3b", "#4a3714"),

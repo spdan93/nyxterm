@@ -9,6 +9,7 @@ import * as jotai from "jotai";
 import * as React from "react";
 import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
 import { AccentButton, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
+import { Report, ReportSummary } from "./office-report";
 import { TeamSection } from "./office-team";
 import {
     canResume,
@@ -23,11 +24,14 @@ import {
     getAgentBubble,
     getAgentLook,
     getAgentPose,
+    getAgentScreen,
     getAgentTitle,
     getBoardTasks,
     getGoalState,
     getHeadline,
-    getLeader,
+    getHire,
+    getMainAgent,
+    getMember,
     getModelErrors,
     getMonitorInfo,
     getRequestAction,
@@ -49,7 +53,7 @@ import {
     type TeamNote,
 } from "./office-util";
 import { OfficeScene, SceneHeight, SceneWidth, type ScenePosition } from "./officescene";
-import { drawMonitor, getScreenKind, MonitorHeight, MonitorWidth } from "./officescreens";
+import { drawMonitor, MonitorHeight, MonitorWidth } from "./officescreens";
 
 const StopButton =
     "rounded bg-error/80 hover:bg-error transition-colors cursor-pointer px-3 py-1.5 text-sm font-medium text-white";
@@ -458,10 +462,11 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
             run.team.map((agent) => ({
                 id: agent.id,
                 look: getAgentLook(agent),
-                screen: getScreenKind(agent.role),
+                screen: getAgentScreen(run, agent),
                 pose: getAgentPose(run, agent),
                 helpers: agent.helpers,
-                isNew: agent.id === run.hire?.agentid,
+                isNew:
+                    run.parts?.some((part) => part.agentid === agent.id) || run.suggestion?.agents?.includes(agent.id),
             })),
             getBoardTasks(run),
             canResume(run)
@@ -798,12 +803,53 @@ const Findings = ({ run }: { run: OfficeRun }) => {
     );
 };
 
+// Who does each task. What isn't in a part stays with the tech lead.
+const PartList = ({ run }: { run: OfficeRun }) => {
+    const parts = (run.parts ?? []).filter((part) => part.state !== "declined");
+    if (parts.length === 0) {
+        return null;
+    }
+    const lead = run.team.find((agent) => agent.role === "builder");
+    const manager = getMember(run, run.plan.coordinator);
+    const taken = parts.flatMap((part) => part.tasks);
+    const rest = run.plan.tasks.map((_, idx) => idx + 1).filter((number) => !taken.includes(number));
+    const rows = [
+        { agent: lead, tasks: rest },
+        ...parts.map((part) => ({ agent: getMember(run, part.agentid), tasks: part.tasks })),
+    ];
+    return (
+        <div className="flex flex-col gap-1">
+            <div className="text-xs text-muted">{t("Who does what, at the same time")}</div>
+            <ul className="flex flex-col gap-1">
+                {rows.map(({ agent, tasks }) => (
+                    <li key={agent.id} className="flex items-center gap-2">
+                        <Portrait look={getAgentLook(agent)} className="h-6 w-6" />
+                        <span className="min-w-0 flex-1">
+                            {agent.name}: {t(tasks.length === 1 ? "task {0}" : "tasks {0}", tasks.join(", "))}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            {!isBlank(parts[0].reason) && <div className="text-xs text-secondary">{parts[0].reason}</div>}
+            {manager != null && (
+                <div className="flex items-center gap-2">
+                    <Portrait look={getAgentLook(manager)} className="h-6 w-6" />
+                    <span className="min-w-0 flex-1">
+                        {t("{0} joins to coordinate, because several parts go at the same time.", manager.name)}
+                    </span>
+                </div>
+            )}
+        </div>
+    );
+};
+
 const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const diff = jotai.useAtomValue(model.diffAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
     const diffLines = React.useMemo(() => (isBlank(diff) ? null : diff.split("\n")), [diff]);
     return (
         <div className="flex h-full flex-col gap-4 overflow-y-auto p-4 text-sm select-text">
+            {run.report != null && <Report run={run} />}
             <Section title={t("Goal")}>
                 <p className="whitespace-pre-wrap text-secondary">{run.goal}</p>
             </Section>
@@ -815,6 +861,7 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                             <li key={idx}>{task}</li>
                         ))}
                     </ol>
+                    <PartList run={run} />
                     <div className="mt-1 text-xs text-muted">{t("Done when")}</div>
                     <ul className="list-disc pl-5 text-secondary">
                         {run.plan.criteria.map((item, idx) => (
@@ -921,23 +968,34 @@ type AskProps = {
     main?: { label: string; action: string; needsText?: boolean };
     other?: { label: string; action: string; needsText?: boolean };
     needsLimit?: boolean;
+    // the ones that the user can leave out
+    agents?: string[];
 };
 
 function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
     if (run.stage === "hiring") {
-        const tasks = run.hire.tasks.map((number) => `${number}. ${run.plan?.tasks?.[number - 1] ?? ""}`).join("\n");
+        const hire = getHire(run);
+        const tasks = hire.tasks.map((number) => `${number}. ${run.plan?.tasks?.[number - 1] ?? ""}`).join("\n");
         return {
             text: [
                 t(
-                    "{0} wants a second developer to work at the same time, on a separate copy of the project.",
-                    getSpeakerName(run, run.hire.askedby)
+                    "{0} wants a third developer to work at the same time, on a separate copy of the project.",
+                    getMainAgent(run).name
                 ),
-                run.hire.reason,
-                `${t("For the second developer:")}\n${tasks}`,
+                hire.reason,
+                `${t("For the third developer:")}\n${tasks}`,
             ].join("\n\n"),
             placeholder: "Something the developers should know (optional)",
-            main: { label: "Bring the second developer", action: "approve" },
+            main: { label: "Bring the third developer", action: "approve" },
             other: { label: "Go on without", action: "reject" },
+        };
+    }
+    if (run.stage === "teamapproval") {
+        return {
+            text: run.suggestion.reason,
+            agents: run.suggestion.agents,
+            main: { label: "Approve team", action: "approve" },
+            other: { label: "Only the essential team", action: "reject" },
         };
     }
     if (run.stage === "planapproval") {
@@ -950,7 +1008,7 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
     }
     if (run.stage === "delivery") {
         return {
-            text: isBlank(run.interrupted) ? run.worksummary : tMessage(run.interrupted),
+            text: isBlank(run.interrupted) ? (run.report?.summary ?? run.worksummary) : tMessage(run.interrupted),
             placeholder: "What should change in the work?",
             main: { label: "Approve delivery", action: "approve" },
             other: { label: "Ask for changes", action: "reject", needsText: true },
@@ -968,6 +1026,15 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
     return null;
 }
 
+// The main agent speaks for everyone, and says who is waiting for the answer.
+function getQuestionText(run: OfficeRun, question: OfficeQuestion): string {
+    const main = getMainAgent(run);
+    if (main == null || main.id === question.agentid) {
+        return `${getSpeakerName(run, question.agentid)}: ${question.text}`;
+    }
+    return `${main.name}: ${t("{0} needs to know:", getSpeakerName(run, question.agentid))} ${question.text}`;
+}
+
 // Several agents can wait for the user at the same time, each with a card.
 function getAsks(run: OfficeRun): AskProps[] {
     if (!isBlank(run.interrupted) && canResume(run)) {
@@ -976,7 +1043,7 @@ function getAsks(run: OfficeRun): AskProps[] {
     const asks: AskProps[] = (run.questions ?? []).map((question) => ({
         key: `question:${question.agentid}:${question.text}`,
         agentId: question.agentid,
-        text: `${getSpeakerName(run, question.agentid)}: ${question.text}`,
+        text: getQuestionText(run, question),
         placeholder: "Your answer",
         main: { label: "Answer", action: "answer", needsText: true },
     }));
@@ -998,6 +1065,30 @@ function getResumeAsk(run: OfficeRun, text: string): AskProps {
     };
 }
 
+const SuggestedAgent = ({
+    agent,
+    checked,
+    onChange,
+}: {
+    agent: OfficeAgent;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) => (
+    <label className="flex cursor-pointer items-center gap-2">
+        <input
+            type="checkbox"
+            className="shrink-0 cursor-pointer"
+            checked={checked}
+            onChange={(e) => onChange(e.target.checked)}
+        />
+        <Portrait look={getAgentLook(agent)} className="h-8 w-8" />
+        <span className="flex min-w-0 flex-col">
+            {agent.name}
+            <span className="text-xs text-secondary">{getAgentTitle(agent)}</span>
+        </span>
+    </label>
+);
+
 const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; ask: AskProps }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
     const setTab = jotai.useSetAtom(model.tabAtom);
@@ -1005,6 +1096,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     const [remember, setRemember] = React.useState(false);
     const [newModel, setNewModel] = React.useState<string>(null);
     const [newEngine, setNewEngine] = React.useState<string>(null);
+    const [leftOut, setLeftOut] = React.useState<string[]>([]);
     const engines = jotai.useAtomValue(model.infoAtom)?.engines;
     const [newLimit, setNewLimit] = React.useState<number>(null);
     const stoppedAgent = ask.main?.action === "resume" ? run.team.find((agent) => agent.id === ask.agentId) : null;
@@ -1027,6 +1119,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 text,
                 remember: action === "reject" && remember,
                 agentid: ask.agentId,
+                agents: ask.agents?.filter((id) => !leftOut.includes(id)),
                 engine: isNewEngine ? engine : undefined,
                 model: stoppedAgent != null && newModel != null ? newModel : undefined,
                 costlimit: ask.needsLimit ? limit : undefined,
@@ -1038,6 +1131,27 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
             <div className="max-h-72 overflow-y-auto whitespace-pre-wrap select-text">{ask.text}</div>
+            {ask.agents != null && (
+                <ul className="flex flex-col gap-1.5">
+                    {ask.agents.map((id) => (
+                        <li key={id}>
+                            <SuggestedAgent
+                                agent={getMember(run, id)}
+                                checked={!leftOut.includes(id)}
+                                onChange={(checked) =>
+                                    setLeftOut(checked ? leftOut.filter((item) => item !== id) : [...leftOut, id])
+                                }
+                            />
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {ask.key === "planapproval" && <PartList run={run} />}
+            {ask.key === "delivery" && run.report != null && (
+                <div className="flex max-h-72 shrink-0 flex-col gap-2 overflow-y-auto select-text">
+                    <ReportSummary report={run.report} />
+                </div>
+            )}
             {ask.key === "delivery" && checks?.length > 0 && (
                 <div className="max-h-60 shrink-0 overflow-y-auto select-text">
                     <CheckList run={run} checks={checks} />
@@ -1049,7 +1163,13 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
                     onClick={() => setTab("work")}
                 >
-                    {t(run.stage === "planapproval" ? "Read the full plan" : "See the changes, tests and reviews")}
+                    {t(
+                        run.stage === "planapproval"
+                            ? "Read the full plan"
+                            : run.stage === "delivery" && run.report != null
+                              ? "Open the full report, with the changes and tests"
+                              : "See the changes, tests and reviews"
+                    )}
                 </button>
             )}
             {stoppedAgent != null && (
@@ -1147,7 +1267,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     );
 };
 
-const Delivered = ({ run }: { run: OfficeRun }) => {
+const Delivered = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const cmd = `git -C ${shellQuote(run.dir)} merge ${run.branch}`;
     if (run.stage !== "done") {
         return null;
@@ -1160,9 +1280,16 @@ const Delivered = ({ run }: { run: OfficeRun }) => {
             </div>
             <div>{t("Nothing was merged or pushed. To bring it in:")}</div>
             <code className="rounded bg-black/30 p-1.5 font-mono text-xs break-all select-text">{cmd}</code>
-            <button className={cn(PlainButton, "self-start")} onClick={() => navigator.clipboard.writeText(cmd)}>
-                {t("Copy")}
-            </button>
+            <div className="flex flex-wrap gap-2">
+                <button className={PlainButton} onClick={() => navigator.clipboard.writeText(cmd)}>
+                    {t("Copy")}
+                </button>
+                {run.report != null && (
+                    <button className={PlainButton} onClick={() => model.openTab("work")}>
+                        {t("Open the report")}
+                    </button>
+                )}
+            </div>
         </div>
     );
 };
@@ -1201,21 +1328,24 @@ function getLogText(entry: OfficeLogEntry): string {
 
 const Log = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => (
     <>
-        {(run.log ?? []).map((entry, idx) => (
-            <div key={idx} className={cn(entry.from === "user" && "rounded bg-hoverbg px-2 py-1")}>
-                <span className="font-medium text-accent-300">{getSpeakerName(run, entry.from)}</span>{" "}
-                <span
-                    className={cn(
-                        "whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]",
-                        entry.kind === "good" && "text-[#76c266]",
-                        entry.kind === "bad" && "text-warning"
-                    )}
-                >
-                    {getLogText(entry)}
-                </span>
-                <Request model={model} run={run} index={idx} />
-            </div>
-        ))}
+        {(run.log ?? []).map(
+            (entry, idx) =>
+                !entry.internal && (
+                    <div key={idx} className={cn(entry.from === "user" && "rounded bg-hoverbg px-2 py-1")}>
+                        <span className="font-medium text-accent-300">{getSpeakerName(run, entry.from)}</span>{" "}
+                        <span
+                            className={cn(
+                                "whitespace-pre-wrap text-secondary [overflow-wrap:anywhere]",
+                                entry.kind === "good" && "text-[#76c266]",
+                                entry.kind === "bad" && "text-warning"
+                            )}
+                        >
+                            {getLogText(entry)}
+                        </span>
+                        <Request model={model} run={run} index={idx} />
+                    </div>
+                )
+        )}
     </>
 );
 
@@ -1260,7 +1390,7 @@ const Chat = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
     const listRef = React.useRef<HTMLDivElement>(null);
     const notes = getTeamNotes(run);
-    const leader = getLeader(run);
+    const leader = getMainAgent(run);
     const status = getChatStatus(run, leader);
     const count = tab === "you" ? (run.log?.length ?? 0) : notes.length;
     React.useEffect(() => {
@@ -1304,7 +1434,12 @@ const Chat = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                     <textarea
                         className={cn(InputClass, "min-w-0 flex-1 resize-none")}
                         rows={2}
-                        placeholder={t("Write to the team. {0} answers.", leader.name)}
+                        placeholder={t(
+                            run.stage === "delivery" || run.stage === "done"
+                                ? "Ask {0} anything about this work."
+                                : "Write to the team. {0} answers.",
+                            leader.name
+                        )}
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         onKeyDown={(e) => {
@@ -1347,7 +1482,7 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                 {getAsks(run).map((ask) => (
                     <AskCard key={`${run.runid}:${ask.key}`} model={model} run={run} ask={ask} />
                 ))}
-                <Delivered run={run} />
+                <Delivered model={model} run={run} />
                 {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{tMessage(error)}</div>}
                 <div className="flex items-center gap-2 text-xs text-secondary">
                     <Portrait look={getAgentLook(agent)} className="h-8 w-8" />

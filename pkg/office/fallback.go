@@ -45,6 +45,11 @@ func (rs *runState) switchEngine(run *wshrpc.OfficeRun, from string, to string) 
 			rs.agents[agent.Id].again = true
 		}
 	}
+	for _, agent := range run.Bench {
+		if agent.Engine == from {
+			agent.Engine, agent.Model = to, ""
+		}
+	}
 	addLog(run, fromOffice, "", fmt.Sprintf("Whoever used %s now works with %s, until the end of this goal.", engineNames[from], engineNames[to]))
 	return joinEffects(stops...)
 }

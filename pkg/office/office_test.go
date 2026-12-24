@@ -49,7 +49,7 @@ func makeTestRepo(t *testing.T) string {
 func makeTestRun(t *testing.T, stage string) *runState {
 	t.Helper()
 	dir := makeTestRepo(t)
-	team, err := pickTeam(defaultRoster())
+	team, err := pickTeam(defaultRoster(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,6 +167,9 @@ func TestCorrectionRoundsAreLimited(t *testing.T) {
 		}
 	}
 	rs.enterCorrection(rs.run, "The tests still fail", "log")
+	if err := playTurn(rs, "planner", nil); err != nil {
+		t.Fatal(err)
+	}
 	if rs.run.Stage != wshrpc.OfficeStage_Blocked {
 		t.Fatalf("expected blocked, got %s", rs.run.Stage)
 	}
@@ -409,4 +412,41 @@ func TestReviewNeedsEvidenceForEachCriterion(t *testing.T) {
 	if err != nil || checks[0].Criterion != 1 || checks[1].Result != unsure {
 		t.Fatalf("the checks aren't in the order of the plan: %v %v", checks, err)
 	}
+}
+
+func playTurn(rs *runState, id string, args *toolArgs) error {
+	yes := true
+	switch rs.run.Stage {
+	case wshrpc.OfficeStage_Planning:
+		if args == nil {
+			args = &toolArgs{Summary: "plan", Tasks: []string{"a", "b"}, Criteria: []string{"c"}}
+		}
+		return callTool(rs, id, Tool_SubmitPlan, *args)
+	case wshrpc.OfficeStage_Choosing:
+		if args == nil {
+			args = &toolArgs{Reason: "small"}
+		}
+		return callTool(rs, id, Tool_SuggestTeam, *args)
+	case wshrpc.OfficeStage_Reporting:
+		return callTool(rs, id, Tool_SubmitReport, toolArgs{Summary: "Pronto", Done: []string{"a tela nova"}})
+	case wshrpc.OfficeStage_Building:
+		return callTool(rs, id, Tool_SubmitWork, toolArgs{Summary: "work"})
+	case wshrpc.OfficeStage_Reviewing:
+		if args == nil {
+			args = &toolArgs{Summary: "fine", Approved: &yes}
+		}
+		review := *args
+		for idx := range rs.run.Plan.Criteria {
+			review.Checks = append(review.Checks, &wshrpc.OfficeCheck{Criterion: idx + 1, Result: wshrpc.OfficeCheck_Unsure, Evidence: "read it"})
+		}
+		if err := callTool(rs, id, Tool_SubmitReview, review); err != nil {
+			return err
+		}
+		rs.applyReview(rs.run, &wshrpc.OfficeReview{Approved: *args.Approved, Summary: args.Summary, Issues: args.Issues}, "tree")
+		return nil
+	}
+	if args == nil {
+		args = &toolArgs{Verdict: wshrpc.OfficeVerdict_Ok, Summary: id + " agrees", Notes: []string{id + " note"}}
+	}
+	return callTool(rs, id, Tool_SubmitOpinion, *args)
 }

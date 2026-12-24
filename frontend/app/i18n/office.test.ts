@@ -13,7 +13,9 @@ const GoString = /"((?:[^"\\\n]|\\.)*)"/g;
 
 // the same in every language
 const SameEverywhere = [
+    "CEO - Product Owner - Planner",
     "Product Owner - Planner",
+    "Developer",
     "Developer - TL",
     "Reviewer - QA",
     "Project Manager",

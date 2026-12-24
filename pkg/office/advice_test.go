@@ -20,20 +20,23 @@ func makeTeamRun(t *testing.T, roles ...string) *runState {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Preparing)
 	roster := defaultRoster()
 	for _, agent := range roster {
-		agent.Out = !isCore(agent.Role) && !slices.Contains(roles, agent.Role)
+		agent.Out = !isCore(agent.Role) && !isOnCall(agent.Role) && !slices.Contains(roles, agent.Role)
 	}
-	team, err := pickTeam(roster)
+	team, err := pickTeam(roster, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rs.run.Team = team
+	rs.run.Bench = makeBench(roster, map[string]bool{"claude": true, "codex": true}, false)
 	return makeRunState(rs.run)
 }
 
 func allRoles() []string {
 	var rtn []string
-	for _, item := range profiles {
-		rtn = append(rtn, item.info.Role)
+	for _, item := range currentProfiles() {
+		if !isOnCall(item.info.Role) {
+			rtn = append(rtn, item.info.Role)
+		}
 	}
 	return rtn
 }
@@ -54,7 +57,7 @@ func playGoal(t *testing.T, rs *runState, answers map[string][]toolArgs) []strin
 			return turns
 		}
 		turns = append(turns, id)
-		if brief := makeBrief(run, getAgent(run, id)); !strings.Contains(brief, "then call submit_") && !strings.Contains(brief, "Then call submit_") && !strings.Contains(brief, "and call submit_") {
+		if brief := makeBrief(run, getAgent(run, id)); !strings.Contains(brief, submitTool(run, getAgent(run, id))) {
 			t.Fatalf("%s has no task at %s/%s:\n%s", id, run.Stage, run.Moment, brief)
 		}
 		var args *toolArgs
@@ -68,36 +71,6 @@ func playGoal(t *testing.T, rs *runState, answers map[string][]toolArgs) []strin
 	}
 	t.Fatalf("the goal never ends: %v", turns)
 	return nil
-}
-
-func playTurn(rs *runState, id string, args *toolArgs) error {
-	yes := true
-	switch rs.run.Stage {
-	case wshrpc.OfficeStage_Planning:
-		if args == nil {
-			args = &toolArgs{Summary: "plan", Tasks: []string{"a", "b"}, Criteria: []string{"c"}}
-		}
-		return callTool(rs, id, Tool_SubmitPlan, *args)
-	case wshrpc.OfficeStage_Building:
-		return callTool(rs, id, Tool_SubmitWork, toolArgs{Summary: "work"})
-	case wshrpc.OfficeStage_Reviewing:
-		if args == nil {
-			args = &toolArgs{Summary: "fine", Approved: &yes}
-		}
-		review := *args
-		for idx := range rs.run.Plan.Criteria {
-			review.Checks = append(review.Checks, &wshrpc.OfficeCheck{Criterion: idx + 1, Result: wshrpc.OfficeCheck_Unsure, Evidence: "read it"})
-		}
-		if err := callTool(rs, id, Tool_SubmitReview, review); err != nil {
-			return err
-		}
-		rs.applyReview(rs.run, &wshrpc.OfficeReview{Approved: *args.Approved, Summary: args.Summary, Issues: args.Issues}, "tree")
-		return nil
-	}
-	if args == nil {
-		args = &toolArgs{Verdict: wshrpc.OfficeVerdict_Ok, Summary: id + " agrees", Notes: []string{id + " note"}}
-	}
-	return callTool(rs, id, Tool_SubmitOpinion, *args)
 }
 
 func startGoal(rs *runState) {
@@ -123,9 +96,9 @@ func TestTheCycleFollowsTheTeam(t *testing.T) {
 		roles               []string
 		beforeUser, afterOk string
 	}{
-		{nil, "planner", "builder reviewer"},
-		{[]string{"architect", "designer"}, "architect designer planner", "builder reviewer architect designer"},
-		{allRoles(), "architect designer cpo coo planner", "manager cmo builder reviewer architect designer cpo cmo coo"},
+		{nil, "planner", "builder reviewer planner"},
+		{[]string{"architect", "designer"}, "architect designer planner", "builder reviewer architect designer planner"},
+		{allRoles(), "architect designer coo planner", "manager cmo builder reviewer architect designer cmo coo planner"},
 	} {
 		rs := makeTeamRun(t, test.roles...)
 		startGoal(rs)
@@ -149,7 +122,7 @@ func TestWhoHasNothingToDoIsNotCalled(t *testing.T) {
 		t.Fatalf("skip=%v", rs.run.Plan.Skip)
 	}
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
-	expectTurns(t, playGoal(t, rs, nil), "builder reviewer architect cpo coo")
+	expectTurns(t, playGoal(t, rs, nil), "builder reviewer architect coo planner")
 }
 
 func TestTheCtoDecidesAboutThePlan(t *testing.T) {
@@ -175,10 +148,10 @@ func TestOnlyWhoObjectedLooksAgain(t *testing.T) {
 	playGoal(t, rs, nil)
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
 	expectTurns(t, playGoal(t, rs, map[string][]toolArgs{"designer": {block, ok}}),
-		"builder reviewer architect designer builder reviewer designer")
+		"builder reviewer architect designer builder reviewer designer planner")
 	expectStage(t, rs, wshrpc.OfficeStage_Delivery)
 	mustAct(t, rs, wshrpc.OfficeAction_Reject, "Change the title")
-	expectTurns(t, playGoal(t, rs, nil), "builder reviewer architect designer")
+	expectTurns(t, playGoal(t, rs, nil), "builder reviewer architect designer planner")
 }
 
 func TestTheSecondObjectionIsSettled(t *testing.T) {
@@ -194,7 +167,14 @@ func TestTheSecondObjectionIsSettled(t *testing.T) {
 	if !rs.run.CanAccept || !strings.Contains(rs.run.Blocked, "Nina") {
 		t.Fatalf("canaccept=%v blocked=%q", rs.run.CanAccept, rs.run.Blocked)
 	}
+	if last := lastOpinion(rs.run, "planner", wshrpc.OfficeMoment_Stuck); last == nil {
+		t.Fatal("nobody explained the options to the user")
+	}
 	mustAct(t, rs, wshrpc.OfficeAction_Accept, "")
+	if brief := makeBrief(rs.run, getAgent(rs.run, "planner")); !strings.Contains(brief, "overruled") || !strings.Contains(brief, "form.tsx") {
+		t.Fatal(brief)
+	}
+	playGoal(t, rs, nil)
 	expectStage(t, rs, wshrpc.OfficeStage_Delivery)
 
 	rs = makeTeamRun(t, wshrpc.OfficeRole_Designer, wshrpc.OfficeRole_Cto, wshrpc.OfficeRole_Coo)
@@ -202,7 +182,7 @@ func TestTheSecondObjectionIsSettled(t *testing.T) {
 	playGoal(t, rs, nil)
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
 	expectTurns(t, playGoal(t, rs, map[string][]toolArgs{"designer": {block, block}, "cto": {ok}}),
-		"builder reviewer designer builder reviewer designer cto coo")
+		"builder reviewer designer builder reviewer designer cto coo planner")
 	expectStage(t, rs, wshrpc.OfficeStage_Delivery)
 }
 
@@ -215,7 +195,7 @@ func TestTheReviewerCanBeOverruled(t *testing.T) {
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
 	fix := toolArgs{Verdict: wshrpc.OfficeVerdict_Block, Summary: "Rename it.", Issues: []string{"a.txt"}}
 	expectTurns(t, playGoal(t, rs, map[string][]toolArgs{"reviewer": {reject, reject, reject}, "cto": {fix}}),
-		"manager builder reviewer builder reviewer cto manager builder reviewer manager")
+		"manager builder reviewer builder reviewer cto manager builder reviewer planner")
 	expectStage(t, rs, wshrpc.OfficeStage_Blocked)
 }
 
@@ -255,22 +235,44 @@ func TestResumeKeepsTheQueue(t *testing.T) {
 	expectTurns(t, playGoal(t, rs, nil), "designer planner")
 }
 
-func TestOnlyTheDeveloperCanEdit(t *testing.T) {
+func TestWhoCanEditAndOpenSubagents(t *testing.T) {
 	rs := makeTeamRun(t, allRoles()...)
-	for _, agent := range rs.run.Team {
-		args, err := makeClaudeArgs(rs.run, agent, t.TempDir(), "go")
-		if err != nil {
-			t.Fatal(err)
-		}
-		canEdit := !slices.Contains(args, "NotebookEdit")
-		if canEdit != (agent.Role == wshrpc.OfficeRole_Builder) {
-			t.Fatalf("%s: canEdit=%v", agent.Id, canEdit)
-		}
-		readOnly := slices.Contains(makeCodexArgs(rs.run, agent, "go"), "read-only")
-		if readOnly == (agent.Role == wshrpc.OfficeRole_Builder) {
-			t.Fatalf("%s: codex readOnly=%v", agent.Id, readOnly)
+	check := func(editors ...string) {
+		t.Helper()
+		for _, agent := range rs.run.Team {
+			args, err := makeClaudeArgs(rs.run, agent, t.TempDir(), "go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wants := slices.Contains(editors, agent.Id)
+			tools := args[slices.Index(args, "--tools")+1]
+			if strings.Contains(tools, "Edit") != wants || slices.Contains(args, "NotebookEdit") == wants {
+				t.Fatalf("%s: tools=%s", agent.Id, tools)
+			}
+			if canOpen := !slices.Contains(args, "Agent"); canOpen != (agent.Id == "builder") || strings.Contains(tools, "Agent") != canOpen {
+				t.Fatalf("%s: subagents=%v", agent.Id, canOpen)
+			}
+			if (rs.askForHelper(rs.run, agent.Id) == "") != (agent.Id == "builder") {
+				t.Fatalf("%s: subagents weren't checked", agent.Id)
+			}
+			if slices.Contains(makeCodexArgs(rs.run, agent, "go"), "read-only") == wants {
+				t.Fatalf("%s: wrong codex sandbox", agent.Id)
+			}
+			if slices.Contains(makeMcpArgs(rs.run, agent), "--edit") != wants {
+				t.Fatalf("%s: wrong tools", agent.Id)
+			}
 		}
 	}
+	check("builder")
+	rs.run.Plan = &wshrpc.OfficePlan{Tasks: []string{"a", "b", "c"}}
+	rs.run.Parts = []*wshrpc.OfficePart{{AgentId: "designer", AskedBy: "manager", Tasks: []int{2}, State: wshrpc.OfficePart_Asked},
+		{AgentId: "developer", AskedBy: "manager", Tasks: []int{3}, State: wshrpc.OfficePart_Asked}}
+	rs.enterWork(rs.run)
+	check("builder", "designer", "developer")
+	for _, part := range rs.run.Parts {
+		part.State = wshrpc.OfficePart_Merged
+	}
+	check("builder")
 }
 
 func TestRoster(t *testing.T) {
@@ -280,8 +282,8 @@ func TestRoster(t *testing.T) {
 	os.MkdirAll(getOfficeDir(), 0700)
 	os.WriteFile(filepath.Join(getOfficeDir(), teamFileName), []byte(old), 0600)
 	roster := loadRoster()
-	if len(roster) != len(profiles) || roster[0].Name != "Zoe" || roster[0].Engine != "codex" ||
-		roster[0].Persona != profiles[0].info.Persona || roster[1].Persona != "Mine" || !roster[4].Out {
+	if len(roster) != len(currentProfiles()) || roster[0].Name != "Zoe" || roster[0].Engine != "codex" ||
+		roster[0].Persona != profiles[0].info.Persona || roster[1].Persona != "Mine" || roster[3].Out || !roster[5].Out {
 		t.Fatalf("%+v", roster[0])
 	}
 	custom := &wshrpc.OfficeAgent{Id: "custom-1", Role: wshrpc.OfficeRole_Custom, Name: "Leo", Title: "Reports", Engine: "claude",
@@ -291,7 +293,7 @@ func TestRoster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := loadRoster()[len(profiles)]
+	last := loadRoster()[len(currentProfiles())]
 	if saved[0].Out || last.Name != "Leo" || last.Look != "" || strings.Join(last.Moments, " ") != wshrpc.OfficeMoment_Review {
 		t.Fatalf("%+v", last)
 	}
@@ -319,7 +321,7 @@ func TestCustomAgentIsCalledWhenTheUserChose(t *testing.T) {
 	startGoal(rs)
 	playGoal(t, rs, map[string][]toolArgs{"planner": {{Summary: "p", Tasks: []string{"a"}, Criteria: []string{"b"}, Skip: []string{"custom-1"}}}})
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
-	expectTurns(t, playGoal(t, rs, map[string][]toolArgs{"custom-1": {{Verdict: wshrpc.OfficeVerdict_Nothing}}}), "builder reviewer custom-1 custom-1")
+	expectTurns(t, playGoal(t, rs, map[string][]toolArgs{"custom-1": {{Verdict: wshrpc.OfficeVerdict_Nothing}}}), "builder reviewer custom-1 custom-1 planner")
 }
 
 func TestHighEffortIsForLargerTeams(t *testing.T) {

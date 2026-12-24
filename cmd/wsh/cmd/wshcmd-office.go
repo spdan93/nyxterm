@@ -29,8 +29,9 @@ const (
 
 var officeFlagRole string
 var officeFlagLead bool
+var officeFlagEdit bool
 
-var officeOptionalProps = []string{"issues", "notes", "document", "skip", "decision", "hiretasks", "hirereason", "needswork"}
+var officeOptionalProps = []string{"issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -73,7 +74,8 @@ var officeLaunchCmd = &cobra.Command{
 
 func init() {
 	officeMcpCmd.Flags().StringVar(&officeFlagRole, "role", "", "the agent's role")
-	officeMcpCmd.Flags().BoolVar(&officeFlagLead, "lead", false, "the agent leads the team")
+	officeMcpCmd.Flags().BoolVar(&officeFlagLead, "lead", false, "the agent coordinates the team")
+	officeMcpCmd.Flags().BoolVar(&officeFlagEdit, "edit", false, "the agent has a part of the code to write")
 	officeCmd.AddCommand(officeMcpCmd, officeHookCmd, officeStatusLineCmd, officeLaunchCmd)
 	rootCmd.AddCommand(officeCmd)
 }
@@ -134,7 +136,7 @@ func makeOfficeTool(name string, description string, readOnly bool, props map[st
 	}
 }
 
-func getOfficeTools(role string, isLead bool) []map[string]any {
+func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	list := func(desc string) map[string]any {
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
@@ -144,37 +146,46 @@ func getOfficeTools(role string, isLead bool) []map[string]any {
 		makeOfficeTool("ask_user", "Ask the user a question only they can answer. End your turn after calling it.", false,
 			map[string]any{"question": str("One clear question, with the options you see")}),
 	}
-	hireProps := map[string]any{
-		"hiretasks":  map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Only when a second developer pays off: the numbers of the plan's tasks for them"},
-		"hirereason": str("Why a second developer pays off, for the user"),
+	isMain := role == wshrpc.OfficeRole_Planner
+	partProps := map[string]any{
+		"parts": map[string]any{"type": "array", "description": "Only when others take tasks from the tech lead", "items": map[string]any{
+			"type": "object", "required": []string{"agent", "tasks"}, "properties": map[string]any{
+				"agent": str("Their id"),
+				"tasks": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Numbers of the plan's tasks"},
+			},
+		}},
+		"partsreason": str("Why it pays off, for the user, in one sentence in the language of the goal"),
 	}
 	opinionProps := map[string]any{
 		"verdict": map[string]any{"type": "string", "enum": []string{wshrpc.OfficeVerdict_Ok, wshrpc.OfficeVerdict_Block, wshrpc.OfficeVerdict_Nothing},
 			"description": "ok to go on, block to hold the work back, nothing when the goal doesn't touch your subject"},
-		"summary":  str("For the user, in the language of the goal: your conclusion in one or two sentences"),
-		"notes":    list("For your teammates, in short English: one fact, decision or constraint each, naming the file"),
+		"summary":  str("Your conclusion in one short sentence"),
+		"notes":    list("One fact, decision or constraint each, in short English, naming the file"),
 		"issues":   list("Only with block: file, evidence and fix"),
 		"document": str("Only for something the user keeps, such as texts, a release note or deploy steps. Under one page"),
 	}
 	opinionTool := func() map[string]any {
-		if isLead && role != wshrpc.OfficeRole_Planner {
-			maps.Copy(opinionProps, hireProps)
+		if isLead && !isMain {
+			maps.Copy(opinionProps, partProps)
 		}
 		return makeOfficeTool("submit_opinion", "Hand in your part.", false, opinionProps)
 	}
-	if isLead || role == wshrpc.OfficeRole_Builder {
+	if isLead || isMain || canEdit {
 		tools = append(tools, makeOfficeTool("send_note", "Send a short note to one teammate. It reaches them while they work.", false, map[string]any{
 			"to": str("The teammate's id"), "text": str("One fact, decision or question, in short English"),
 		}))
 	}
-	if isLead {
+	if isMain {
 		tools = append(tools, makeOfficeTool("reply_user", "Answer what the user wrote to the team in the chat.", false, map[string]any{
 			"text":      str("Your answer, in the user's language"),
 			"needswork": map[string]any{"type": "boolean", "description": "true when the user asks for something that has to be changed or built and nobody is working on it"},
 		}))
 	}
-	switch role {
-	case wshrpc.OfficeRole_Planner:
+	switch {
+	case canEdit:
+		tools = append(tools, makeOfficeTool("submit_work", "Report that your work is ready to be joined, tested and reviewed.", false,
+			map[string]any{"summary": str("In short English: what you changed and where, what you checked, and what you could not do")}))
+	case isMain:
 		planProps := map[string]any{
 			"summary":  str("What will be done and why, what is left out, and any risk"),
 			"tasks":    list("Tasks in order, each naming the files involved"),
@@ -182,18 +193,22 @@ func getOfficeTools(role string, isLead bool) []map[string]any {
 			"skip":     list("Ids of the teammates with nothing to do in this goal. They won't be called"),
 			"decision": str("Only if the plan depends on a technical choice that is expensive to undo: the question for the CTO, with the options"),
 		}
-		if isLead {
-			maps.Copy(planProps, hireProps)
-			tools = append(tools, opinionTool())
-		}
-		tools = append(tools, makeOfficeTool("submit_plan", "Hand in the plan for the user to approve.", false, planProps))
-	case wshrpc.OfficeRole_Builder:
-		tools = append(tools, makeOfficeTool("submit_work", "Report that the work is ready for testing and review.", false,
-			map[string]any{"summary": str("What you changed, and anything you could not do")}))
-	case wshrpc.OfficeRole_Reviewer:
+		maps.Copy(planProps, partProps)
+		planProps["callmanager"] = map[string]any{"type": "boolean", "description": "Only when your task mentions it"}
+		tools = append(tools, opinionTool(), makeOfficeTool("suggest_team", "Say who this goal needs besides the ones who are always there.", false, map[string]any{
+			"agents": list("Ids from your task, or an empty list"),
+			"reason": str("Why, for the user, in one or two sentences in the language of the goal"),
+		}), makeOfficeTool("submit_report", "Hand in the final report for the user. Everything in the language of the goal and in plain words.", false, map[string]any{
+			"summary":   str("What the user has now that they didn't have before, in two or three sentences"),
+			"done":      list("What was done: one item for each result, saying what changed for the user"),
+			"try":       list("Steps to see it working, in order"),
+			"decisions": list("Choices the team made that the user may want to know or change, with the reason"),
+			"open":      list("What was left out, couldn't be checked or needs attention"),
+		}), makeOfficeTool("submit_plan", "Hand in the plan for the user to approve.", false, planProps))
+	case role == wshrpc.OfficeRole_Reviewer:
 		tools = append(tools, makeOfficeTool("submit_review", "Hand in your review.", false, map[string]any{
 			"approved": map[string]any{"type": "boolean", "description": "true only if every acceptance criterion is met"},
-			"summary":  str("Your conclusion in one or two sentences"),
+			"summary":  str("Your conclusion in one short sentence"),
 			"checks": map[string]any{"type": "array", "description": "One for each acceptance criterion", "items": map[string]any{
 				"type": "object", "required": []string{"criterion", "result", "evidence"}, "properties": map[string]any{
 					"criterion": map[string]any{"type": "integer", "description": "The criterion's number"},
@@ -236,7 +251,7 @@ func handleOfficeMcpRequest(req *mcpRequest) (any, *mcpError) {
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": getOfficeTools(officeFlagRole, officeFlagLead)}, nil
+		return map[string]any{"tools": getOfficeTools(officeFlagRole, officeFlagLead, officeFlagEdit)}, nil
 	case "tools/call":
 		return callOfficeTool(req.Params.Name, req.Params.Arguments), nil
 	}
