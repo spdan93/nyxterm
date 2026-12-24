@@ -505,4 +505,40 @@ export const OfficeTexts: Texts = {
         pt: "Lembrar disso também nos próximos objetivos deste projeto",
         es: "Recordarlo también en los próximos objetivos de este proyecto",
     },
+
+    // ready-made agents
+    "Start from a ready-made one, and change what you want:": {
+        pt: "Comece por um modelo pronto e mude o que quiser:",
+        es: "Empieza por un modelo listo y cambia lo que quieras:",
+    },
+    Security: { pt: "Segurança", es: "Seguridad" },
+    Performance: { pt: "Desempenho", es: "Rendimiento" },
+    Database: { pt: "Banco de dados", es: "Base de datos" },
+    Privacy: { pt: "Privacidade", es: "Privacidad" },
+    Documentation: { pt: "Documentação", es: "Documentación" },
+    "Follows what comes from outside until where it is used: forms, files, addresses, commands and database queries. Checks who can do each thing, what appears in logs and errors, and if there is a password or key in the code. Only blocks for something that can be exploited, and shows how.":
+        {
+            pt: "Segue o que vem de fora até onde é usado: formulários, arquivos, endereços, comandos e consultas ao banco. Confere quem pode fazer cada coisa, o que aparece em logs e erros, e se há senha ou chave no código. Só bloqueia por algo que possa ser explorado, e mostra como.",
+            es: "Sigue lo que viene de fuera hasta donde se usa: formularios, archivos, direcciones, comandos y consultas a la base de datos. Comprueba quién puede hacer cada cosa, qué aparece en registros y errores, y si hay una contraseña o clave en el código. Solo bloquea por algo que se pueda explotar, y muestra cómo.",
+        },
+    "Looks for work that grows with the data: queries inside loops, whole lists in memory, screens that redraw too much. Measures before and after when it can be run here. Only blocks for a slowdown that the person would notice, with the number or the calculation.":
+        {
+            pt: "Procura trabalho que cresce com os dados: consultas dentro de laços, listas inteiras na memória, telas que se redesenham demais. Mede antes e depois quando dá para rodar aqui. Só bloqueia por uma lentidão que a pessoa notaria, com o número ou a conta.",
+            es: "Busca trabajo que crece con los datos: consultas dentro de bucles, listas enteras en memoria, pantallas que se redibujan demasiado. Mide antes y después cuando se puede ejecutar aquí. Solo bloquea por una lentitud que la persona notaría, con el número o el cálculo.",
+        },
+    "Takes care of the data that already exists. Before the plan, says what changes in the schema, how old records get there and how to go back. In the review, checks migrations, indexes, transactions and what happens if it stops halfway. Blocks for anything that can lose data.":
+        {
+            pt: "Cuida dos dados que já existem. Antes do plano, diz o que muda na estrutura, como os registros antigos chegam lá e como voltar atrás. Na revisão, confere migrações, índices, transações e o que acontece se parar no meio. Bloqueia por qualquer coisa que possa perder dados.",
+            es: "Cuida los datos que ya existen. Antes del plan, dice qué cambia en la estructura, cómo llegan allí los registros antiguos y cómo volver atrás. En la revisión, comprueba migraciones, índices, transacciones y qué pasa si se detiene a medias. Bloquea por cualquier cosa que pueda perder datos.",
+        },
+    "Asks which personal data comes in, why it is needed, where it is kept, who sees it and how it is deleted. Prefers not to collect. Points out what depends on the law and on a lawyer instead of deciding it. Blocks for personal data that leaks or goes to a third party without the goal asking for it.":
+        {
+            pt: "Pergunta que dados pessoais entram, por que são necessários, onde ficam, quem vê e como são apagados. Prefere não coletar. Aponta o que depende da lei e de um advogado em vez de decidir. Bloqueia por dado pessoal que vaza ou vai para terceiros sem o objetivo pedir.",
+            es: "Pregunta qué datos personales entran, por qué hacen falta, dónde se guardan, quién los ve y cómo se borran. Prefiere no recogerlos. Señala lo que depende de la ley y de un abogado en vez de decidirlo. Bloquea por datos personales que se filtran o van a terceros sin que el objetivo lo pida.",
+        },
+    "Writes for whoever arrives tomorrow. At delivery, checks if the project's own instructions still match what the code does, and hands in the corrected text in the document, ready to paste. Tries every command before writing it down. Short sentences, one example for each thing.":
+        {
+            pt: "Escreve para quem chega amanhã. Na entrega, confere se as instruções do projeto ainda batem com o que o código faz e entrega o texto corrigido no documento, pronto para colar. Testa cada comando antes de escrever. Frases curtas, um exemplo para cada coisa.",
+            es: "Escribe para quien llega mañana. En la entrega, comprueba si las instrucciones del proyecto siguen coincidiendo con lo que hace el código y entrega el texto corregido en el documento, listo para pegar. Prueba cada comando antes de escribirlo. Frases cortas, un ejemplo para cada cosa.",
+        },
 };

@@ -2,6 +2,15 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [Unreleased]
+
+- Office: the reviewer answers each acceptance criterion with its evidence, and can't approve while one isn't met. You see the list before approving the delivery, with what couldn't be checked.
+- Office: before you approve, the office itself points out possible passwords, deleted or skipped tests, files that run on their own, changed dependencies and large files. This uses no tokens.
+- Office: every profile has clearer working rules, such as reproducing a bug before fixing it and confirming a problem before reporting it.
+- Office: write rules for a project once and every team reads them. When you ask for a correction, you can keep it as a rule. The office also remembers the test and setup commands you chose.
+- Office: a system notification tells you when the team needs you and you aren't looking at it. It follows the `term:notify` setting.
+- Office: ready-made starting points for your own agents: security, performance, database, privacy and documentation.
+
 ## [1.1.0] - 2026-12-24
 
 - Office: a team of coding agents that works on a goal inside NyxTerm. You write the goal, approve the plan and approve the delivery. The agents plan, write the code, run the project's tests and review the change on a separate copy of the project, and the result is a commit on its own branch. Nothing is merged or pushed.

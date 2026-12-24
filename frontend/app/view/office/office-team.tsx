@@ -8,6 +8,7 @@ import * as React from "react";
 import { CustomLooks } from "./characters";
 import type { OfficeViewModel } from "./office-model";
 import { Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
+import { getAgentTemplates } from "./office-templates";
 import {
     countTurns,
     EngineLabels,
@@ -87,6 +88,24 @@ const ProfileFacts = ({ profile }: { profile: OfficeProfile }) => (
             </React.Fragment>
         ))}
     </dl>
+);
+
+const TemplatePicker = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => (
+    <div className="flex flex-col gap-1 text-xs text-secondary">
+        {t("Start from a ready-made one, and change what you want:")}
+        <div className="flex flex-wrap gap-1.5">
+            {getAgentTemplates().map((template) => (
+                <button
+                    key={template.title}
+                    type="button"
+                    className={cn(PlainButton, "px-2 py-0.5 text-xs")}
+                    onClick={() => model.updateAgent(agent.id, template)}
+                >
+                    {template.title}
+                </button>
+            ))}
+        </div>
+    </div>
 );
 
 const CustomFields = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => {
@@ -169,6 +188,7 @@ const MemberEditor = ({
                     {!isCustom && <ProfileFacts profile={profile} />}
                 </div>
             </div>
+            {isCustom && isBlank(agent.persona) && <TemplatePicker model={model} agent={agent} />}
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
                 <Field label={t("Name")}>
                     <input
