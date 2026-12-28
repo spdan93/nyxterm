@@ -247,8 +247,12 @@ func makePrLink(match []string, base string, branch string, pushOutput string) s
 }
 
 func makePrBody(run *wshrpc.OfficeRun) string {
+	closes := ""
+	if run.Issue != nil {
+		closes = fmt.Sprintf("\n\nCloses #%d", run.Issue.Number)
+	}
 	if run.Report == nil {
-		return run.WorkSummary
+		return run.WorkSummary + closes
 	}
 	text := run.Report.Summary + "\n\n" + bulletList(run.Report.Done)
 	for _, items := range [][]string{run.Report.Decisions, run.Report.Try, run.Report.Open} {
@@ -256,7 +260,7 @@ func makePrBody(run *wshrpc.OfficeRun) string {
 			text += "\n\n---\n\n" + bulletList(items)
 		}
 	}
-	return text + "\n"
+	return text + closes + "\n"
 }
 
 // leaveOwnChanges takes the user's changes without a commit out of the branch, which the team started from but which
@@ -438,7 +442,7 @@ func (rs *runState) checkPr(ctx context.Context) {
 			return nil, nil
 		}
 		addLog(run, fromOffice, logBad, fmt.Sprintf("Checks of the pull request failed: %s.", shortList(checkNames(failed))))
-		if isFixing = run.Autonomous && pr.AutoFixes < maxAutoFixes && run.Stage == wshrpc.OfficeStage_Done && !run.Parked; isFixing {
+		if isFixing = run.Autonomous && pr.AutoFixes < maxAutoFixes && run.Stage == wshrpc.OfficeStage_Done && officeExists(run.BlockId); isFixing {
 			pr.AutoFixes++
 		}
 		return nil, nil

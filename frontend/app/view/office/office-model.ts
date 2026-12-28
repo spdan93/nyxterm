@@ -15,9 +15,18 @@ import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import { CustomLooks } from "./characters";
 import { OfficeView } from "./office";
-import { applyPreset, getMainAgent, type TeamPreset } from "./office-util";
+import {
+    applyPreset,
+    getMainAgent,
+    makeIssueGoal,
+    makeRemoteDir,
+    splitRemoteDir,
+    type TeamPreset,
+} from "./office-util";
 
 const SlowRpcTimeoutMs = 30000;
+// the first time, everything of the project comes from the server
+const ServerRpcTimeoutMs = 20 * 60000;
 const ModelsRpcTimeoutMs = 60000;
 const StorageRpcTimeoutMs = 5 * 60000;
 const ProjectInfoDebounceMs = 400;
@@ -42,6 +51,9 @@ export type OfficeForm = {
     maxactive: number;
     fallback: string;
     oldfailures: string;
+    issue: OfficeIssue;
+    // waits for the result of the goal before it, when it goes into the queue
+    afterlast: boolean;
 };
 
 export class OfficeViewModel implements ViewModel {
@@ -54,6 +66,8 @@ export class OfficeViewModel implements ViewModel {
     infoTimer: ReturnType<typeof setTimeout> = null;
     officeTimer: ReturnType<typeof setTimeout> = null;
     infoSeq = 0;
+    // the project on a server that the user wanted to have read
+    serverDir = "";
     // the project whose last office is on screen
     officeRoot = "";
     // commands and rules the user typed by hand must survive a refresh of the project's guesses
@@ -79,8 +93,12 @@ export class OfficeViewModel implements ViewModel {
         maxactive: 0,
         fallback: "",
         oldfailures: "",
+        issue: null,
+        afterlast: false,
     });
     infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
+    connectionsAtom: jotai.PrimitiveAtom<string[]> = jotai.atom<string[]>([]);
+    readingAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
     // the hash of the project's rules that the user read and accepted for the next goal
     acceptedRulesAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     otherProjectsAtom: jotai.PrimitiveAtom<OfficeOtherProject[]> = jotai.atom(null) as jotai.PrimitiveAtom<
@@ -89,7 +107,11 @@ export class OfficeViewModel implements ViewModel {
     // what is open under the list of offices
     officePanelAtom: jotai.PrimitiveAtom<OfficePanel> = jotai.atom<OfficePanel>("");
     editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
-    goalsAtom: jotai.PrimitiveAtom<OfficeGoal[]> = jotai.atom<OfficeGoal[]>([]);
+    // null while the list is closed
+    issuesAtom: jotai.PrimitiveAtom<OfficeIssue[]> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeIssue[]>;
+    issuesErrorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
+    // the last thing that went into the queue
+    noticeAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     meterOpenAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
     tabAtom: jotai.PrimitiveAtom<OfficeTab> = jotai.atom<OfficeTab>("room");
     chatTabAtom: jotai.PrimitiveAtom<ChatTab> = jotai.atom<ChatTab>("you");
@@ -117,7 +139,7 @@ export class OfficeViewModel implements ViewModel {
             waveEventSubscribeSingle({
                 eventType: "office:run",
                 scope: WOS.makeORef("block", blockId),
-                handler: (event) => this.setRun(event.data),
+                handler: (event) => this.handleRunEvent(event.data),
             })
         );
         fireAndForget(() => this.load());
@@ -135,14 +157,9 @@ export class OfficeViewModel implements ViewModel {
         }
         globalStore.set(this.loadedAtom, true);
         const run = globalStore.get(this.runAtom);
-        this.updateForm({ dir: run?.dir ?? this.getDefaultDir() });
+        this.updateForm({ dir: run != null ? this.getRunDir(run) : this.getDefaultDir() });
         fireAndForget(() => this.loadProjectInfo());
-        fireAndForget(() => this.loadGoals());
         await this.loadModels();
-    }
-
-    async loadGoals() {
-        globalStore.set(this.goalsAtom, await RpcApi.OfficeGoalsCommand(TabRpcClient, this.blockId));
     }
 
     async loadModels() {
@@ -176,7 +193,50 @@ export class OfficeViewModel implements ViewModel {
         }
         const tabMeta = globalStore.get(WOS.getWaveObjectAtom<Tab>(WOS.makeORef("tab", tabId)))?.meta;
         const tabDir = resolveTabDir(null, tabMeta);
-        return isBlank(tabDir?.connection) ? (tabDir?.dir ?? "") : "";
+        // others than servers, such as wsl://
+        return tabDir?.connection?.includes("://") ? "" : makeRemoteDir(tabDir?.connection, tabDir?.dir ?? "");
+    }
+
+    getRunDir(run: OfficeRun): string {
+        return isBlank(run.remote) ? run.dir : run.remote;
+    }
+
+    isOnServer(): boolean {
+        return !isBlank(splitRemoteDir(globalStore.get(this.formAtom).dir).conn);
+    }
+
+    getProjectTimeout(): number {
+        return this.isOnServer() ? ServerRpcTimeoutMs : SlowRpcTimeoutMs;
+    }
+
+    loadConnections() {
+        fireAndForget(async () => {
+            globalStore.set(this.connectionsAtom, (await RpcApi.ConnListCommand(TabRpcClient)) ?? []);
+        });
+    }
+
+    readServer() {
+        clearTimeout(this.infoTimer);
+        this.serverDir = globalStore.get(this.formAtom).dir;
+        fireAndForget(async () => {
+            globalStore.set(this.readingAtom, true);
+            try {
+                await this.loadProjectInfo();
+            } catch (e) {
+                globalStore.set(this.infoAtom, { ...globalStore.get(this.infoAtom), error: String(e?.message ?? e) });
+            } finally {
+                globalStore.set(this.readingAtom, false);
+            }
+        });
+    }
+
+    // Other goals of this office go on in the background. One of them only takes the screen when it was opened later,
+    // which the dashboard can do.
+    handleRunEvent(run: OfficeRun) {
+        const shown = globalStore.get(this.runAtom);
+        if (shown == null || shown.runid === run?.runid || (!run.parked && run.openedts > shown.openedts)) {
+            this.setRun(run);
+        }
     }
 
     setRun(run: OfficeRun) {
@@ -184,13 +244,8 @@ export class OfficeViewModel implements ViewModel {
         if (run == null || (prev != null && prev.runid === run.runid && prev.updatedts > run.updatedts)) {
             return;
         }
-        // a goal that was put away can still change, while another one is on screen
-        if (prev != null && prev.runid !== run.runid && prev.openedts > run.openedts) {
-            return;
-        }
         globalStore.set(this.runAtom, run);
-        if (run.parked) {
-            fireAndForget(() => this.loadGoals());
+        if (run.parked && !prev?.parked) {
             fireAndForget(() => this.loadProjectInfo());
         }
         if (prev?.runid !== run.runid) {
@@ -229,7 +284,13 @@ export class OfficeViewModel implements ViewModel {
         fireAndForget(() =>
             this.runBusy(async () => {
                 const { dir } = globalStore.get(this.formAtom);
-                this.setMemory(await RpcApi.OfficeSaveMemoryCommand(TabRpcClient, { ...changes, dir }));
+                this.setMemory(
+                    await RpcApi.OfficeSaveMemoryCommand(
+                        TabRpcClient,
+                        { ...changes, dir },
+                        { timeout: this.getProjectTimeout() }
+                    )
+                );
                 onDone?.();
             })
         );
@@ -252,7 +313,13 @@ export class OfficeViewModel implements ViewModel {
         fireAndForget(() =>
             this.runBusy(async () => {
                 const { dir } = globalStore.get(this.formAtom);
-                this.setMemory(await RpcApi.OfficeBringMemoryCommand(TabRpcClient, { ...data, dir }));
+                this.setMemory(
+                    await RpcApi.OfficeBringMemoryCommand(
+                        TabRpcClient,
+                        { ...data, dir },
+                        { timeout: this.getProjectTimeout() }
+                    )
+                );
                 onDone();
             })
         );
@@ -422,19 +489,29 @@ export class OfficeViewModel implements ViewModel {
 
     setDir(dir: string) {
         this.editedTexts.clear();
-        this.updateForm({ dir, autonomous: false });
+        this.updateForm({ dir, autonomous: false, issue: null });
+        this.closeIssues();
         globalStore.set(this.acceptedRulesAtom, "");
         this.closeOtherProjects();
         clearTimeout(this.infoTimer);
         this.infoTimer = setTimeout(() => fireAndForget(() => this.loadProjectInfo()), ProjectInfoDebounceMs);
     }
 
+    // Until the user has a server read, only what doesn't depend on it comes, such as the offices.
     async loadProjectInfo() {
         const seq = ++this.infoSeq;
-        const { dir } = globalStore.get(this.formAtom);
-        const info = await RpcApi.OfficeProjectInfoCommand(TabRpcClient, { dir }, { timeout: SlowRpcTimeoutMs });
+        const isSkipped = this.isOnServer() && this.serverDir !== globalStore.get(this.formAtom).dir;
+        const dir = isSkipped ? "" : globalStore.get(this.formAtom).dir;
+        const info = await RpcApi.OfficeProjectInfoCommand(
+            TabRpcClient,
+            { dir },
+            { timeout: this.getProjectTimeout() }
+        );
         if (seq !== this.infoSeq) {
             return;
+        }
+        if (isSkipped) {
+            info.error = "";
         }
         globalStore.set(this.infoAtom, info);
         const form = globalStore.get(this.formAtom);
@@ -474,30 +551,103 @@ export class OfficeViewModel implements ViewModel {
         }
     }
 
+    async sendGoal(form: OfficeForm, queue: boolean): Promise<OfficeRun> {
+        clearTimeout(this.officeTimer);
+        this.officeTimer = null;
+        return await RpcApi.OfficeStartCommand(
+            TabRpcClient,
+            {
+                ...form,
+                // left out when untouched, because another office may have changed them since
+                rules: this.editedTexts.has("rules") ? form.rules : undefined,
+                myrules: this.editedTexts.has("myrules") ? form.myrules : undefined,
+                accepted: globalStore.get(this.acceptedRulesAtom) || undefined,
+                queue,
+                afterlast: queue && form.afterlast,
+                blockid: this.blockId,
+                tabid: this.tabModel?.tabId,
+            },
+            { timeout: this.getProjectTimeout() }
+        );
+    }
+
     start() {
+        globalStore.set(this.noticeAtom, "");
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const run = await this.sendGoal(globalStore.get(this.formAtom), false);
+                globalStore.set(this.tabAtom, "room");
+                this.setRun(run);
+                this.updateForm({ goal: "", autonomous: false, issue: null });
+                this.editedTexts.clear();
+                this.closeEditor();
+            })
+        );
+    }
+
+    // The rest of the form stays, because the next goal of the queue is often for the same team.
+    addToQueue() {
+        globalStore.set(this.noticeAtom, "");
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const run = await this.sendGoal(globalStore.get(this.formAtom), true);
+                this.updateForm({ goal: "", issue: null });
+                globalStore.set(this.noticeAtom, t("In the queue: {0}", run.goal.split("\n")[0]));
+            })
+        );
+    }
+
+    findIssues(search: string) {
+        globalStore.set(this.issuesErrorAtom, "");
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const { dir } = globalStore.get(this.formAtom);
+                try {
+                    const issues = await RpcApi.OfficeIssuesCommand(
+                        TabRpcClient,
+                        { dir, search },
+                        { timeout: ModelsRpcTimeoutMs }
+                    );
+                    globalStore.set(this.issuesAtom, issues);
+                } catch (e) {
+                    globalStore.set(this.issuesAtom, []);
+                    globalStore.set(this.issuesErrorAtom, String(e?.message ?? e));
+                }
+            })
+        );
+    }
+
+    closeIssues() {
+        globalStore.set(this.issuesAtom, null);
+        globalStore.set(this.issuesErrorAtom, "");
+    }
+
+    chooseIssue(issue: OfficeIssue) {
+        this.updateForm({ issue, goal: makeIssueGoal(issue) });
+        this.closeIssues();
+    }
+
+    queueIssues(issues: OfficeIssue[]) {
+        globalStore.set(this.noticeAtom, "");
         fireAndForget(() =>
             this.runBusy(async () => {
                 const form = globalStore.get(this.formAtom);
-                clearTimeout(this.officeTimer);
-                this.officeTimer = null;
-                const run = await RpcApi.OfficeStartCommand(
-                    TabRpcClient,
-                    {
-                        ...form,
-                        // left out when untouched, because another office may have changed them since
-                        rules: this.editedTexts.has("rules") ? form.rules : undefined,
-                        myrules: this.editedTexts.has("myrules") ? form.myrules : undefined,
-                        accepted: globalStore.get(this.acceptedRulesAtom) || undefined,
-                        blockid: this.blockId,
-                        tabid: this.tabModel?.tabId,
-                    },
-                    { timeout: SlowRpcTimeoutMs }
-                );
-                globalStore.set(this.tabAtom, "room");
-                this.setRun(run);
-                this.updateForm({ goal: "", autonomous: false });
-                this.editedTexts.clear();
-                this.closeEditor();
+                for (const issue of issues) {
+                    await this.sendGoal({ ...form, issue, goal: makeIssueGoal(issue) }, true);
+                }
+                this.closeIssues();
+                globalStore.set(this.noticeAtom, t("Issues that went into the queue: {0}", issues.length));
+            })
+        );
+    }
+
+    actOnGoal(runId: string, action: string) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const run = await RpcApi.OfficeActionCommand(TabRpcClient, { runid: runId, action });
+                if (globalStore.get(this.runAtom)?.runid === runId) {
+                    this.setRun(run);
+                }
             })
         );
     }
@@ -527,7 +677,7 @@ export class OfficeViewModel implements ViewModel {
 
     startNewGoal(goal: string) {
         this.act("lobby", {}, () => {
-            this.setDir(globalStore.get(this.runAtom).dir);
+            this.setDir(this.getRunDir(globalStore.get(this.runAtom)));
             this.updateForm({ goal });
         });
     }

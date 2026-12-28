@@ -10,6 +10,7 @@ import { WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
 import { cn, fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
+import { GoalsPanel } from "../office/office-goals";
 import type { AgentStatus } from "../term/agentstatus";
 
 export type AgentsEnv = WaveEnvSubset<{
@@ -506,6 +507,7 @@ const AgentsView: React.FC<ViewComponentProps<AgentsViewModel>> = ({ model }) =>
                     />
                 ))}
             </div>
+            <GoalsPanel />
             {error && <div className="px-3 pt-2 text-xs text-error">{error}</div>}
             <div className="flex flex-col gap-0.5 overflow-auto p-1.5">
                 {shown.length === 0 && <div className="px-3 py-2 text-sm text-muted">{EmptyMessages[filter]}</div>}

@@ -54,6 +54,10 @@ func (ws *WshServer) OfficeExtraToolCommand(ctx context.Context, data wshrpc.Com
 	return office.CallExtraTool(ctx, data)
 }
 
+func (ws *WshServer) OfficeIssuesCommand(ctx context.Context, data wshrpc.CommandOfficeIssuesData) ([]*wshrpc.OfficeIssue, error) {
+	return office.ListIssues(ctx, data)
+}
+
 func (ws *WshServer) OfficeStartCommand(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.OfficeRun, error) {
 	return office.Start(ctx, data)
 }
@@ -62,8 +66,8 @@ func (ws *WshServer) OfficeActionCommand(ctx context.Context, data wshrpc.Comman
 	return office.Act(data)
 }
 
-func (ws *WshServer) OfficeGoalsCommand(ctx context.Context, blockId string) ([]*wshrpc.OfficeGoal, error) {
-	return office.ListGoals(blockId), nil
+func (ws *WshServer) OfficeGoalsCommand(ctx context.Context) ([]*wshrpc.OfficeGoal, error) {
+	return office.ListGoals(), nil
 }
 
 func (ws *WshServer) OfficeOpenGoalCommand(ctx context.Context, data wshrpc.CommandOfficeOpenGoalData) (*wshrpc.OfficeRun, error) {

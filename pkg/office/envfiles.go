@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -82,6 +83,9 @@ func (ec *envFileCacheType) forget(dir string) {
 
 // findEnvFiles returns the paths of the files with values, relative to the folder.
 func findEnvFiles(dir string) []string {
+	if isRemote(dir) {
+		return slices.Sorted(maps.Keys(remotes.getEnv(dir)))
+	}
 	return envFileCache.get(dir)
 }
 
@@ -150,6 +154,14 @@ func readEnvFile(path string) []envVar {
 	return parseEnv(string(data))
 }
 
+// readProjectEnv reads one of the files that findEnvFiles returns.
+func readProjectEnv(projectDir string, name string) []envVar {
+	if isRemote(projectDir) {
+		return parseEnv(string(remotes.getEnv(projectDir)[name]))
+	}
+	return readEnvFile(filepath.Join(projectDir, filepath.FromSlash(name)))
+}
+
 func isRandom(value string) bool {
 	return randomValueRe.MatchString(value) && strings.ContainsAny(value, "0123456789") && strings.ContainsFunc(value, unicode.IsLetter)
 }
@@ -168,6 +180,9 @@ func secretParts(item envVar) []string {
 // envSecrets are the values that must not leave the files, the longest ones first, because one can be part of another.
 func envSecrets(dir string) []string {
 	var rtn []string
+	if err := needRemoteEnv(context.Background(), dir); err != nil {
+		log.Printf("[office] error reading the files with passwords from the server: %v\n", err)
+	}
 	for _, name := range findEnvFiles(dir) {
 		public := make(map[string]bool)
 		if example := findExample(dir, name); example != "" {
@@ -175,7 +190,7 @@ func envSecrets(dir string) []string {
 				public[item.value] = true
 			}
 		}
-		for _, item := range readEnvFile(filepath.Join(dir, filepath.FromSlash(name))) {
+		for _, item := range readProjectEnv(dir, name) {
 			for _, value := range secretParts(item) {
 				value = strings.TrimSpace(value)
 				if len(value) >= minSecretLen && !public[value] && !plainValueRe.MatchString(value) && !slices.Contains(rtn, value) {
@@ -330,6 +345,11 @@ func runInProject(ctx context.Context, run *wshrpc.OfficeRun, cmdStr string, tim
 }
 
 func runInProjectTo(ctx context.Context, run *wshrpc.OfficeRun, cmdStr string, timeout time.Duration, output *tailBuffer) *wshrpc.OfficeTestResult {
+	if isRemote(run.Dir) {
+		result := runOnServer(ctx, run, cmdStr, timeout, output)
+		result.Output = hideValues(result.Output, envSecrets(run.Dir))
+		return result
+	}
 	secrets := envSecrets(run.Dir)
 	defer envPlaces.drop(run.Worktree)
 	if err := envPlaces.put(run.Dir, run.Worktree); err != nil {
@@ -363,7 +383,7 @@ func envNames(vars []envVar) []string {
 func makeEnvSection(run *wshrpc.OfficeRun) []string {
 	var items []string
 	for _, name := range findEnvFiles(run.Dir) {
-		names := envNames(readEnvFile(filepath.Join(run.Dir, filepath.FromSlash(name))))
+		names := envNames(readProjectEnv(run.Dir, name))
 		text := fmt.Sprintf("%s, without an example file. Its names: %s", name, strings.Join(names, ", "))
 		if example := findExample(run.Worktree, name); example != "" {
 			known := envNames(readEnvFile(filepath.Join(run.Worktree, filepath.FromSlash(example))))
@@ -472,6 +492,9 @@ func writeEnvFile(projectDir string, name string, set []envVar, remove []string)
 	name, err := resolveEnvPath(projectDir, name)
 	if err != nil {
 		return err
+	}
+	if isRemote(projectDir) {
+		return writeRemoteEnv(projectDir, name, changeEnvText(string(remotes.getEnv(projectDir)[name]), set, remove))
 	}
 	path := filepath.Join(projectDir, filepath.FromSlash(name))
 	perm := os.FileMode(0600)

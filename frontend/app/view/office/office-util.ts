@@ -192,7 +192,7 @@ export const StageSteps: StageStep[] = [
     {
         key: "plan",
         label: "Plan",
-        stages: ["preparing", "baseline", "choosing", "teamapproval", "planning", "planapproval"],
+        stages: ["queued", "preparing", "baseline", "choosing", "teamapproval", "planning", "planapproval"],
     },
     { key: "build", label: "Build", stages: ["hiring", "building", "merging"] },
     { key: "test", label: "Test", stages: ["testing"] },
@@ -343,8 +343,30 @@ const GoalStateLabels: Record<string, string> = {
 };
 
 export function getGoalState(goal: OfficeGoal): string {
-    return t(goal.hasquestion ? "Question waiting for you" : (GoalStateLabels[goal.stage] ?? "Stopped"));
+    if (goal.stage === "queued") {
+        return t(isBlank(goal.interrupted) ? "In the queue" : "The queue is waiting for you");
+    }
+    if (!isBlank(goal.interrupted) && RunningStages.includes(goal.stage)) {
+        return t("Stopped");
+    }
+    if (goal.hasquestion) {
+        return t("Question waiting for you");
+    }
+    const step = StageSteps.find((item) => item.stages.includes(goal.stage));
+    return t(GoalStateLabels[goal.stage] ?? GoalStepLabels[step?.key ?? "build"]);
 }
+
+export function makeIssueGoal(issue: OfficeIssue): string {
+    return isBlank(issue.body) ? issue.title : `${issue.title}\n\n${issue.body}`;
+}
+
+const GoalStepLabels: Record<string, string> = {
+    plan: "Planning",
+    build: "The team is working",
+    test: "Testing",
+    review: "In review",
+    deliver: "Writing the report",
+};
 
 export function isGoalFinished(goal: OfficeGoal): boolean {
     return goal.stage === "done" || goal.stage === "cancelled";
@@ -572,6 +594,8 @@ export function getHeadline(run: OfficeRun): string {
         return t("The team has a question for you");
     }
     switch (run.stage) {
+        case "queued":
+            return t("Waiting for its turn");
         case "preparing":
             return t("Preparing a separate copy of the project");
         case "baseline":
@@ -691,4 +715,33 @@ export function findModel(engine: OfficeEngineModels, model: string): OfficeMode
         return null;
     }
     return engine?.models?.find((item) => item.id === model || item.resolvedid === model);
+}
+
+const RemotePrefix = "ssh://";
+
+export function splitRemoteDir(dir: string): { conn: string; path: string } {
+    if (!dir?.startsWith(RemotePrefix)) {
+        return { conn: "", path: dir ?? "" };
+    }
+    const rest = dir.slice(RemotePrefix.length);
+    const slash = rest.indexOf("/");
+    if (slash < 0) {
+        return { conn: rest, path: "" };
+    }
+    const path = rest.slice(slash);
+    return { conn: rest.slice(0, slash), path: path.startsWith("/~") ? path.slice(1) : path };
+}
+
+export function makeRemoteDir(conn: string, path: string): string {
+    if (isBlank(conn)) {
+        return path;
+    }
+    const start = path === "" || path.startsWith("/") ? "" : "/";
+    return RemotePrefix + conn + start + path;
+}
+
+export function getProjectName(dir: string, remote: string): string {
+    const { conn, path } = splitRemoteDir(isBlank(remote) ? dir : remote);
+    const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+    return isBlank(conn) ? name : `${name} (${conn})`;
 }

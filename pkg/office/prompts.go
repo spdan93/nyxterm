@@ -521,7 +521,7 @@ func makeWorkingList(run *wshrpc.OfficeRun, exceptId string) string {
 }
 
 func makeLeadBrief(run *wshrpc.OfficeRun, turn *wshrpc.OfficeTurn, notes string) string {
-	sections := []string{"# Goal from the user\n" + run.Goal}
+	sections := []string{makeGoalSection(run)}
 	if run.Plan != nil {
 		sections = append(sections, fmt.Sprintf("# Plan\n%s\n%s", run.Plan.Summary, numberedList(run.Plan.Tasks)))
 	}
@@ -547,7 +547,7 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	if turn != nil && turn.Task == wshrpc.OfficeTask_Lead {
 		return makeLeadBrief(run, turn, newNotes)
 	}
-	sections := []string{"# Goal from the user\n" + run.Goal}
+	sections := []string{makeGoalSection(run)}
 	sections = append(sections, makeRulesSections(run)...)
 	if run.Plan != nil {
 		sections = append(sections, makePlanSection(run, agent))
@@ -558,6 +558,7 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	}
 	sections = append(sections, makeNotes(run, agent)...)
 	if run.Stage != wshrpc.OfficeStage_Choosing && run.Stage != wshrpc.OfficeStage_Reporting {
+		sections = append(sections, makeRemoteSection(run)...)
 		sections = append(sections, makeEnvSection(run)...)
 		if !run.DocsCheck {
 			sections = append(sections, makeMemorySection(run, agent)...)

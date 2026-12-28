@@ -177,14 +177,6 @@ export const OfficeServerTexts: Texts = {
     "This folder doesn't exist.": { pt: "Esta pasta não existe.", es: "Esta carpeta no existe." },
 
     // answers to a request that can't be done
-    "this office is already working on something": {
-        pt: "este escritório já está trabalhando em alguma coisa",
-        es: "esta oficina ya está trabajando en algo",
-    },
-    "another office is already working on {0} (goal: {1})": {
-        pt: "outro escritório já está trabalhando em {0} (objetivo: {1})",
-        es: "otra oficina ya está trabajando en {0} (objetivo: {1})",
-    },
     "the office has moved on": { pt: "o escritório já seguiu em frente", es: "la oficina ya siguió adelante" },
     "write the goal first": { pt: "escreva o objetivo primeiro", es: "escribe primero el objetivo" },
     "the goal is too long": { pt: "o objetivo está longo demais", es: "el objetivo es demasiado largo" },
@@ -864,4 +856,90 @@ export const OfficeServerTexts: Texts = {
         pt: "a equipe só pode escrever documentos antes de você aprovar a entrega",
         es: "el equipo solo puede escribir documentos antes de que apruebes la entrega",
     },
+    "In the queue of this project. It starts by itself when nobody else works on it.": {
+        pt: "Na fila deste projeto. Começa sozinho quando ninguém mais trabalha nele.",
+        es: "En la cola de este proyecto. Empieza solo cuando nadie más trabaja en él.",
+    },
+    "It's the turn of this goal.": { pt: "Chegou a vez deste objetivo.", es: "Llegó el turno de este objetivo." },
+    "NyxTerm was closed while this goal waited for its turn.": {
+        pt: "O NyxTerm foi fechado enquanto este objetivo esperava a vez.",
+        es: "NyxTerm se cerró mientras este objetivo esperaba su turno.",
+    },
+    "The Office was closed while this goal waited for its turn.": {
+        pt: "O Office foi fechado enquanto este objetivo esperava a vez.",
+        es: "La oficina se cerró mientras este objetivo esperaba su turno.",
+    },
+    "The goal before this one stopped, so this one waits for you.": {
+        pt: "O objetivo antes deste parou, então este espera você.",
+        es: "El objetivo anterior se detuvo, así que este te espera.",
+    },
+    "up to {0} goals can be open in one project. End one of them first": {
+        pt: "até {0} objetivos podem estar abertos em um projeto. Encerre um deles primeiro",
+        es: "hasta {0} objetivos pueden estar abiertos en un proyecto. Termina uno de ellos primero",
+    },
+    "this goal already started": { pt: "este objetivo já começou", es: "este objetivo ya empezó" },
+    "this goal didn't start yet": { pt: "este objetivo ainda não começou", es: "este objetivo aún no empezó" },
+    "this isn't an issue on GitHub": { pt: "isto não é uma issue do GitHub", es: "esto no es una issue de GitHub" },
+    "the program gh isn't installed. The office needs it to read the issues of GitHub": {
+        pt: "o programa gh não está instalado. O Office precisa dele para ler as issues do GitHub",
+        es: "el programa gh no está instalado. La oficina lo necesita para leer las issues de GitHub",
+    },
+    "couldn't read what gh answered: {0}": {
+        pt: "não consegui ler o que o gh respondeu: {0}",
+        es: "no pude leer lo que respondió gh: {0}",
+    },
+    "another goal is at work on the same copy of the project: {0}": {
+        pt: "outro objetivo está trabalhando na mesma cópia do projeto: {0}",
+        es: "otro objetivo está trabajando en la misma copia del proyecto: {0}",
+    },
+    "Enter the connection and the full path of the project on the server.": {
+        pt: "Informe a conexão e o caminho completo do projeto no servidor.",
+        es: "Indica la conexión y la ruta completa del proyecto en el servidor.",
+    },
+    "This folder doesn't exist on the server.": {
+        pt: "Esta pasta não existe no servidor.",
+        es: "Esta carpeta no existe en el servidor.",
+    },
+    "Git isn't installed on the server. The office needs it to copy the project.": {
+        pt: "O Git não está instalado no servidor. O office precisa dele para copiar o projeto.",
+        es: "Git no está instalado en el servidor. La oficina lo necesita para copiar el proyecto.",
+    },
+    "Git on the server is too old. The office needs version 2.26 or newer there.": {
+        pt: "O Git do servidor é antigo demais. O office precisa da versão 2.26 ou mais nova lá.",
+        es: "El Git del servidor es demasiado antiguo. La oficina necesita allí la versión 2.26 o posterior.",
+    },
+    "Choose a folder for the project, not the one with everything on the server.": {
+        pt: "Escolha uma pasta para o projeto, não a que tem tudo do servidor.",
+        es: "Elige una carpeta para el proyecto, no la que tiene todo lo del servidor.",
+    },
+    "couldn't connect to {0}: {1}": { pt: "não consegui conectar a {0}: {1}", es: "no se pudo conectar a {0}: {1}" },
+    "the server couldn't save the files: {0}": {
+        pt: "o servidor não conseguiu salvar os arquivos: {0}",
+        es: "el servidor no pudo guardar los archivos: {0}",
+    },
+    "the server sent something that the office doesn't understand": {
+        pt: "o servidor enviou algo que o office não entende",
+        es: "el servidor envió algo que la oficina no entiende",
+    },
+    "the server didn't send the whole project": {
+        pt: "o servidor não enviou o projeto inteiro",
+        es: "el servidor no envió todo el proyecto",
+    },
+    "these files changed on the server at the same time: {0}": {
+        pt: "estes arquivos mudaram no servidor ao mesmo tempo: {0}",
+        es: "estos archivos cambiaron en el servidor al mismo tiempo: {0}",
+    },
+    "Couldn't run this on the server: {0}": {
+        pt: "Não consegui rodar isto no servidor: {0}",
+        es: "No se pudo ejecutar esto en el servidor: {0}",
+    },
+    "Couldn't reach the server of the project: {0}": {
+        pt: "Não consegui acessar o servidor do projeto: {0}",
+        es: "No se pudo acceder al servidor del proyecto: {0}",
+    },
+    "Couldn't save the rule on the server: {0}": {
+        pt: "Não consegui salvar a regra no servidor: {0}",
+        es: "No se pudo guardar la regla en el servidor: {0}",
+    },
+    "the connection was lost: {0}": { pt: "a conexão caiu: {0}", es: "se perdió la conexión: {0}" },
 };

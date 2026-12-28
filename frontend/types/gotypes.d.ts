@@ -396,6 +396,12 @@ declare global {
         text?: string;
     };
 
+    // wshrpc.CommandOfficeIssuesData
+    type CommandOfficeIssuesData = {
+        dir: string;
+        search?: string;
+    };
+
     // wshrpc.CommandOfficeOpenGoalData
     type CommandOfficeOpenGoalData = {
         runid: string;
@@ -439,6 +445,9 @@ declare global {
         myrules?: string;
         accepted?: string;
         office: OfficeSetup;
+        issue?: OfficeIssue;
+        queue?: boolean;
+        afterlast?: boolean;
         autonomous?: boolean;
         costlimit?: number;
         maxactive?: number;
@@ -1377,11 +1386,20 @@ declare global {
 
     // wshrpc.OfficeGoal
     type OfficeGoal = {
+        remote?: string;
         runid: string;
+        blockid?: string;
+        tabid?: string;
+        hasoffice?: boolean;
+        officename?: string;
         goal: string;
         dir: string;
         stage: string;
         hasquestion?: boolean;
+        interrupted?: string;
+        needsuser?: boolean;
+        working?: number;
+        after?: string;
         costusd: number;
         updatedts: number;
         error?: string;
@@ -1398,6 +1416,15 @@ declare global {
         branch?: string;
         summary?: string;
         conflicts?: string[];
+    };
+
+    // wshrpc.OfficeIssue
+    type OfficeIssue = {
+        number: number;
+        title: string;
+        url: string;
+        body?: string;
+        labels?: string[];
     };
 
     // wshrpc.OfficeLargeFile
@@ -1492,6 +1519,7 @@ declare global {
     // wshrpc.OfficeOtherProject
     type OfficeOtherProject = {
         root: string;
+        remote?: string;
         rules?: string;
         files?: OfficeMemoryFile[];
     };
@@ -1581,6 +1609,7 @@ declare global {
     type OfficeProjectInfo = {
         state?: string;
         root?: string;
+        remote?: string;
         branch?: string;
         testcmd?: string;
         setupcmd?: string;
@@ -1649,8 +1678,11 @@ declare global {
         blockid: string;
         tabid: string;
         dir: string;
+        remote?: string;
         subdir?: string;
         goal: string;
+        issue?: OfficeIssue;
+        afterid?: string;
         rules?: string;
         myrules?: string;
         projectrules?: string;
@@ -1777,6 +1809,7 @@ declare global {
         passed: boolean;
         output?: string;
         durationms: number;
+        unreachable?: boolean;
     };
 
     // wshrpc.OfficeTurn

@@ -231,6 +231,7 @@ func TestLargeFilesStayOutOfGit(t *testing.T) {
 		t.Fatal("the team doesn't have the video")
 	}
 	writeBig(t, rs.run.Worktree, "cut.mp4", "cut")
+	rs.run.TestCmd = "git --version"
 	writeWork(t, rs, "out/small.mp4", "small")
 	keepIgnored(context.Background(), rs.run, rs.run.Worktree, []string{"out", "../x", ".env"})
 	finish(t, rs)

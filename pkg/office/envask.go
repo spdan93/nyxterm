@@ -5,7 +5,6 @@ package office
 
 import (
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -54,7 +53,7 @@ func (rs *runState) askEnv(run *wshrpc.OfficeRun, agentId string, args toolArgs)
 	}
 	ask := &wshrpc.OfficeEnvAsk{Id: uuid.NewString(), File: name, Reason: reason, Remove: remove}
 	var names []string
-	current := readEnvFile(filepath.Join(run.Dir, filepath.FromSlash(name)))
+	current := readProjectEnv(run.Dir, name)
 	for _, item := range args.Set {
 		if item == nil || !envNameRe.MatchString(item.Name) || slices.Contains(names, item.Name) {
 			return "", nil, fmt.Errorf("each name needs letters, digits and _, and may be there only once")

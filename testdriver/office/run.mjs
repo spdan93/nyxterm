@@ -11,10 +11,12 @@
 // ENTRY=1 starts in a folder without Git and without a test command, and brings the work back into it.
 // PR=1 opens a pull request on a made-up GitHub, where a check fails and the team fixes it.
 // DOCS=1 starts in a project with rules and documents of its own, which the main agent brings up to date.
+// QUEUE=1 runs two goals of the same project at the same time, with a third one that waits for the second.
+// SSH=1 has the project behind a real SSH server on this computer, which needs sshd and Linux or macOS.
 // OWN=1 creates an office from scratch with only the main agent, who has a tool of the user and puts the team together.
 // LIMITS=1 has the agents try to read the passwords and to push, and has the user answer what they ask for.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -39,6 +41,9 @@ const TypedKey = "typed-by-the-user";
 const EnvText = `DB_PASSWORD=${Password}\nAPP_NAME=shop\n`;
 const Hidden = [Password, TypedKey, Buffer.from(EnvText).toString("base64").slice(0, 30)];
 const leaks = [];
+const SshPort = Port + 1;
+const SshConn = `${os.userInfo().username}@127.0.0.1:${SshPort}`;
+let sshServer = null;
 
 function makeAttempts() {
   if (!process.env.LIMITS) {
@@ -174,6 +179,11 @@ function prepareHome() {
   if (process.env.PR) {
     prepareGithub();
   }
+  if (process.env.SSH) {
+    write("shop/.gitignore", ".env\n");
+    write("shop/.env", EnvText);
+    startSshServer();
+  }
   for (const args of [
     ["init", "-q"],
     ["remote", "add", "origin", process.env.PR ? "git@github.com:dev/shop.git" : Remote],
@@ -182,6 +192,77 @@ function prepareHome() {
     ...(process.env.PR ? [["push", "-q", "origin", "main"]] : []),
   ]) {
     execFileSync("git", args, { cwd: Project, env: makeEnv() });
+  }
+}
+
+// The server has a home folder of its own, so that what the office keeps there is apart from this computer.
+function startSshServer() {
+  const dir = path.join(Home, "sshd");
+  fs.mkdirSync(path.join(Home, "server home"), { recursive: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.join(Home, ".ssh"), { recursive: true, mode: 0o700 });
+  for (const file of [path.join(dir, "host"), path.join(Home, ".ssh", "id_ed25519")]) {
+    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", file]);
+  }
+  const hostKey = fs.readFileSync(path.join(dir, "host.pub"), "utf8").split(" ").slice(0, 2).join(" ");
+  write(".ssh/known_hosts", `[127.0.0.1]:${SshPort} ${hostKey}\n`);
+  const config = [
+    `Port ${SshPort}`,
+    "ListenAddress 127.0.0.1",
+    `HostKey "${dir}/host"`,
+    `AuthorizedKeysFile "${Home}/.ssh/id_ed25519.pub"`,
+    "StrictModes no",
+    "PasswordAuthentication no",
+    `PidFile "${dir}/pid"`,
+    `SetEnv "HOME=${Home}/server home" "PATH=${process.env.PATH}"`,
+  ];
+  write("sshd/config", config.join("\n") + "\n");
+  fs.mkdirSync("/run/sshd", { recursive: true });
+  const program = execFileSync("sh", ["-c", "PATH=$PATH:/usr/sbin command -v sshd"], { encoding: "utf8" }).trim();
+  sshServer = spawn(program, ["-D", "-e", "-f", path.join(dir, "config")], { stdio: ["ignore", "ignore", "inherit"] });
+  const connection = {
+    "conn:wshenabled": false,
+    "ssh:identityfile": [path.join(Home, ".ssh", "id_ed25519")],
+    // for root, the app only looks at the files of the whole computer
+    "ssh:globalknownhostsfile": [path.join(Home, ".ssh", "known_hosts")],
+  };
+  write("config/connections.json", JSON.stringify({ [SshConn]: connection }));
+}
+
+async function pickServerProject(click) {
+  await page.getByLabel("Where the project is").selectOption(SshConn);
+  await page.getByPlaceholder("/home/me/project").fill(Project);
+  await shoot("server");
+  await click("Read the project");
+  await page.getByRole("button", { name: "Read it again", exact: true }).waitFor({ timeout: 40000 });
+}
+
+function findText(dir, text) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    const file = path.join(entry.parentPath, entry.name);
+    const isOnServer = file.startsWith(Project + path.sep) || file.startsWith(path.join(Home, "server home"));
+    if (entry.isFile() && !isOnServer && fs.readFileSync(file).includes(text)) {
+      return file;
+    }
+  }
+  return null;
+}
+
+async function checkServer(click) {
+  if (readProject("sum.js") !== "") {
+    throw new Error("the work is on the server before the user asked for it");
+  }
+  await click("Bring to my folder");
+  await waitFor("the work on the server", (run) => run.bring?.state === "done" || run.bring?.state === "failed", 60);
+  const found = findText(Home, Password);
+  const problems = [
+    !readProject("sum.js").includes("sum") && `the work isn't on the server: ${getRun().bring.error}`,
+    !fs.existsSync(path.join(Home, "server home", ".nyxterm-office", "copies")) && "nothing ran on the server",
+    found && `the password is on this computer, in ${found}`,
+    leaks.length > 0 && "a model saw a password",
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(problems.join(", "));
   }
 }
 
@@ -238,11 +319,17 @@ function makeEnv() {
 const isStuck = (run) => run.interrupted || run.turns?.some((turn) => turn.problem);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function getRun() {
+// the goal that the user looks at
+let shownGoal = "Add a sum function";
+
+function getRun(goal = shownGoal) {
   const dir = path.join(Home, "data dir", "office", "runs");
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     try {
-      return JSON.parse(fs.readFileSync(path.join(dir, name, "run.json"), "utf8"));
+      const run = JSON.parse(fs.readFileSync(path.join(dir, name, "run.json"), "utf8"));
+      if (run.goal === goal) {
+        return run;
+      }
     } catch {
       // being written right now
     }
@@ -386,6 +473,64 @@ function checkDocs(files) {
   }
 }
 
+async function openGoal(click, goal) {
+  await click("Back to lobby");
+  shownGoal = goal;
+  const row = page.locator("li", { hasText: goal });
+  await row.getByRole("button", { name: "Open", exact: true }).click({ timeout: 10000 });
+  await sleep(1500);
+}
+
+async function queueGoal(click, goal, isAfter) {
+  await page.getByPlaceholder(/What should the team/).fill(goal);
+  const after = page.getByRole("checkbox", { name: /wait for the result of the goal before/ });
+  await after.setChecked(isAfter);
+  await click("Add to the queue");
+  await page.getByText(`In the queue: ${goal}`).waitFor({ timeout: 15000 });
+}
+
+const SecondGoal = "Add another sum";
+const ThirdGoal = "Add one more sum";
+
+// Both plans are approved while the other goal is open, so the teams work side by side.
+async function runTwoGoals(click) {
+  const first = shownGoal;
+  await click("Back to lobby");
+  await queueGoal(click, SecondGoal, false);
+  shownGoal = SecondGoal;
+  await waitFor("the second goal's turn", (run) => run.stage !== "queued", 20);
+  await queueGoal(click, ThirdGoal, true);
+  await shoot("lobby");
+  shownGoal = SecondGoal;
+  await page
+    .locator("li", { hasText: SecondGoal })
+    .getByRole("button", { name: "Open", exact: true })
+    .first()
+    .click({ timeout: 10000 });
+  await waitFor("the second plan", (run) => run.stage === "planapproval" || isStuck(run), 150);
+  await click("Approve plan");
+  await openGoal(click, first);
+}
+
+async function finishSecondGoal(click) {
+  if (getRun().worktree === getRun(SecondGoal).worktree) {
+    throw new Error("two goals had the same copy");
+  }
+  await click("Bring to my folder");
+  await waitFor("the work in the folder", (run) => run.bring?.state === "done", 60);
+  await openGoal(click, SecondGoal);
+  await waitFor("the second delivery", (run) => run.stage === "delivery" || isStuck(run), 300);
+  await shoot("second");
+  await click("Approve delivery");
+  await waitFor("the second end", (run) => run.stage === "done", 60);
+  // both goals write the same file, which would be a conflict
+  fs.rmSync(path.join(Project, "sum.js"));
+  await click("Bring to my folder");
+  shownGoal = ThirdGoal;
+  await waitFor("the third goal's turn", (run) => run.stage !== "queued", 60);
+  shownGoal = "Add a sum function";
+}
+
 async function checkPr(click) {
   await click("Open a pull request");
   await waitFor("the failed check", (run) => run.pr?.checks === "failed", 150);
@@ -424,7 +569,11 @@ try {
   }
   await page.locator(OfficeButton).first().click();
   await sleep(3000);
-  await page.getByPlaceholder("/path/to/project").fill(Project);
+  if (process.env.SSH) {
+    await pickServerProject(click);
+  } else {
+    await page.getByPlaceholder("/path/to/project").fill(Project);
+  }
   await page.getByPlaceholder(/What should the team/).fill("Add a sum function");
   await sleep(8000);
   if (process.env.AUTONOMOUS) {
@@ -476,6 +625,9 @@ try {
     await click("Allow and save");
     await waitFor("the change of .env", (run) => !run.envasks?.length, 20);
   }
+  if (process.env.QUEUE) {
+    await runTwoGoals(click);
+  }
   if (!process.env.AUTONOMOUS) {
     await click("Approve plan");
   }
@@ -509,6 +661,12 @@ try {
   if (process.env.PR) {
     await checkPr(click);
   }
+  if (process.env.SSH) {
+    await checkServer(click);
+  }
+  if (process.env.QUEUE) {
+    await finishSecondGoal(click);
+  }
   clearInterval(trust);
   await shoot("done");
   await click("Back to lobby");
@@ -518,7 +676,7 @@ try {
   await page.getByText("Free up space").scrollIntoViewIfNeeded();
   await shoot("storage");
   const branch = getRun().branch;
-  const files = execFileSync("git", ["ls-tree", "-r", "--name-only", branch], { cwd: Project, encoding: "utf8" });
+  const files = execFileSync("git", ["ls-tree", "-r", "--name-only", branch], { cwd: getRun().dir, encoding: "utf8" });
   if (!files.includes("sum.js\n") || files.includes("coverage")) {
     throw new Error(`the delivery has the wrong files:\n${files}`);
   }
@@ -555,4 +713,5 @@ for (const entry of getRun()?.log ?? []) {
 fs.writeFileSync(path.join(OutDir, "run.json"), JSON.stringify(getRun(), null, 2));
 await Promise.race([app.close().catch(() => {}), sleep(5000)]);
 server.close();
+sshServer?.kill();
 process.exit(failed ? 1 : 0);

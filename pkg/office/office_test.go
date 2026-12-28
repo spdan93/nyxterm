@@ -22,6 +22,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	wavebase.DataHome_VarCache = dataDir
+	officeExists = func(blockId string) bool { return blockId != "closed" }
 	code := m.Run()
 	os.RemoveAll(dataDir)
 	os.Exit(code)

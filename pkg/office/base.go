@@ -71,6 +71,10 @@ type projectFolder struct {
 // findProject says which folder is the project. A folder that the repository around it ignores is a project of its own,
 // and so is one in a home folder that is kept in Git.
 func findProject(ctx context.Context, path string) (*projectFolder, error) {
+	path, err := openRemote(ctx, path, false)
+	if err != nil {
+		return nil, err
+	}
 	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(path))
 	if err != nil || !filepath.IsAbs(dir) {
 		return nil, errors.New("Enter the full path of a project folder.")
@@ -261,6 +265,9 @@ func (rs *runState) startBase(ctx context.Context) error {
 		return nil
 	}
 	isNew := false
+	if err := refreshMirror(ctx, run.Dir); err != nil {
+		return err
+	}
 	project, err := findProject(ctx, run.Dir)
 	if err != nil {
 		return err
@@ -317,7 +324,7 @@ func describeProject(ctx context.Context, project *projectFolder, info *wshrpc.O
 	}
 	info.Nested = capList(picture.nested)
 	info.LeftOut = capList(picture.leftOut)
-	info.Large = capList(picture.large)
+	info.Large = capList(append(picture.large, remotes.getLarge(project.root)...))
 	if !project.isRepo {
 		info.State = wshrpc.OfficeProject_NoGit
 		return nil

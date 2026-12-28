@@ -29,6 +29,7 @@ const (
 	Event_BlockJobStatus   = "block:jobstatus"  // type: wshrpc.BlockJobStatusData
 	Event_Badge            = "badge"            // type: baseds.BadgeEvent
 	Event_OfficeRun        = "office:run"       // type: *wshrpc.OfficeRun
+	Event_OfficeGoals      = "office:goals"     // type: none
 )
 
 var AllEvents []string = []string{
@@ -46,6 +47,7 @@ var AllEvents []string = []string{
 	Event_BlockJobStatus,
 	Event_Badge,
 	Event_OfficeRun,
+	Event_OfficeGoals,
 }
 
 type WaveEvent struct {

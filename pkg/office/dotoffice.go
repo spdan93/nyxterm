@@ -360,6 +360,9 @@ func SaveMemory(ctx context.Context, data wshrpc.CommandOfficeSaveMemoryData) (*
 	if err != nil {
 		return nil, err
 	}
+	if err := refreshMirror(ctx, project.root); err != nil {
+		return nil, err
+	}
 	if data.Rules != nil {
 		if err := saveRules(project.root, *data.Rules); err != nil {
 			return nil, err
@@ -382,6 +385,12 @@ func SaveMemory(ctx context.Context, data wshrpc.CommandOfficeSaveMemoryData) (*
 				return nil, err
 			}
 		}
+		if err := setRemoteLocal(ctx, project.root, *data.Local); err != nil {
+			return nil, err
+		}
+	}
+	if err := pushDots(ctx, project.root); err != nil {
+		return nil, err
 	}
 	return makeMemory(ctx, project), nil
 }
@@ -401,7 +410,7 @@ func ListOtherProjects(ctx context.Context, dir string) ([]*wshrpc.OfficeOtherPr
 		if root == project.root {
 			continue
 		}
-		other := &wshrpc.OfficeOtherProject{Root: root, Rules: readRules(root), Files: listMemory(root)}
+		other := &wshrpc.OfficeOtherProject{Root: root, Remote: remoteSpec(root), Rules: readRules(root), Files: listMemory(root)}
 		if other.Rules == "" && len(other.Files) == 0 {
 			continue
 		}
@@ -437,6 +446,9 @@ func BringMemory(ctx context.Context, data wshrpc.CommandOfficeBringMemoryData) 
 	if !slices.Contains(roots, data.From) {
 		return nil, errors.New("the office doesn't know this project")
 	}
+	if err := refreshMirror(ctx, project.root); err != nil {
+		return nil, err
+	}
 	files := listMemory(data.From)
 	for _, name := range data.Files {
 		if !slices.ContainsFunc(files, func(file *wshrpc.OfficeMemoryFile) bool { return file.Path == name }) {
@@ -455,6 +467,9 @@ func BringMemory(ctx context.Context, data wshrpc.CommandOfficeBringMemoryData) 
 		if err := saveRules(project.root, joinRules(readRules(project.root), readRules(data.From))); err != nil {
 			return nil, err
 		}
+	}
+	if err := pushDots(ctx, project.root); err != nil {
+		return nil, err
 	}
 	return makeMemory(ctx, project), nil
 }

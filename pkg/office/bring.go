@@ -195,7 +195,13 @@ func (rs *runState) bring(epoch int) {
 	run := rs.snapshot()
 	ctx, cancelFn := context.WithTimeout(context.Background(), commitTimeout)
 	defer cancelFn()
-	conflicts, err := bringInto(ctx, run)
+	var conflicts []string
+	var err error
+	if isRemote(run.Dir) {
+		conflicts, err = bringToServer(ctx, run)
+	} else {
+		conflicts, err = bringInto(ctx, run)
+	}
 	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		if run.Bring == nil {
 			return nil, nil
@@ -268,6 +274,8 @@ func (rs *runState) moveToNewBase(ctx context.Context, run *wshrpc.OfficeRun) ([
 			return nil, err
 		}
 		head, mergeParent, oldBase = run.BaseHead, newBase, run.BaseCommit
+	} else if err = refreshMirror(ctx, run.Dir); err != nil {
+		return nil, err
 	} else if newBase, head, picture, err = takeBase(ctx, run.Dir); err != nil {
 		return nil, err
 	}
@@ -379,6 +387,7 @@ func (rs *runState) checkBase() {
 	if !waitsWithWork(run) || isBusyOutside(run) {
 		return
 	}
+	refreshOpenMirror(run.Dir)
 	count, merged := countNewCommits(context.Background(), run)
 	if run.Bring != nil && run.Bring.State == wshrpc.OfficeBring_Done {
 		count = 0

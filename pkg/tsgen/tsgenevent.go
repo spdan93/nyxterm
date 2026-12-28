@@ -35,6 +35,7 @@ var WaveEventDataTypes = map[string]reflect.Type{
 	wps.Event_BlockJobStatus:   reflect.TypeOf(wshrpc.BlockJobStatusData{}),
 	wps.Event_Badge:            reflect.TypeOf(baseds.BadgeEvent{}),
 	wps.Event_OfficeRun:        reflect.TypeOf((*wshrpc.OfficeRun)(nil)),
+	wps.Event_OfficeGoals:      nil,
 }
 
 func getWaveEventDataTSType(eventName string, tsTypesMap map[reflect.Type]string) string {

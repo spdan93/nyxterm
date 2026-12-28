@@ -305,7 +305,7 @@ export const Delivered = ({ model, run }: { model: OfficeViewModel; run: OfficeR
                 </div>
             )}
             <PullRequest model={model} run={run} />
-            {!run.merged && !isBrought && !hasPr && !isBlank(run.basehead) && (
+            {!run.merged && !isBrought && !hasPr && !isBlank(run.basehead) && isBlank(run.remote) && (
                 <details className="text-xs text-secondary">
                     <summary className="cursor-pointer">{t("Or merge it yourself")}</summary>
                     <div className="mt-1 flex items-start gap-2">

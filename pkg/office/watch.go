@@ -40,6 +40,7 @@ func watchAgents() {
 				rs.updateMeter(procs)
 				rs.checkProgress()
 				rs.checkConcern(time.Now())
+				rs.startFree()
 			}
 			for _, blockId := range rs.watchedBlocks() {
 				rs.checkStalled(blockId, getOutputState(blockId))

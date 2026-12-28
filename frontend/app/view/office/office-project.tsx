@@ -281,7 +281,7 @@ const BringFromOther = ({ model }: { model: OfficeViewModel }) => {
                         <option value="">{t("Choose a project")}</option>
                         {others.map((item) => (
                             <option key={item.root} value={item.root}>
-                                {item.root}
+                                {isBlank(item.remote) ? item.root : item.remote}
                             </option>
                         ))}
                     </select>

@@ -119,6 +119,9 @@ func (rs *runState) prepare(epoch int) {
 	}
 	if run.SetupCmd != "" {
 		result := runInProject(ctx, run, run.SetupCmd, setupTimeout)
+		if rs.stopUnreachable(epoch, result) {
+			return
+		}
 		if !result.Passed {
 			rs.interrupt(epoch, fmt.Sprintf("The setup command (%s) failed:\n%s", run.SetupCmd, tailText(result.Output, 2000)))
 			return
@@ -127,6 +130,9 @@ func (rs *runState) prepare(epoch int) {
 	var baseline *wshrpc.OfficeTestResult
 	if run.TestCmd != "" {
 		baseline = runInProject(ctx, run, run.TestCmd, testTimeout)
+		if rs.stopUnreachable(epoch, baseline) {
+			return
+		}
 	}
 	if !rs.isCurrent(epoch) {
 		return
@@ -236,6 +242,15 @@ func (rs *runState) enterCorrection(run *wshrpc.OfficeRun, reason string, feedba
 	return rs.enterBuilding(run, feedback)
 }
 
+// stopUnreachable waits for the user when the server of the project doesn't answer. The team did nothing wrong.
+func (rs *runState) stopUnreachable(epoch int, result *wshrpc.OfficeTestResult) bool {
+	if result == nil || !result.Unreachable {
+		return false
+	}
+	rs.interrupt(epoch, result.Output)
+	return true
+}
+
 func (rs *runState) runTests(epoch int) {
 	run := rs.snapshot()
 	ctx := rs.getStageCtx()
@@ -248,6 +263,10 @@ func (rs *runState) runTests(epoch int) {
 		// before the tests, so that what they write isn't taken for the team's work
 		tree, err = snapshotTree(ctx, run)
 	}
+	var made []string
+	if err == nil {
+		made, err = findLarge(ctx, run)
+	}
 	if err == nil && run.TestCmd != "" {
 		if run.Plan != nil && run.Plan.SetupCmd != "" {
 			// the team only creates what this installs, so it couldn't run at the start
@@ -256,8 +275,12 @@ func (rs *runState) runTests(epoch int) {
 		if result == nil || result.Passed {
 			result = runInProject(ctx, run, run.TestCmd, testTimeout)
 		}
+		if rs.stopUnreachable(epoch, result) {
+			return
+		}
 		result.Attempt = run.Attempt
 		added, changed, err = leaveOut(context.Background(), run, true)
+		added = slices.DeleteFunc(added, func(name string) bool { return slices.Contains(made, name) })
 	}
 	var stat string
 	if err == nil {
@@ -373,7 +396,12 @@ func (rs *runState) deliver(epoch int) {
 		}
 	}
 	if err == nil && run.Local {
-		beside, err = returnDots(run)
+		if err = refreshMirror(ctx, run.Dir); err == nil {
+			beside, err = returnDots(run)
+		}
+		if err == nil {
+			err = pushDots(ctx, run.Dir)
+		}
 	}
 	if err == nil {
 		commit, err = commitWork(ctx, run, firstLine(run.Goal, 72), false)
@@ -414,7 +442,7 @@ func (rs *runState) deliver(epoch int) {
 // cancel keeps the work: whatever is in the worktree is committed on the office branch, which also leaves the
 // worktree clean for the next run.
 func (rs *runState) cancel(run *wshrpc.OfficeRun) (effect, error) {
-	hadWorktree := run.Stage != wshrpc.OfficeStage_Preparing
+	hadWorktree := run.Stage != wshrpc.OfficeStage_Preparing && run.Stage != wshrpc.OfficeStage_Queued
 	rs.setStage(run, wshrpc.OfficeStage_Cancelled)
 	run.Turns = nil
 	addLog(run, fromUser, "", "Cancelled.")
@@ -475,11 +503,21 @@ func (rs *runState) endChat(run *wshrpc.OfficeRun) effect {
 	return rs.stopAgents(run)
 }
 
-// park puts the run away, which leaves its office free for another goal.
-func (rs *runState) park(run *wshrpc.OfficeRun, reason string) effect {
+// park takes the goal off the screen of its office. The work goes on, and the user can come back at any time.
+func (rs *runState) park(run *wshrpc.OfficeRun) effect {
 	run.Parked = true
 	if isFinishedStage(run.Stage) {
 		return rs.endChat(run)
+	}
+	return nil
+}
+
+// putAway is for a goal that lost its office, and its terminals with it.
+func (rs *runState) putAway(run *wshrpc.OfficeRun, reason string) effect {
+	run.Parked = true
+	if run.Stage == wshrpc.OfficeStage_Queued {
+		run.Interrupted = queueNoOffice
+		return nil
 	}
 	return rs.stopAll(run, wshrpc.OfficeStopped_User, reason)
 }
@@ -490,6 +528,10 @@ func (rs *runState) withWorktree(eff effect) effect {
 	return func(epoch int) {
 		run := rs.snapshot()
 		ctx := rs.getStageCtx()
+		if err := needRemoteEnv(ctx, run.Dir); err != nil {
+			rs.interrupt(epoch, fmt.Sprintf("Couldn't reach the server of the project: %v", err))
+			return
+		}
 		swapped, err := rs.claimWorktree(ctx)
 		if err != nil {
 			rs.interrupt(epoch, fmt.Sprintf("Couldn't bring back the files of this goal: %v", err))
@@ -606,7 +648,9 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Stop:
 		return rs.endChat(run), nil
 	case action == wshrpc.OfficeAction_Lobby:
-		return rs.park(run, "You stopped the office. Everything is closed and the work so far is kept."), nil
+		return rs.park(run), nil
+	case run.Stage == wshrpc.OfficeStage_Queued:
+		return nil, fmt.Errorf("this goal didn't start yet")
 	case action == wshrpc.OfficeAction_SetLimit:
 		return rs.startWaiting(run), nil
 	case (action == wshrpc.OfficeAction_Allow || action == wshrpc.OfficeAction_Deny) && data.AskId != "":
@@ -716,9 +760,20 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
+	if run := rs.snapshot(); run.Stage == wshrpc.OfficeStage_Queued && (data.Action == wshrpc.OfficeAction_StartNow || data.Action == wshrpc.OfficeAction_Resume) {
+		if data.Action == wshrpc.OfficeAction_Resume {
+			mgr.releaseQueue(run.Dir, "")
+			return rs.snapshot(), nil
+		}
+		err := rs.startNow()
+		return rs.snapshot(), err
+	}
 	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait, wshrpc.OfficeAction_Bring, wshrpc.OfficeAction_Keep}, data.Action) &&
 		(data.AskId == "" || (data.Action == wshrpc.OfficeAction_Decide && data.Text == wshrpc.OfficeChoice_Write))
 	if usesFolder {
+		if err := mgr.moveFinished(rs); err != nil {
+			return nil, err
+		}
 		if err := mgr.checkFree(rs.snapshot()); err != nil {
 			return nil, err
 		}

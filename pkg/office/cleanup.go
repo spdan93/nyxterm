@@ -102,6 +102,27 @@ func copiesOf(run *wshrpc.OfficeRun) []string {
 	return rtn
 }
 
+// listMirrors returns the copies of projects on servers. The branches of their goals are only in there.
+func listMirrors(ctx context.Context, runs []*wshrpc.OfficeRun) []*wshrpc.OfficeStorageItem {
+	var rtn []*wshrpc.OfficeStorageItem
+	for _, dir := range remotes.list() {
+		item := &wshrpc.OfficeStorageItem{Id: wshrpc.OfficeStorage_Mirror + ":" + filepath.Base(dir), Kind: wshrpc.OfficeStorage_Mirror, Name: remoteSpec(dir), Dir: dir}
+		for _, run := range runs {
+			if run.Dir != dir {
+				continue
+			}
+			item.Ts = max(item.Ts, run.UpdatedTs)
+			item.InUse = item.InUse || !isFinishedStage(run.Stage) || isBusyOutside(run) || fileExists(run.Worktree)
+			if tip := branchTip(ctx, run); tip != "" {
+				item.HasWork = item.HasWork || !hasUserWork(ctx, run, tip)
+			}
+		}
+		item.Size = measureDir(ctx, dir)
+		rtn = append(rtn, item)
+	}
+	return rtn
+}
+
 func isUnsaved(ctx context.Context, dir string) bool {
 	branch, err := gitLine(ctx, dir, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
@@ -124,7 +145,7 @@ func listCopies(ctx context.Context, runs []*wshrpc.OfficeRun) []*wshrpc.OfficeS
 	entries, _ := os.ReadDir(getCopiesDir())
 	var rtn []*wshrpc.OfficeStorageItem
 	for _, entry := range entries {
-		if !entry.IsDir() || entry.Name() == versionsDir {
+		if !entry.IsDir() || entry.Name() == versionsDir || entry.Name() == mirrorsDir {
 			continue
 		}
 		dir := filepath.Join(getCopiesDir(), entry.Name())
@@ -172,6 +193,7 @@ func GetStorage(ctx context.Context) *wshrpc.OfficeStorage {
 	defer cancelFn()
 	runs := mgr.snapshotAll()
 	rtn := &wshrpc.OfficeStorage{Items: append(listBranches(ctx, runs), listCopies(ctx, runs)...)}
+	rtn.Items = append(rtn.Items, listMirrors(ctx, runs)...)
 	if len(mgr.listBroken()) == 0 {
 		if paths, size := listUnused(runs); len(paths) > 0 {
 			rtn.Items = append(rtn.Items, &wshrpc.OfficeStorageItem{Id: unusedVersions, Kind: wshrpc.OfficeStorage_Versions, Size: size})
@@ -216,6 +238,7 @@ func cleanItem(ctx context.Context, item *wshrpc.OfficeStorageItem) error {
 	switch item.Kind {
 	case wshrpc.OfficeStorage_Copy:
 		dir := filepath.Join(getCopiesDir(), filepath.Base(item.Name))
+		dropRemoteCopy(ctx, &wshrpc.OfficeRun{Dir: item.Dir, Worktree: dir})
 		if item.Dir != "" {
 			runGit(ctx, item.Dir, "worktree", "unlock", dir)
 			if _, err := runGit(ctx, item.Dir, "worktree", "remove", "--force", dir); err == nil {
@@ -229,6 +252,16 @@ func cleanItem(ctx context.Context, item *wshrpc.OfficeStorageItem) error {
 		if item.Dir != "" {
 			runGit(ctx, item.Dir, "worktree", "prune")
 		}
+		return nil
+	case wshrpc.OfficeStorage_Mirror:
+		dir := item.Dir
+		if !isRemote(dir) || filepath.Dir(dir) != filepath.Join(getCopiesDir(), mirrorsDir) {
+			return errors.New("this isn't a copy of the office")
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+		remotes.forget(dir)
 		return nil
 	case wshrpc.OfficeStorage_Branch:
 		return dropDelivery(ctx, mgr.getRun(strings.TrimPrefix(item.Id, wshrpc.OfficeStorage_Branch+":")))

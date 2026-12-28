@@ -260,7 +260,7 @@ func TestUnreadableGoalsAreShown(t *testing.T) {
 	useRuns(t)
 	mgr.loadRuns()
 	errorsById := make(map[string]string)
-	for _, goal := range ListGoals("office") {
+	for _, goal := range ListGoals() {
 		errorsById[goal.RunId] = goal.Error
 	}
 	_, hasOld := errorsById["old"]

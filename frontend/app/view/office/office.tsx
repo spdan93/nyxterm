@@ -8,6 +8,8 @@ import { cn, fireAndForget, HiddenPaneClass, isBlank, makeIconClass } from "@/ut
 import * as jotai from "jotai";
 import * as React from "react";
 import { Delivered, NewerBase, PlanCommands, ProjectNotes } from "./office-delivery";
+import { ProjectFolder } from "./office-folder";
+import { GoalList, IssuePicker, useOfficeGoals } from "./office-goals";
 import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
 import { AccentButton, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
 import { DocChanges, ProjectMemory, Proposals } from "./office-project";
@@ -30,7 +32,6 @@ import {
     getAgentScreen,
     getAgentTitle,
     getBoardTasks,
-    getGoalState,
     getHeadline,
     getHire,
     getLead,
@@ -54,7 +55,6 @@ import {
     isFinished,
     isGoalFinished,
     isPlanLimit,
-    isWorking,
     MomentLabels,
     StageSteps,
     type TeamNote,
@@ -143,52 +143,6 @@ const ActivePicker = ({
         ))}
     </select>
 );
-
-const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
-    const goals = jotai.useAtomValue(model.goalsAtom);
-    const busy = jotai.useAtomValue(model.busyAtom);
-    if (goals.length === 0) {
-        return null;
-    }
-    return (
-        <section className="flex shrink-0 flex-col gap-1.5" aria-label={t("Saved goals")}>
-            <h3 className="text-sm font-medium">{t("Saved goals")}</h3>
-            <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
-                {goals.map((goal) => (
-                    <li key={goal.runid} className="flex items-center gap-3 rounded border border-border px-3 py-2">
-                        <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm" title={goal.goal}>
-                                {isBlank(goal.goal) ? t("A saved goal") : goal.goal}
-                            </div>
-                            {!isBlank(goal.error) && (
-                                <div className="text-xs break-words text-warning select-text">
-                                    {tMessage(goal.error)} {goal.dir}
-                                </div>
-                            )}
-                            <div className="truncate text-xs text-muted" title={goal.dir}>
-                                <span className={cn(!isGoalFinished(goal) && "text-warning")}>
-                                    {getGoalState(goal)}
-                                </span>{" "}
-                                · {goal.dir.split("/").pop()} · US$ {formatDecimal(goal.costusd, 2)} ·{" "}
-                                {formatAgo(goal.updatedts)}
-                            </div>
-                        </div>
-                        {isBlank(goal.error) && (
-                            <button
-                                type="button"
-                                className={cn(PlainButton, "shrink-0")}
-                                disabled={busy}
-                                onClick={() => model.openGoal(goal.runid)}
-                            >
-                                {t("Open")}
-                            </button>
-                        )}
-                    </li>
-                ))}
-            </ul>
-        </section>
-    );
-};
 
 const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const [open, setOpen] = jotai.useAtom(model.meterOpenAtom);
@@ -293,8 +247,11 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
     const run = jotai.useAtomValue(model.runAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
     const error = jotai.useAtomValue(model.errorAtom);
+    const notice = jotai.useAtomValue(model.noticeAtom);
+    const goals = useOfficeGoals();
     const newer = getNewerPrograms(info);
-    const ready = info != null && isBlank(info.error) && !isBlank(form.goal);
+    const hasOthers = goals?.some((goal) => goal.dir === info?.root && !isGoalFinished(goal)) ?? false;
+    const ready = !isBlank(info?.root) && isBlank(info.error) && !isBlank(form.goal);
     return (
         <form
             className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
@@ -303,7 +260,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                 model.start();
             }}
         >
-            <SavedGoals model={model} />
+            <GoalList model={model} goals={goals} />
             <Field label={t("Goal")}>
                 <textarea
                     className={cn(InputClass, "min-h-20 resize-y")}
@@ -313,18 +270,9 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                     onChange={(e) => model.updateForm({ goal: e.target.value })}
                 />
             </Field>
-            <Field label={t("Project folder")}>
-                <input
-                    className={cn(InputClass, "font-mono")}
-                    placeholder={t("/path/to/project")}
-                    value={form.dir}
-                    onChange={(e) => model.setDir(e.target.value)}
-                />
-            </Field>
-            {!isBlank(form.dir) && !isBlank(info?.error) && (
-                <div className="text-xs text-warning">{tMessage(info.error)}</div>
-            )}
-            {!isBlank(form.dir) && <ProjectNotes info={info} />}
+            {!isBlank(info?.root) && isBlank(info.error) && <IssuePicker model={model} />}
+            <ProjectFolder model={model} />
+            {!isBlank(info?.root) && <ProjectNotes info={info} />}
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
                 <Field label={t("Test command")} hint={t("NyxTerm runs it before the work and after each round.")}>
                     <input
@@ -436,9 +384,42 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                 </Field>
             </div>
             {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{tMessage(error)}</div>}
-            <div className="flex items-center gap-2">
-                <button type="submit" className={AccentButton} disabled={!ready || busy}>
+            {hasOthers && (
+                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        className="mt-1 cursor-pointer"
+                        checked={form.afterlast}
+                        onChange={(e) => model.updateForm({ afterlast: e.target.checked })}
+                    />
+                    <span>
+                        {t("In the queue, wait for the result of the goal before")}
+                        <span className="flex text-xs text-muted">
+                            {t(
+                                "This goal then starts once you have that result in your folder, and goes on from there. Without this it starts from your folder as it is, when nobody else works on the project."
+                            )}
+                        </span>
+                    </span>
+                </label>
+            )}
+            {!isBlank(notice) && <div className="text-sm text-success">{notice}</div>}
+            <div className="flex flex-wrap items-center gap-2">
+                <button
+                    type="submit"
+                    className={AccentButton}
+                    disabled={!ready || busy}
+                    title={t("Each goal works in a copy of its own, so it can go on next to others.")}
+                >
                     {t(busy ? "Starting…" : "Start")}
+                </button>
+                <button
+                    type="button"
+                    className={PlainButton}
+                    disabled={!ready || busy}
+                    title={t("It starts by itself when nobody else works on this project.")}
+                    onClick={() => model.addToQueue()}
+                >
+                    {t("Add to the queue")}
                 </button>
                 {run != null && (
                     <button type="button" className={PlainButton} onClick={() => model.openGoal(run.runid)}>
@@ -1002,6 +983,15 @@ type AskProps = {
 };
 
 function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
+    if (run.stage === "queued") {
+        return {
+            text: isBlank(run.interrupted)
+                ? t("This goal starts by itself when nobody else works on the project.")
+                : tMessage(run.interrupted),
+            main: { label: "Start now", action: "startnow" },
+            other: isBlank(run.interrupted) ? undefined : { label: "Go on with the queue", action: "resume" },
+        };
+    }
     if (run.stage === "baseline") {
         return {
             text: `${t("The tests of this project already fail, before the team changed anything. The team can work on your goal and only answer for new failures, or fix these too, which takes longer.")}\n\n${run.tests?.[0]?.output ?? ""}`,
@@ -1730,16 +1720,16 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                         {t("Stop everything")}
                     </button>
                 )}
-                {!isWorking(run) && (
-                    <button
-                        className={isFinished(run) ? AccentButton : PlainButton}
-                        title={t("Close the agents and put this goal away. You can open it again from the lobby.")}
-                        disabled={busy}
-                        onClick={() => model.act("lobby")}
-                    >
-                        {t("Back to lobby")}
-                    </button>
-                )}
+                <button
+                    className={isFinished(run) ? AccentButton : PlainButton}
+                    title={t(
+                        "The team goes on with this goal, and you can start others. Open it again from the lobby."
+                    )}
+                    disabled={busy}
+                    onClick={() => model.act("lobby")}
+                >
+                    {t("Back to lobby")}
+                </button>
                 {!isFinished(run) && (
                     <button className={PlainButton} onClick={() => model.confirmCancel()}>
                         {t("End goal")}

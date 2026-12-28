@@ -21,6 +21,11 @@ const Groups: { kind: string; label: string; hint: string }[] = [
         label: "Copies of projects",
         hint: "The team works in them. The next goal of the project makes a new one, which takes a bit longer.",
     },
+    {
+        kind: "mirror",
+        label: "Copies of projects on servers",
+        hint: "They hold the branches of the goals of these projects. The next goal reads the whole project again.",
+    },
     { kind: "versions", label: "Old versions of large files", hint: "No goal needs them any more." },
 ];
 
@@ -31,7 +36,7 @@ export const Storage = ({ model }: { model: OfficeViewModel }) => {
     const [toggled, setToggled] = React.useState<string[]>([]);
     const items = storage?.items ?? [];
     const isChosen = (item: OfficeStorageItem) =>
-        !item.inuse && (item.kind !== "copy" && !item.haswork) !== toggled.includes(item.id);
+        !item.inuse && (item.kind !== "copy" && item.kind !== "mirror" && !item.haswork) !== toggled.includes(item.id);
     const chosen = items.filter(isChosen);
     const withWork = chosen.filter((item) => item.haswork);
     const toggle = (id: string) =>
@@ -95,7 +100,7 @@ export const Storage = ({ model }: { model: OfficeViewModel }) => {
                                         </span>
                                         <span className="text-muted">
                                             {[
-                                                item.dir?.split("/").pop(),
+                                                item.kind !== "mirror" && item.dir?.split("/").pop(),
                                                 item.size > 0 && formatMemory(item.size),
                                                 item.ts > 0 && formatAgo(item.ts),
                                             ]

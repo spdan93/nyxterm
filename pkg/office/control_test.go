@@ -86,10 +86,7 @@ func TestTwoGoalsShareTheFolder(t *testing.T) {
 	if err := mgr.checkFree(second.run); err == nil {
 		t.Fatal("two goals could work in the same folder")
 	}
-	mustAct(t, first, wshrpc.OfficeAction_Lobby, "")(first.epoch)
-	if !first.run.Parked {
-		t.Fatal("the goal wasn't put away")
-	}
+	mustAct(t, first, wshrpc.OfficeAction_Stop, "")(first.epoch)
 	second.run.Interrupted = "x"
 	if err := mgr.checkFree(second.run); err != nil {
 		t.Fatal(err)

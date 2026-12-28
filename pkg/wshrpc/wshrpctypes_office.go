@@ -7,6 +7,7 @@ package wshrpc
 import "context"
 
 const (
+	OfficeStage_Queued       = "queued" // waits for a free place in its project
 	OfficeStage_Preparing    = "preparing"
 	OfficeStage_Baseline     = "baseline"     // the tests failed before any work, and the user decides what to do
 	OfficeStage_Choosing     = "choosing"     // the main agent looks at who the goal needs
@@ -150,6 +151,7 @@ const (
 	OfficeAction_Accept    = "accept" // takes the work as it is, although an agent still objects
 	OfficeAction_Chat      = "chat"   // a message to the team that decides nothing by itself
 	OfficeAction_Resume    = "resume"
+	OfficeAction_StartNow  = "startnow" // a goal in the queue, next to the ones that are at work
 	OfficeAction_Cancel    = "cancel"
 	OfficeAction_Stop      = "stop"  // closes every agent now and keeps the goal where it is
 	OfficeAction_Wait      = "wait"  // gives an agent that takes long more time
@@ -159,7 +161,7 @@ const (
 	OfficeAction_CatchUp   = "catchup"   // puts the work on top of what the user changed since the start
 	OfficeAction_OpenPr    = "openpr"    // pushes the branch and opens a pull request
 	OfficeAction_FixChecks = "fixchecks" // the team looks at the checks of the pull request that failed
-	OfficeAction_Lobby     = "lobby"     // stops, and puts the goal away so that the office is free
+	OfficeAction_Lobby     = "lobby"     // takes the goal off the screen, and the work goes on
 	OfficeAction_Dismiss   = "dismiss"   // sends away an agent that the main one created
 	OfficeAction_Keep      = "keep"      // puts such an agent into the office for the next goals
 	OfficeAction_Decide    = "decide"    // about something that the main agent proposes for the project's rules or documents
@@ -208,6 +210,7 @@ const (
 const (
 	OfficeStorage_Branch   = "branch"
 	OfficeStorage_Copy     = "copy"
+	OfficeStorage_Mirror   = "mirror" // of a project on a server
 	OfficeStorage_Versions = "versions"
 )
 
@@ -252,7 +255,8 @@ type WshRpcOfficeInterface interface {
 	OfficeExtraToolCommand(ctx context.Context, data CommandOfficeExtraToolData) (string, error)
 	OfficeStartCommand(ctx context.Context, data CommandOfficeStartData) (*OfficeRun, error)
 	OfficeActionCommand(ctx context.Context, data CommandOfficeActionData) (*OfficeRun, error)
-	OfficeGoalsCommand(ctx context.Context, blockId string) ([]*OfficeGoal, error)
+	OfficeGoalsCommand(ctx context.Context) ([]*OfficeGoal, error)
+	OfficeIssuesCommand(ctx context.Context, data CommandOfficeIssuesData) ([]*OfficeIssue, error)
 	OfficeOpenGoalCommand(ctx context.Context, data CommandOfficeOpenGoalData) (*OfficeRun, error)
 	OfficeStorageCommand(ctx context.Context) (*OfficeStorage, error)
 	OfficeCleanCommand(ctx context.Context, data CommandOfficeCleanData) (*OfficeStorage, error)
@@ -303,9 +307,10 @@ type CommandOfficeSaveMemoryData struct {
 
 // OfficeOtherProject has files in its .office folder that can be useful somewhere else.
 type OfficeOtherProject struct {
-	Root  string              `json:"root"`
-	Rules string              `json:"rules,omitempty"`
-	Files []*OfficeMemoryFile `json:"files,omitempty"`
+	Root   string              `json:"root"`
+	Remote string              `json:"remote,omitempty"`
+	Rules  string              `json:"rules,omitempty"`
+	Files  []*OfficeMemoryFile `json:"files,omitempty"`
 }
 
 type CommandOfficeBringMemoryData struct {
@@ -367,6 +372,7 @@ type CommandOfficeExtraToolData struct {
 type OfficeProjectInfo struct {
 	State    string                    `json:"state,omitempty"` // OfficeProject_*
 	Root     string                    `json:"root,omitempty"`
+	Remote   string                    `json:"remote,omitempty"` // ssh://connection/path, and then Root is the copy on this computer
 	Branch   string                    `json:"branch,omitempty"`
 	TestCmd  string                    `json:"testcmd,omitempty"`
 	SetupCmd string                    `json:"setupcmd,omitempty"`
@@ -457,13 +463,36 @@ type OfficeModelChoice struct {
 	Effort string `json:"effort"`
 }
 
-// OfficeGoal is a goal that was put away and can be opened again.
+// OfficeIssue is an issue on GitHub that a goal comes from.
+type OfficeIssue struct {
+	Number int      `json:"number"`
+	Title  string   `json:"title"`
+	Url    string   `json:"url"`
+	Body   string   `json:"body,omitempty"` // not kept in the goal, which has it as its text
+	Labels []string `json:"labels,omitempty"`
+}
+
+type CommandOfficeIssuesData struct {
+	Dir    string `json:"dir"`
+	Search string `json:"search,omitempty"`
+}
+
+// OfficeGoal is what a list shows about a goal.
 type OfficeGoal struct {
+	Remote      string  `json:"remote,omitempty"`
 	RunId       string  `json:"runid"`
+	BlockId     string  `json:"blockid,omitempty"`
+	TabId       string  `json:"tabid,omitempty"`
+	HasOffice   bool    `json:"hasoffice,omitempty"` // the office where it is still exists
+	OfficeName  string  `json:"officename,omitempty"`
 	Goal        string  `json:"goal"`
 	Dir         string  `json:"dir"`
 	Stage       string  `json:"stage"`
 	HasQuestion bool    `json:"hasquestion,omitempty"`
+	Interrupted string  `json:"interrupted,omitempty"`
+	NeedsUser   bool    `json:"needsuser,omitempty"`
+	Working     int     `json:"working,omitempty"` // agents at work right now
+	After       string  `json:"after,omitempty"`   // the goal that has to be in the user's folder before this one starts
 	CostUsd     float64 `json:"costusd"`
 	UpdatedTs   int64   `json:"updatedts"`
 	Error       string  `json:"error,omitempty"` // why it can't be opened
@@ -514,6 +543,11 @@ type CommandOfficeStartData struct {
 	// the ruleshash of the project's rules that the user accepted
 	Accepted string       `json:"accepted,omitempty"`
 	Office   *OfficeSetup `json:"office"`
+	Issue    *OfficeIssue `json:"issue,omitempty"`
+	// waits until nobody else works on the project
+	Queue bool `json:"queue,omitempty"`
+	// with queue: also waits until the goal before it is in the user's folder, to start from there
+	AfterLast bool `json:"afterlast,omitempty"`
 	// lets the agents run anything without asking for permission
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
@@ -743,6 +777,8 @@ type OfficeTestResult struct {
 	Passed     bool   `json:"passed"`
 	Output     string `json:"output,omitempty"`
 	DurationMs int64  `json:"durationms"`
+	// the server of the project couldn't be reached, so nothing ran
+	Unreachable bool `json:"unreachable,omitempty"`
 }
 
 // OfficeCheck is what the reviewer found out about one acceptance criterion.
@@ -813,9 +849,12 @@ type OfficeRun struct {
 	BlockId       string              `json:"blockid"`
 	TabId         string              `json:"tabid"`
 	Dir           string              `json:"dir"`
+	Remote        string              `json:"remote,omitempty"` // as in OfficeProjectInfo
 	SubDir        string              `json:"subdir,omitempty"`
 	Goal          string              `json:"goal"`
-	Rules         string              `json:"rules,omitempty"` // of the user for this project
+	Issue         *OfficeIssue        `json:"issue,omitempty"`
+	AfterId       string              `json:"afterid,omitempty"` // the goal that has to be in the user's folder before this one starts
+	Rules         string              `json:"rules,omitempty"`   // of the user for this project
 	MyRules       string              `json:"myrules,omitempty"`
 	ProjectRules  string              `json:"projectrules,omitempty"` // from .office, as the user accepted them
 	Local         bool                `json:"local,omitempty"`        // Git doesn't keep the .office folder
@@ -889,7 +928,7 @@ type OfficeRun struct {
 	Merged        bool                `json:"merged,omitempty"`     // the work is in the user's branch
 	Log           []*OfficeLogEntry   `json:"log,omitempty"`
 	Stopped       string              `json:"stopped,omitempty"` // set when the office was stopped on purpose
-	Parked        bool                `json:"parked,omitempty"`  // put away, so its office shows the lobby
+	Parked        bool                `json:"parked,omitempty"`  // not on the screen of its office, which shows the lobby
 	WipCommit     string              `json:"wipcommit,omitempty"`
 	CostLimit     float64             `json:"costlimit,omitempty"`
 	ActiveMs      int64               `json:"activems,omitempty"`

@@ -152,7 +152,7 @@ func (rs *runState) startWaiting(run *wshrpc.OfficeRun) effect {
 			continue
 		}
 		// the user is waiting for an answer, also while the work is stopped
-		if turn.Task != wshrpc.OfficeTask_Chat && (run.Interrupted != "" || countWorking(run) >= max(run.MaxActive, 1)) {
+		if turn.Task != wshrpc.OfficeTask_Chat && (run.Interrupted != "" || !hasFreePlace(run)) {
 			continue
 		}
 		turn.Waiting = false

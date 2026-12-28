@@ -200,7 +200,6 @@ export const OfficeTexts: Texts = {
     "{0} (not in the list)": { pt: "{0} (fora da lista)", es: "{0} (no está en la lista)" },
 
     // saved goals
-    "Saved goals": { pt: "Objetivos salvos", es: "Objetivos guardados" },
     Open: { pt: "Abrir", es: "Abrir" },
     "Question waiting for you": { pt: "Pergunta esperando você", es: "Una pregunta te espera" },
     "Plan waiting for you": { pt: "Plano esperando você", es: "El plan te espera" },
@@ -454,10 +453,6 @@ export const OfficeTexts: Texts = {
         es: "Cierra todos los agentes ahora. El trabajo se conserva y puedes reanudar.",
     },
     "Back to lobby": { pt: "Voltar ao lobby", es: "Volver al vestíbulo" },
-    "Close the agents and put this goal away. You can open it again from the lobby.": {
-        pt: "Fecha os agentes e guarda este objetivo. Você pode abrir de novo pelo lobby.",
-        es: "Cierra los agentes y guarda este objetivo. Puedes volver a abrirlo desde el vestíbulo.",
-    },
     "End goal": { pt: "Encerrar objetivo", es: "Terminar objetivo" },
     "End this goal? It can't be resumed after this. The agents close, and any unfinished work is kept on the office branch.":
         {
@@ -1208,4 +1203,99 @@ export const OfficeTexts: Texts = {
         es: "El revisor todavía ve un problema en los documentos:",
     },
     "Documents that only you change": { pt: "Documentos que só você muda", es: "Documentos que solo tú cambias" },
+    "Starts when this one is in your folder: {0}": {
+        pt: "Começa quando este estiver na sua pasta: {0}",
+        es: "Empieza cuando este esté en tu carpeta: {0}",
+    },
+    Goals: { pt: "Objetivos", es: "Objetivos" },
+    "Every goal in the queue of this project starts in its turn again.": {
+        pt: "Todos os objetivos na fila deste projeto voltam a começar na sua vez.",
+        es: "Todos los objetivos en la cola de este proyecto vuelven a empezar en su turno.",
+    },
+    "Go on with the queue": { pt: "Continuar a fila", es: "Continuar la cola" },
+    "Doesn't wait for its turn. It works in a copy of its own, next to the others.": {
+        pt: "Não espera a vez. Trabalha em uma cópia só dele, ao lado dos outros.",
+        es: "No espera su turno. Trabaja en una copia propia, al lado de los demás.",
+    },
+    "Start now": { pt: "Começar agora", es: "Empezar ahora" },
+    Remove: { pt: "Remover", es: "Quitar" },
+    "Goals of the Office": { pt: "Objetivos do Office", es: "Objetivos de la oficina" },
+    "From issue #{0} of GitHub. The pull request closes it.": {
+        pt: "Vem da issue #{0} do GitHub. O pull request fecha a issue.",
+        es: "Viene de la issue #{0} de GitHub. El pull request la cierra.",
+    },
+    Unlink: { pt: "Desvincular", es: "Desvincular" },
+    "Choose from the issues on GitHub": {
+        pt: "Escolher entre as issues do GitHub",
+        es: "Elegir entre las issues de GitHub",
+    },
+    "Search the open issues": { pt: "Buscar nas issues abertas", es: "Buscar en las issues abiertas" },
+    Search: { pt: "Buscar", es: "Buscar" },
+    "No open issue was found.": {
+        pt: "Nenhuma issue aberta foi encontrada.",
+        es: "No se encontró ninguna issue abierta.",
+    },
+    "Use as the goal": { pt: "Usar como objetivo", es: "Usar como objetivo" },
+    "Put in the queue, one goal for each: {0}": {
+        pt: "Pôr na fila, um objetivo para cada: {0}",
+        es: "Poner en la cola, un objetivo por cada una: {0}",
+    },
+    "In the queue: {0}": { pt: "Na fila: {0}", es: "En la cola: {0}" },
+    "Issues that went into the queue: {0}": {
+        pt: "Issues que entraram na fila: {0}",
+        es: "Issues que entraron en la cola: {0}",
+    },
+    "In the queue": { pt: "Na fila", es: "En la cola" },
+    "The queue is waiting for you": { pt: "A fila está esperando você", es: "La cola te está esperando" },
+    Planning: { pt: "Planejando", es: "Planificando" },
+    "The team is working": { pt: "A equipe está trabalhando", es: "El equipo está trabajando" },
+    Testing: { pt: "Testando", es: "Probando" },
+    "In review": { pt: "Em revisão", es: "En revisión" },
+    "Writing the report": { pt: "Escrevendo o relatório", es: "Escribiendo el informe" },
+    "Waiting for its turn": { pt: "Esperando a vez", es: "Esperando su turno" },
+    "In the queue, wait for the result of the goal before": {
+        pt: "Na fila, esperar o resultado do objetivo anterior",
+        es: "En la cola, esperar el resultado del objetivo anterior",
+    },
+    "This goal then starts once you have that result in your folder, and goes on from there. Without this it starts from your folder as it is, when nobody else works on the project.":
+        {
+            pt: "Assim este objetivo só começa quando aquele resultado estiver na sua pasta, e continua a partir dele. Sem isso, ele começa da sua pasta como está, quando ninguém mais trabalha no projeto.",
+            es: "Así este objetivo solo empieza cuando ese resultado esté en tu carpeta, y sigue a partir de él. Sin esto, empieza desde tu carpeta tal como está, cuando nadie más trabaja en el proyecto.",
+        },
+    "Each goal works in a copy of its own, so it can go on next to others.": {
+        pt: "Cada objetivo trabalha em uma cópia só dele, então pode andar ao lado de outros.",
+        es: "Cada objetivo trabaja en una copia propia, así que puede avanzar al lado de otros.",
+    },
+    "It starts by itself when nobody else works on this project.": {
+        pt: "Começa sozinho quando ninguém mais trabalha neste projeto.",
+        es: "Empieza solo cuando nadie más trabaja en este proyecto.",
+    },
+    "Add to the queue": { pt: "Adicionar à fila", es: "Añadir a la cola" },
+    "This goal starts by itself when nobody else works on the project.": {
+        pt: "Este objetivo começa sozinho quando ninguém mais trabalha no projeto.",
+        es: "Este objetivo empieza solo cuando nadie más trabaja en el proyecto.",
+    },
+    "The team goes on with this goal, and you can start others. Open it again from the lobby.": {
+        pt: "A equipe continua este objetivo, e você pode começar outros. Abra de novo pelo lobby.",
+        es: "El equipo sigue con este objetivo, y puedes empezar otros. Ábrelo de nuevo desde el lobby.",
+    },
+    "Where the project is": { pt: "Onde está o projeto", es: "Dónde está el proyecto" },
+    "On this computer": { pt: "Neste computador", es: "En este equipo" },
+    "On the server {0}": { pt: "No servidor {0}", es: "En el servidor {0}" },
+    "Read the project": { pt: "Ler o projeto", es: "Leer el proyecto" },
+    "Read it again": { pt: "Ler de novo", es: "Leer de nuevo" },
+    "Reading the project…": { pt: "Lendo o projeto…", es: "Leyendo el proyecto…" },
+    "The team works on this computer, in a copy that comes through your connection. Tests and other commands run on the server, and its files with passwords stay there.":
+        {
+            pt: "A equipe trabalha neste computador, em uma cópia que vem pela sua conexão. Os testes e outros comandos rodam no servidor, e os arquivos com senhas ficam lá.",
+            es: "El equipo trabaja en este equipo, en una copia que llega por tu conexión. Las pruebas y otros comandos se ejecutan en el servidor, y los archivos con contraseñas se quedan allí.",
+        },
+    "Copies of projects on servers": {
+        pt: "Cópias de projetos em servidores",
+        es: "Copias de proyectos en servidores",
+    },
+    "They hold the branches of the goals of these projects. The next goal reads the whole project again.": {
+        pt: "Guardam as branches dos objetivos desses projetos. O próximo objetivo lê o projeto inteiro de novo.",
+        es: "Guardan las ramas de los objetivos de esos proyectos. El próximo objetivo vuelve a leer todo el proyecto.",
+    },
 };

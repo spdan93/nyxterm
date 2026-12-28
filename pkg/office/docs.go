@@ -414,7 +414,11 @@ func settleDocs(ctx context.Context, run *wshrpc.OfficeRun, isLast bool) (*docsR
 	}
 	if len(kept) > 0 && run.TestCmd != "" && len(run.Tests) > 0 && run.Tests[len(run.Tests)-1].Passed {
 		// some projects check their documents or publish them
-		result.broke = !runInProject(ctx, run, run.TestCmd, testTimeout).Passed
+		tests := runInProject(ctx, run, run.TestCmd, testTimeout)
+		if tests.Unreachable {
+			return nil, errors.New(tests.Output)
+		}
+		result.broke = !tests.Passed
 		added, _, err := leaveOut(ctx, &work, true)
 		if err != nil {
 			return nil, err
@@ -627,6 +631,10 @@ func (rs *runState) decideProposal(run *wshrpc.OfficeRun, id string, choice stri
 		if err := saveRules(run.Dir, joinRules(readRules(run.Dir), rule)); err != nil {
 			return nil, err
 		}
+		if isRemote(run.Dir) {
+			proposal.Choice = choice
+			return func(epoch int) { rs.sendRules() }, nil
+		}
 	case choice == wshrpc.OfficeChoice_Mine && isRule:
 		if err := addProjectRule(run, proposal.Text); err != nil {
 			return nil, err
@@ -651,6 +659,17 @@ func (rs *runState) decideProposal(run *wshrpc.OfficeRun, id string, choice stri
 	}
 	proposal.Choice = choice
 	return nil, nil
+}
+
+func (rs *runState) sendRules() {
+	err := pushDots(context.Background(), rs.snapshot().Dir)
+	if err == nil {
+		return
+	}
+	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		addLog(run, fromOffice, logBad, fmt.Sprintf("Couldn't save the rule on the server: %v", err))
+		return nil, nil
+	})
 }
 
 func makeRulesSections(run *wshrpc.OfficeRun) []string {

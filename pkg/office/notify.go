@@ -87,7 +87,7 @@ var notifyTexts = map[string]map[string]string{
 
 // getNeed returns what the user has to do now, or nothing. The second value tells apart two needs of the same kind.
 func getNeed(run *wshrpc.OfficeRun) (string, string) {
-	if run.Parked || isFinishedStage(run.Stage) || run.Stopped == wshrpc.OfficeStopped_User {
+	if isFinishedStage(run.Stage) || run.Stopped == wshrpc.OfficeStopped_User {
 		return "", ""
 	}
 	if run.Interrupted != "" {

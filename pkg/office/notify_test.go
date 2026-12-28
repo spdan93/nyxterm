@@ -22,7 +22,7 @@ func TestNeedsTheUser(t *testing.T) {
 		{"question", &wshrpc.OfficeRun{Stage: wshrpc.OfficeStage_Planning, Questions: question}, notify_Question},
 		{"broken", &wshrpc.OfficeRun{Stage: wshrpc.OfficeStage_Testing, Interrupted: "git failed"}, notify_Stopped},
 		{"stopped by the user", &wshrpc.OfficeRun{Stage: wshrpc.OfficeStage_Building, Interrupted: "x", Stopped: wshrpc.OfficeStopped_User}, ""},
-		{"put away", &wshrpc.OfficeRun{Stage: wshrpc.OfficeStage_Delivery, Parked: true}, ""},
+		{"put away", &wshrpc.OfficeRun{Stage: wshrpc.OfficeStage_Delivery, Parked: true}, notify_Delivery},
 		{"done", &wshrpc.OfficeRun{Stage: wshrpc.OfficeStage_Done}, ""},
 	}
 	for _, tc := range cases {
