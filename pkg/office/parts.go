@@ -71,6 +71,11 @@ func hasOpenCopy(run *wshrpc.OfficeRun, agentId string) bool {
 
 // canEdit is the only place that decides who may change files.
 func canEdit(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
+	return canMake(run, agent) || canWriteDocs(run, agent)
+}
+
+// canMake says who produces the work right now.
+func canMake(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
 	if hasOpenCopy(run, agent.Id) {
 		return true
 	}
@@ -281,6 +286,11 @@ func prepareCopy(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.Office
 	if created {
 		if _, err := fillCopy(ctx, copyRun); err != nil {
 			return fmt.Errorf("couldn't create another copy of the project: %w", err)
+		}
+	}
+	if run.Local && created {
+		if err := replaceDots(run.Worktree, copyRun.Worktree); err != nil {
+			return err
 		}
 	}
 	if !created || run.SetupCmd == "" {

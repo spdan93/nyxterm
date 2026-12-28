@@ -271,6 +271,10 @@ func (rs *runState) startBase(ctx context.Context) error {
 		}
 		isNew = true
 	}
+	if err := applyLocal(ctx, run.Dir, loadProject(run.Dir).Local); err != nil {
+		return err
+	}
+	local, _ := readKept(ctx, run.Dir)
 	commit, head, picture, err := takeBase(ctx, run.Dir)
 	if err != nil {
 		return err
@@ -282,6 +286,7 @@ func (rs *runState) startBase(ctx context.Context) error {
 	branch, _ := gitLine(ctx, run.Dir, "symbolic-ref", "--short", "-q", "HEAD")
 	return rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.BaseCommit, run.BaseHead, run.BaseBranch, run.Large = commit, head, branch, large
+		run.Local = local
 		if isNew {
 			addLog(run, fromOffice, "", "I turned Git on in this folder, because the office needs it. Your files stay as they are.")
 		}
@@ -332,7 +337,7 @@ func describeProject(ctx context.Context, project *projectFolder, info *wshrpc.O
 	}
 	known := &wshrpc.OfficeRun{Generated: allPatterns()}
 	for _, name := range ignored {
-		if !isGenerated(known, name) && !isBuildOutput(name) {
+		if !isGenerated(known, name) && !isBuildOutput(name) && !isDotFile(strings.TrimSuffix(name, "/")) {
 			info.Ignored = append(info.Ignored, name)
 		}
 	}

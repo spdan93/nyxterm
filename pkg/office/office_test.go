@@ -432,6 +432,8 @@ func playTurn(rs *runState, id string, args *toolArgs) error {
 		}
 		return callTool(rs, id, Tool_SuggestTeam, *args)
 	case wshrpc.OfficeStage_Reporting:
+		// there are no real files behind these goals
+		rs.run.DocsOpen = false
 		return callTool(rs, id, Tool_SubmitReport, toolArgs{Summary: "Pronto", Done: []string{"a tela nova"}})
 	case wshrpc.OfficeStage_Building:
 		return callTool(rs, id, Tool_SubmitWork, toolArgs{Summary: "work"})

@@ -368,6 +368,14 @@ declare global {
         setupcmd?: string;
     };
 
+    // wshrpc.CommandOfficeBringMemoryData
+    type CommandOfficeBringMemoryData = {
+        dir: string;
+        from: string;
+        rules?: boolean;
+        files?: string[];
+    };
+
     // wshrpc.CommandOfficeCleanData
     type CommandOfficeCleanData = {
         ids: string[];
@@ -406,6 +414,14 @@ declare global {
         values?: {[key: string]: string};
     };
 
+    // wshrpc.CommandOfficeSaveMemoryData
+    type CommandOfficeSaveMemoryData = {
+        dir: string;
+        rules?: string;
+        docs?: OfficeDoc[];
+        local?: boolean;
+    };
+
     // wshrpc.CommandOfficeSaveSetupData
     type CommandOfficeSaveSetupData = {
         office: OfficeSetup;
@@ -420,6 +436,8 @@ declare global {
         testcmd?: string;
         setupcmd?: string;
         rules?: string;
+        myrules?: string;
+        accepted?: string;
         office: OfficeSetup;
         autonomous?: boolean;
         costlimit?: number;
@@ -1304,6 +1322,16 @@ declare global {
         text: string;
     };
 
+    // wshrpc.OfficeDoc
+    type OfficeDoc = {
+        path: string;
+        about?: string;
+        for?: string;
+        access: string;
+        inmap?: boolean;
+        gone?: boolean;
+    };
+
     // wshrpc.OfficeEngineModels
     type OfficeEngineModels = {
         version?: string;
@@ -1391,6 +1419,25 @@ declare global {
         internal?: boolean;
     };
 
+    // wshrpc.OfficeMemory
+    type OfficeMemory = {
+        rules?: string;
+        ruleshash?: string;
+        rulesstate?: string;
+        local?: boolean;
+        kept?: string;
+        files?: OfficeMemoryFile[];
+        deliveries?: number;
+        docs?: OfficeDoc[];
+    };
+
+    // wshrpc.OfficeMemoryFile
+    type OfficeMemoryFile = {
+        path: string;
+        title?: string;
+        exists?: boolean;
+    };
+
     // wshrpc.OfficeMessage
     type OfficeMessage = {
         text: string;
@@ -1440,6 +1487,13 @@ declare global {
         issues?: string[];
         document?: string;
         overruled?: boolean;
+    };
+
+    // wshrpc.OfficeOtherProject
+    type OfficeOtherProject = {
+        root: string;
+        rules?: string;
+        files?: OfficeMemoryFile[];
     };
 
     // wshrpc.OfficePart
@@ -1531,6 +1585,8 @@ declare global {
         testcmd?: string;
         setupcmd?: string;
         rules?: string;
+        myrules?: string;
+        memory?: OfficeMemory;
         engines?: {[key: string]: boolean};
         programs?: {[key: string]: OfficeProgram};
         offices: OfficeSetup[];
@@ -1549,6 +1605,15 @@ declare global {
         ignored?: string[];
         leftout?: string[];
         large?: string[];
+    };
+
+    // wshrpc.OfficeProposal
+    type OfficeProposal = {
+        id: string;
+        kind: string;
+        path?: string;
+        text: string;
+        choice?: string;
     };
 
     // wshrpc.OfficeQuestion
@@ -1587,6 +1652,16 @@ declare global {
         subdir?: string;
         goal: string;
         rules?: string;
+        myrules?: string;
+        projectrules?: string;
+        local?: boolean;
+        docsopen?: boolean;
+        docscheck?: boolean;
+        doctries?: number;
+        docswanted?: string[];
+        docchanges?: string[];
+        docsobjection?: string;
+        proposals?: OfficeProposal[];
         testcmd?: string;
         setupcmd?: string;
         stage: string;

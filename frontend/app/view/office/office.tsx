@@ -10,6 +10,7 @@ import * as React from "react";
 import { Delivered, NewerBase, PlanCommands, ProjectNotes } from "./office-delivery";
 import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
 import { AccentButton, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
+import { DocChanges, ProjectMemory, Proposals } from "./office-project";
 import { Report, ReportSummary } from "./office-report";
 import { Storage } from "./office-storage";
 import { TeamSection } from "./office-team";
@@ -330,7 +331,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                         className={cn(InputClass, "font-mono")}
                         placeholder="npm test"
                         value={form.testcmd}
-                        onChange={(e) => model.setCmd("testcmd", e.target.value)}
+                        onChange={(e) => model.setText("testcmd", e.target.value)}
                     />
                 </Field>
                 <Field label={t("Setup command")} hint={t("Runs once in the team's separate copy of the project.")}>
@@ -338,23 +339,11 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                         className={cn(InputClass, "font-mono")}
                         placeholder={t("Optional")}
                         value={form.setupcmd}
-                        onChange={(e) => model.setCmd("setupcmd", e.target.value)}
+                        onChange={(e) => model.setText("setupcmd", e.target.value)}
                     />
                 </Field>
             </div>
-            <Field
-                label={t("Rules of this project (optional)")}
-                hint={t("The team reads them in every goal of this project. Only you write here.")}
-            >
-                <textarea
-                    className={cn(InputClass, "resize-y")}
-                    rows={2}
-                    maxLength={3000}
-                    placeholder={t("Never change the database schema. Texts in Portuguese.")}
-                    value={form.rules}
-                    onChange={(e) => model.setCmd("rules", e.target.value)}
-                />
-            </Field>
+            <ProjectMemory model={model} />
             <TeamSection model={model} />
             {!isBlank(newer) && (
                 <div className="text-xs text-warning">
@@ -805,8 +794,9 @@ const FindingLabels: Record<string, string> = {
     automation: "Runs on its own or instructs other agents",
     dependency: "Dependency files changed",
     bigfile: "Large files",
+    document: "Documents that only you change",
 };
-const SeriousFindings = ["secret", "testdeleted", "testskipped"];
+const SeriousFindings = ["secret", "document", "testdeleted", "testskipped"];
 
 const Findings = ({ run }: { run: OfficeRun }) => {
     if (!run.findings?.length) {
@@ -1383,6 +1373,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     <CheckList run={run} checks={checks} />
                 </div>
             )}
+            {ask.key === "delivery" && <DocChanges run={run} />}
             {(ask.key === "delivery" || ask.key === "blocked") && <Findings run={run} />}
             {hasWork && (
                 <button
@@ -1694,6 +1685,7 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                 ))}
                 <Delivered model={model} run={run} />
                 {["delivery", "done"].includes(run.stage) && <KeepAgents model={model} run={run} />}
+                {["delivery", "done"].includes(run.stage) && <Proposals model={model} run={run} />}
                 {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{tMessage(error)}</div>}
                 <div className="flex items-center gap-2 text-xs text-secondary">
                     <Portrait look={getAgentLook(agent)} className="h-8 w-8" />

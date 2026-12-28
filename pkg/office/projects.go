@@ -6,11 +6,12 @@ package office
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
@@ -24,8 +25,10 @@ const (
 )
 
 type projectMemory struct {
-	Rules    string `json:"rules,omitempty"`
-	OfficeId string `json:"officeid,omitempty"` // the last one that worked here
+	Rules     string `json:"rules,omitempty"`     // of the user, and not in the project's own .office folder
+	RulesHash string `json:"ruleshash,omitempty"` // the rules in .office that the user accepted
+	Local     bool   `json:"local,omitempty"`     // the user doesn't want the .office folder in Git
+	OfficeId  string `json:"officeid,omitempty"`  // the last one that worked here
 	// set when the user chose something else than what the office guesses
 	TestCmd  *string `json:"testcmd,omitempty"`
 	SetupCmd *string `json:"setupcmd,omitempty"`
@@ -58,6 +61,13 @@ func loadProject(root string) projectMemory {
 	return projects[root]
 }
 
+func listProjects() ([]string, error) {
+	projectsLock.Lock()
+	defer projectsLock.Unlock()
+	projects, err := readProjects_nolock()
+	return slices.Sorted(maps.Keys(projects)), err
+}
+
 func updateProject(root string, fn func(project *projectMemory) error) (projectMemory, error) {
 	projectsLock.Lock()
 	defer projectsLock.Unlock()
@@ -71,8 +81,8 @@ func updateProject(root string, fn func(project *projectMemory) error) (projectM
 		return projectMemory{}, err
 	}
 	project.Rules = strings.TrimSpace(project.Rules)
-	if utf8.RuneCountInString(project.Rules) > maxRulesLen {
-		return projectMemory{}, fmt.Errorf("the rules of this project are too long. Shorten them in the lobby")
+	if err := checkRules(project.Rules); err != nil {
+		return projectMemory{}, err
 	}
 	projects[root] = project
 	saveOfficeFile(projectsFileName, projects)

@@ -46,9 +46,40 @@ function buildTeam(last, tools) {
   return null;
 }
 
+// What the main agent does with the documents before it reports, one tool call after the other.
+let docSteps = [];
+const Report = { summary: "sum.js adds two numbers.", done: ["Created sum.js"], try: ["Run node -e"] };
+
+function writeDocs(last, dir) {
+  if (/First bring the documents up to date/.test(last)) {
+    const write = (name, content) => ({ tool: "Write", input: { file_path: `${dir}/${name}`, content } });
+    const proposals = [
+      { kind: "rule", text: "Every new function has a test." },
+      { kind: "doc", path: "docs/setup.md", text: "How to install the shop, for whoever is new." },
+    ];
+    docSteps = /Write only docs\/setup\.md now/.test(last)
+      ? [write("docs/setup.md", "# Setup\n\nRun npm test.\n"), { tool: "submit_report", input: Report }]
+      : [
+          { tool: "Read", input: { file_path: `${dir}/README.md` } },
+          write("README.md", "# Shop\n\nsum.js adds two numbers.\n"),
+          write(".office/memory/sums.md", "# When you change a sum\nFor: make\n\nsum.js has no rounding on purpose.\n"),
+          write("sneaky.txt", "not a document\n"),
+          { tool: "submit_report", input: { ...Report, proposals } },
+        ];
+  }
+  return docSteps.shift();
+}
+
 function decide(last, dir, program, tools) {
   if (/get_task tool|stopped without/.test(last)) {
     return { tool: "get_task", input: {} };
+  }
+  const docStep = process.env.DOCS && program === "claude" ? writeDocs(last, dir) : null;
+  if (docStep != null) {
+    return docStep;
+  }
+  if (/Check only the documents/.test(last)) {
+    return { tool: "submit_review", input: { approved: true, summary: "The documents are true." } };
   }
   const step = newAgents.length > 0 ? buildTeam(last, tools) : null;
   if (step != null) {
@@ -76,8 +107,7 @@ function decide(last, dir, program, tools) {
     return { tool: "suggest_team", input: { agents: [], reason: "The essential team is enough." } };
   }
   if (/Write the final report for the user with submit_report/.test(last)) {
-    const input = { summary: "sum.js adds two numbers.", done: ["Created sum.js"], try: ["Run node -e"] };
-    return { tool: "submit_report", input };
+    return { tool: "submit_report", input: Report };
   }
   if (/Study the project and call submit_plan/.test(last)) {
     return { tool: "submit_plan", input: plan };

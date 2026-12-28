@@ -490,14 +490,6 @@ export const OfficeTexts: Texts = {
     "and {0} more": { pt: "e mais {0}", es: "y {0} más" },
 
     // what the office remembers about a project
-    "Rules of this project (optional)": {
-        pt: "Regras deste projeto (opcional)",
-        es: "Reglas de este proyecto (opcional)",
-    },
-    "The team reads them in every goal of this project. Only you write here.": {
-        pt: "A equipe lê em todo objetivo deste projeto. Só você escreve aqui.",
-        es: "El equipo las lee en cada objetivo de este proyecto. Solo tú escribes aquí.",
-    },
     "Never change the database schema. Texts in Portuguese.": {
         pt: "Nunca mudar a estrutura do banco de dados. Textos em português.",
         es: "No cambiar nunca la estructura de la base de datos. Textos en español.",
@@ -1094,4 +1086,126 @@ export const OfficeTexts: Texts = {
         pt: "Ninguém deste escritório conferiu. Olhe cada ponto:",
         es: "Nadie de esta oficina lo revisó. Mira cada punto:",
     },
+    "Keeps it up to date": { pt: "Mantém atualizado", es: "Lo mantiene al día" },
+    "Only proposes changes": { pt: "Só propõe mudanças", es: "Solo propone cambios" },
+    "Leaves it alone": { pt: "Não mexe", es: "No lo toca" },
+    "The folder already is in this project's Git, so it goes along with the project.": {
+        pt: "A pasta já está no Git deste projeto, então vai junto com o projeto.",
+        es: "La carpeta ya está en el Git de este proyecto, así que va junto con el proyecto.",
+    },
+    "The .gitignore of this project leaves the folder out, so it stays on this computer.": {
+        pt: "O .gitignore deste projeto deixa a pasta de fora, então ela fica só neste computador.",
+        es: "El .gitignore de este proyecto deja fuera la carpeta, así que se queda en este equipo.",
+    },
+    "This project came with rules that every agent follows. Read them before you start, because somebody else may have written them:":
+        {
+            pt: "Este projeto veio com regras que todos os agentes seguem. Leia antes de começar, porque outra pessoa pode ter escrito:",
+            es: "Este proyecto vino con reglas que siguen todos los agentes. Léelas antes de empezar, porque puede haberlas escrito otra persona:",
+        },
+    "The rules of this project changed since your last goal. Read them before you start:": {
+        pt: "As regras deste projeto mudaram desde o seu último objetivo. Leia antes de começar:",
+        es: "Las reglas de este proyecto cambiaron desde tu último objetivo. Léelas antes de empezar:",
+    },
+    "I read them, and the team can follow them": {
+        pt: "Eu li, e a equipe pode seguir",
+        es: "Las leí, y el equipo puede seguirlas",
+    },
+    "Rules of this project, for everybody": {
+        pt: "Regras deste projeto, para todos",
+        es: "Reglas de este proyecto, para todos",
+    },
+    "They go along with the project. The office never writes here without your ok.": {
+        pt: "Vão junto com o projeto. O Office nunca escreve aqui sem o seu ok.",
+        es: "Van junto con el proyecto. La oficina nunca escribe aquí sin tu visto bueno.",
+    },
+    "Save rules": { pt: "Salvar regras", es: "Guardar reglas" },
+    "Only for you, in this project": { pt: "Só para você, neste projeto", es: "Solo para ti, en este proyecto" },
+    "Stays on this computer. Where the two disagree, the rules of the project count.": {
+        pt: "Fica neste computador. Quando as duas discordam, valem as regras do projeto.",
+        es: "Se queda en este equipo. Cuando no coinciden, valen las reglas del proyecto.",
+    },
+    "Make them rules of the project": {
+        pt: "Transformar em regras do projeto",
+        es: "Convertirlas en reglas del proyecto",
+    },
+    "Only for you, in every project": {
+        pt: "Só para você, em todos os projetos",
+        es: "Solo para ti, en todos los proyectos",
+    },
+    "Simple words, without technical terms.": {
+        pt: "Palavras simples, sem termos técnicos.",
+        es: "Palabras sencillas, sin términos técnicos.",
+    },
+    "Documents of the project, and what the office does when a goal makes one outdated": {
+        pt: "Documentos do projeto, e o que o Office faz quando um objetivo deixa algum desatualizado",
+        es: "Documentos del proyecto, y qué hace la oficina cuando un objetivo deja alguno desactualizado",
+    },
+    "It isn't there anymore": { pt: "Não existe mais", es: "Ya no existe" },
+    "What the office does with {0}": { pt: "O que o Office faz com {0}", es: "Qué hace la oficina con {0}" },
+    "Where this memory stays": { pt: "Onde esta memória fica", es: "Dónde se guarda esta memoria" },
+    "Nobody else gets it, and it is lost if you delete the folder of the project.": {
+        pt: "Ninguém mais recebe, e ela se perde se você apagar a pasta do projeto.",
+        es: "Nadie más la recibe, y se pierde si borras la carpeta del proyecto.",
+    },
+    "Everybody who works on the project gets it. The folder changes with each delivery, so it shows up among the changes.":
+        {
+            pt: "Todos que trabalham no projeto recebem. A pasta muda a cada entrega, então aparece entre as mudanças.",
+            es: "La reciben todos los que trabajan en el proyecto. La carpeta cambia con cada entrega, así que aparece entre los cambios.",
+        },
+    "In Git, together with the project": { pt: "No Git, junto com o projeto", es: "En Git, junto con el proyecto" },
+    "Only on this computer": { pt: "Só neste computador", es: "Solo en este equipo" },
+    "The rules, added to the ones that are here": {
+        pt: "As regras, somadas às que já estão aqui",
+        es: "Las reglas, sumadas a las que ya están aquí",
+    },
+    "{0}, which this project already has": {
+        pt: "{0}, que este projeto já tem",
+        es: "{0}, que este proyecto ya tiene",
+    },
+    Bring: { pt: "Trazer", es: "Traer" },
+    "Bring rules and notes from another project": {
+        pt: "Trazer regras e anotações de outro projeto",
+        es: "Traer reglas y notas de otro proyecto",
+    },
+    "No other project has anything to bring yet.": {
+        pt: "Nenhum outro projeto tem algo para trazer ainda.",
+        es: "Ningún otro proyecto tiene algo para traer todavía.",
+    },
+    "Bring from": { pt: "Trazer de", es: "Traer de" },
+    "Choose a project": { pt: "Escolha um projeto", es: "Elige un proyecto" },
+    "{0} notes and {1} deliveries kept": {
+        pt: "{0} anotações e {1} entregas guardadas",
+        es: "{0} notas y {1} entregas guardadas",
+    },
+    "Rules and memory of this project": {
+        pt: "Regras e memória deste projeto",
+        es: "Reglas y memoria de este proyecto",
+    },
+    "The office keeps short notes in the folder .office of the project, so that the next team doesn't start from zero. You can read and change them like any other file.":
+        {
+            pt: "O Office guarda anotações curtas na pasta .office do projeto, para a próxima equipe não começar do zero. Você pode ler e mudar como qualquer outro arquivo.",
+            es: "La oficina guarda notas cortas en la carpeta .office del proyecto, para que el próximo equipo no empiece de cero. Puedes leerlas y cambiarlas como cualquier otro archivo.",
+        },
+    "Now a rule of the project": { pt: "Agora é regra do projeto", es: "Ahora es regla del proyecto" },
+    "Now a rule only for you": { pt: "Agora é regra só para você", es: "Ahora es regla solo para ti" },
+    "The team wrote it": { pt: "A equipe escreveu", es: "El equipo lo escribió" },
+    "The team writes it": { pt: "A equipe escreve", es: "El equipo lo escribe" },
+    "Left out": { pt: "Deixado de fora", es: "Dejado fuera" },
+    "For everybody in the project": { pt: "Para todos no projeto", es: "Para todos en el proyecto" },
+    "Only for me": { pt: "Só para mim", es: "Solo para mí" },
+    "Write it": { pt: "Escrever", es: "Escribirlo" },
+    No: { pt: "Não", es: "No" },
+    "For the next goals, the main agent proposes:": {
+        pt: "Para os próximos objetivos, o agente principal propõe:",
+        es: "Para los próximos objetivos, el agente principal propone:",
+    },
+    "Documents and notes that were brought up to date:": {
+        pt: "Documentos e anotações atualizados:",
+        es: "Documentos y notas actualizados:",
+    },
+    "The reviewer still sees a problem in the documents:": {
+        pt: "O revisor ainda vê um problema nos documentos:",
+        es: "El revisor todavía ve un problema en los documentos:",
+    },
+    "Documents that only you change": { pt: "Documentos que só você muda", es: "Documentos que solo tú cambias" },
 };

@@ -146,7 +146,7 @@ func inspectFiles(files []*changedFile) map[string][]string {
 
 // the most serious ones first
 var findingKinds = []string{wshrpc.OfficeFinding_Secret, wshrpc.OfficeFinding_TestDeleted, wshrpc.OfficeFinding_TestSkipped,
-	wshrpc.OfficeFinding_Automation, wshrpc.OfficeFinding_Dependency, wshrpc.OfficeFinding_BigFile}
+	wshrpc.OfficeFinding_Document, wshrpc.OfficeFinding_Automation, wshrpc.OfficeFinding_Dependency, wshrpc.OfficeFinding_BigFile}
 
 func inspectChange(ctx context.Context, run *wshrpc.OfficeRun, tree string) (findings []*wshrpc.OfficeFinding, leaks []string, err error) {
 	files, err := readChange(ctx, run, tree)
@@ -154,6 +154,12 @@ func inspectChange(ctx context.Context, run *wshrpc.OfficeRun, tree string) (fin
 		return nil, nil, err
 	}
 	byKind := inspectFiles(files)
+	docs := parseMap(readDot(run.Worktree, mapPath))
+	for _, file := range files {
+		if doc := findDoc(docs, file.name); doc != nil && doc.Access != wshrpc.OfficeAccess_Update {
+			byKind[wshrpc.OfficeFinding_Document] = append(byKind[wshrpc.OfficeFinding_Document], file.name)
+		}
+	}
 	byKind[wshrpc.OfficeFinding_BigFile], err = findBigFiles(ctx, run, tree, files)
 	if err != nil {
 		return nil, nil, err
@@ -174,6 +180,7 @@ var findingTexts = map[string]string{
 	wshrpc.OfficeFinding_Automation:  "Runs on its own or instructs other agents",
 	wshrpc.OfficeFinding_Dependency:  "Dependency files changed",
 	wshrpc.OfficeFinding_BigFile:     "Large files",
+	wshrpc.OfficeFinding_Document:    "Documents that the project's map keeps for the user",
 }
 
 func makeFindingsSection(run *wshrpc.OfficeRun) []string {

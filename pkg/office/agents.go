@@ -122,7 +122,7 @@ func makeMcpArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	if isCoordinator(run, agent.Id) {
 		args = append(args, "--lead")
 	}
-	if canEdit(run, agent) {
+	if canMake(run, agent) {
 		args = append(args, "--edit")
 	}
 	if isReviewer(run, agent.Id) {

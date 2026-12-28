@@ -222,6 +222,12 @@ func (rs *runState) agentFailed(run *wshrpc.OfficeRun, agentId string, reason st
 		agent.Status = wshrpc.OfficeAgentStatus_Idle
 		return rs.skipReport(run)
 	}
+	if run.DocsCheck {
+		agent.Status = wshrpc.OfficeAgentStatus_Idle
+		addLog(run, fromOffice, "", "Nobody could check the updated documents. The work itself was tested and reviewed.")
+		rs.setStage(run, wshrpc.OfficeStage_Delivery)
+		return nil
+	}
 	agent.Status = wshrpc.OfficeAgentStatus_NeedsYou
 	turn.Problem = reason
 	return rs.settle(run)
@@ -278,7 +284,7 @@ func keepsOpen(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
 	case hasOpenCopy(run, agent.Id):
 		return getPart(run, agent.Id).Summary == ""
 	case isMain(run, agent.Id):
-		return canEdit(run, agent) || run.Plan == nil || run.Moment == wshrpc.OfficeMoment_Decision ||
+		return canEdit(run, agent) || run.Plan == nil || run.DocsCheck || run.Moment == wshrpc.OfficeMoment_Decision ||
 			slices.Contains([]string{wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_PlanApproval, wshrpc.OfficeStage_Reporting, wshrpc.OfficeStage_Delivery}, run.Stage)
 	}
 	return isTechLead(run, agent.Id) || isReviewer(run, agent.Id)

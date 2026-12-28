@@ -222,10 +222,18 @@ func (rs *runState) claimWorktree(ctx context.Context) (bool, error) {
 	run := rs.snapshot()
 	if curBranch, err := getWorktreeBranch(ctx, run); err == nil && curBranch != run.Branch {
 		for _, other := range mgr.allRuns() {
-			if snap := other.snapshot(); snap.Worktree == run.Worktree && snap.Branch == curBranch && !isFinishedStage(snap.Stage) {
-				if err := other.putFilesAway(ctx); err != nil {
-					return false, err
-				}
+			snap := other.snapshot()
+			if snap.Worktree != run.Worktree || snap.Branch != curBranch {
+				continue
+			}
+			var err error
+			if isFinishedStage(snap.Stage) {
+				err = takeDotsAway(snap, false)
+			} else {
+				err = other.putFilesAway(ctx)
+			}
+			if err != nil {
+				return false, err
 			}
 		}
 	}
@@ -235,6 +243,9 @@ func (rs *runState) claimWorktree(ctx context.Context) (bool, error) {
 	}
 	if swapped {
 		if _, err := fillCopy(ctx, run); err != nil {
+			return swapped, err
+		}
+		if err := placeDots(run); err != nil {
 			return swapped, err
 		}
 	}
@@ -279,6 +290,7 @@ func (rs *runState) putFilesAway(ctx context.Context) error {
 	run.Large = large
 	commit, err := commitWork(ctx, run, "WIP (paused): "+firstLine(run.Goal, 50), true)
 	takeLargeAway(run)
+	err = errors.Join(err, takeDotsAway(run, true))
 	if err != nil || commit == head {
 		return err
 	}

@@ -18,6 +18,18 @@ func (ws *WshServer) OfficeProjectInfoCommand(ctx context.Context, data wshrpc.C
 	return office.GetProjectInfo(ctx, data.Dir), nil
 }
 
+func (ws *WshServer) OfficeSaveMemoryCommand(ctx context.Context, data wshrpc.CommandOfficeSaveMemoryData) (*wshrpc.OfficeMemory, error) {
+	return office.SaveMemory(ctx, data)
+}
+
+func (ws *WshServer) OfficeOtherProjectsCommand(ctx context.Context, dir string) ([]*wshrpc.OfficeOtherProject, error) {
+	return office.ListOtherProjects(ctx, dir)
+}
+
+func (ws *WshServer) OfficeBringMemoryCommand(ctx context.Context, data wshrpc.CommandOfficeBringMemoryData) (*wshrpc.OfficeMemory, error) {
+	return office.BringMemory(ctx, data)
+}
+
 func (ws *WshServer) OfficeModelsCommand(ctx context.Context, refresh bool) (*wshrpc.OfficeModels, error) {
 	return office.GetModels(ctx, refresh)
 }

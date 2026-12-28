@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,6 +40,7 @@ func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
 	run.StageMs = run.ActiveMs
 	run.Checked = false
 	run.Concern = nil
+	run.DocsCheck = false
 	// the leader can still be busy with a call
 	run.Turns = slices.DeleteFunc(run.Turns, func(turn *wshrpc.OfficeTurn) bool { return turn.Task == wshrpc.OfficeTask_Stage })
 }
@@ -100,7 +102,11 @@ func (rs *runState) prepare(epoch int) {
 		return
 	}
 	run := rs.snapshot()
-	if _, err := rs.claimWorktree(ctx); err != nil {
+	_, err := rs.claimWorktree(ctx)
+	if err == nil {
+		err = placeDots(run)
+	}
+	if err != nil {
 		rs.interrupt(epoch, fmt.Sprintf("Couldn't create the separate copy of the project: %v", err))
 		return
 	}
@@ -236,8 +242,12 @@ func (rs *runState) runTests(epoch int) {
 	var result *wshrpc.OfficeTestResult
 	var added, changed []string
 	touched := findTouchedSubmodules(ctx, run)
-	// before the tests, so that what they write isn't taken for the team's work
-	tree, err := snapshotTree(ctx, run)
+	guarded, err := guardDots(ctx, run)
+	var tree string
+	if err == nil {
+		// before the tests, so that what they write isn't taken for the team's work
+		tree, err = snapshotTree(ctx, run)
+	}
 	if err == nil && run.TestCmd != "" {
 		if run.Plan != nil && run.Plan.SetupCmd != "" {
 			// the team only creates what this installs, so it couldn't run at the start
@@ -273,6 +283,10 @@ func (rs *runState) runTests(epoch int) {
 		logRestored(run, changed)
 		run.TestedTree = tree
 		run.Large = large
+		run.DocsOpen = false
+		if len(guarded) > 0 {
+			addLog(run, fromOffice, logBad, fmt.Sprintf("The team changed the rules or the map of the project, which only you do. I put them back: %s.", shortList(guarded)))
+		}
 		if len(touched) > 0 {
 			addLog(run, fromOffice, logBad, fmt.Sprintf("The team changed files in submodules, which aren't delivered: %s.", shortList(touched)))
 		}
@@ -339,7 +353,11 @@ func formatReview(review *wshrpc.OfficeReview) string {
 
 func (rs *runState) deliver(epoch int) {
 	ctx := context.Background()
-	tree, err := rs.settleTree(ctx)
+	err := rs.dropDocs(ctx)
+	tree := ""
+	if err == nil {
+		tree, err = rs.settleTree(ctx)
+	}
 	run := rs.snapshot()
 	if err == nil && tree != workId(run.TestedTree, run.Large) && !run.AsItIs {
 		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
@@ -348,6 +366,15 @@ func (rs *runState) deliver(epoch int) {
 		return
 	}
 	var commit string
+	var beside []string
+	if err == nil {
+		if err := writeDelivery(run); err != nil {
+			log.Printf("[office] error writing down the delivery: %v\n", err)
+		}
+	}
+	if err == nil && run.Local {
+		beside, err = returnDots(run)
+	}
 	if err == nil {
 		commit, err = commitWork(ctx, run, firstLine(run.Goal, 72), false)
 	}
@@ -367,6 +394,9 @@ func (rs *runState) deliver(epoch int) {
 		run.MergeParent = ""
 		rememberPlanCommands(run)
 		addLog(run, fromOffice, logGood, fmt.Sprintf("Delivered on branch %s.", run.Branch))
+		if len(beside) > 0 {
+			addLog(run, fromOffice, "", fmt.Sprintf("You changed the same files in .office, so yours stay and the team's version is next to them: %s.", shortList(beside)))
+		}
 		stop := rs.stopAgents(run)
 		if run.Pr != nil && run.Pr.Remote != "" && run.Pr.State != wshrpc.OfficePr_Merged && run.Pr.State != wshrpc.OfficePr_Closed {
 			run.Pr.State = wshrpc.OfficePr_Busy
@@ -398,6 +428,9 @@ func (rs *runState) cancel(run *wshrpc.OfficeRun) (effect, error) {
 		commit, err := commitUnfinished(context.Background(), snap)
 		saved, savedErr := saveCopies(context.Background(), snap)
 		err = errors.Join(err, savedErr)
+		if err == nil {
+			err = takeDotsAway(snap, false)
+		}
 		dropCopyBranches(context.Background(), snap)
 		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 			if err != nil {
@@ -507,6 +540,9 @@ func (rs *runState) enterAgain(run *wshrpc.OfficeRun) (effect, error) {
 	case wshrpc.OfficeStage_Choosing:
 		return rs.enterChoosing(run), nil
 	case wshrpc.OfficeStage_Reporting:
+		if run.DocsOpen {
+			return rs.giveTurns(run, getMain(run)), nil
+		}
 		return rs.enterReporting(run), nil
 	case wshrpc.OfficeStage_Planning:
 		return rs.enterPlanning(run, run.Feedback), nil
@@ -515,6 +551,9 @@ func (rs *runState) enterAgain(run *wshrpc.OfficeRun) (effect, error) {
 	case wshrpc.OfficeStage_Testing:
 		return rs.enterTesting(run), nil
 	case wshrpc.OfficeStage_Reviewing:
+		if run.DocsCheck {
+			return rs.enterDocsCheck(run), nil
+		}
 		return rs.enterReviewing(run), nil
 	case wshrpc.OfficeStage_Advising:
 		return rs.enterAdvising(run, run.Moment, specialistsFor(run, run.Moment)), nil
@@ -576,7 +615,7 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		return rs.startBring(run)
 	case action == wshrpc.OfficeAction_OpenPr:
 		return rs.startPr(run)
-	case overLimit(run) && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
+	case overLimit(run) && action != wshrpc.OfficeAction_Decide && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
 		return nil, fmt.Errorf("this goal reached its cost limit. Raise the limit to go on")
 	case action == wshrpc.OfficeAction_CatchUp:
 		return rs.startCatchUp(run)
@@ -612,6 +651,8 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		rs.epoch++
 		addLog(run, fromUser, logGood, "Delivery approved.")
 		return rs.deliver, nil
+	case action == wshrpc.OfficeAction_Decide:
+		return rs.decideProposal(run, data.AskId, text)
 	case text == "" && (action == wshrpc.OfficeAction_Reject || action == wshrpc.OfficeAction_Answer || action == wshrpc.OfficeAction_Chat):
 		return nil, fmt.Errorf("write your message first")
 	case action == wshrpc.OfficeAction_Chat:
@@ -675,7 +716,8 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
-	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait, wshrpc.OfficeAction_Bring, wshrpc.OfficeAction_Keep}, data.Action) && data.AskId == ""
+	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait, wshrpc.OfficeAction_Bring, wshrpc.OfficeAction_Keep}, data.Action) &&
+		(data.AskId == "" || (data.Action == wshrpc.OfficeAction_Decide && data.Text == wshrpc.OfficeChoice_Write))
 	if usesFolder {
 		if err := mgr.checkFree(rs.snapshot()); err != nil {
 			return nil, err
@@ -760,16 +802,17 @@ type toolArgs struct {
 	// the user asked for something that nobody can take now
 	NeedsWork bool `json:"needswork"`
 	// the plan's tasks that others take from the tech lead
-	Parts       []partArgs `json:"parts"`
-	PartsReason string     `json:"partsreason"`
-	CallManager bool       `json:"callmanager"`
-	Agents      []string   `json:"agents"`
-	Reason      string     `json:"reason"`
-	Done        []string   `json:"done"`
-	Try         []string   `json:"try"`
-	Decisions   []string   `json:"decisions"`
-	Open        []string   `json:"open"`
-	Command     string     `json:"command"`
+	Parts       []partArgs               `json:"parts"`
+	PartsReason string                   `json:"partsreason"`
+	CallManager bool                     `json:"callmanager"`
+	Agents      []string                 `json:"agents"`
+	Reason      string                   `json:"reason"`
+	Done        []string                 `json:"done"`
+	Try         []string                 `json:"try"`
+	Decisions   []string                 `json:"decisions"`
+	Open        []string                 `json:"open"`
+	Proposals   []*wshrpc.OfficeProposal `json:"proposals"`
+	Command     string                   `json:"command"`
 	// for a file with passwords
 	File   string                 `json:"file"`
 	Set    []*wshrpc.OfficeEnvVar `json:"set"`
@@ -977,6 +1020,9 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 	case tool == Tool_SubmitReview && run.Stage == wshrpc.OfficeStage_Reviewing:
 		if args.Approved == nil {
 			return "", nil, fmt.Errorf("approved is required")
+		}
+		if run.DocsCheck {
+			return rs.submitDocsReview(run, agentId, args)
 		}
 		review := &wshrpc.OfficeReview{Attempt: run.Attempt, Approved: *args.Approved, Summary: args.Summary, Issues: cleanList(args.Issues)}
 		if !review.Approved && len(review.Issues) == 0 {

@@ -578,6 +578,12 @@ func OfficeActionCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeActionData,
 	return resp, err
 }
 
+// command "officebringmemory", wshserver.OfficeBringMemoryCommand
+func OfficeBringMemoryCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeBringMemoryData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeMemory, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeMemory](w, "officebringmemory", data, opts)
+	return resp, err
+}
+
 // command "officeclean", wshserver.OfficeCleanCommand
 func OfficeCleanCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeCleanData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeStorage, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeStorage](w, "officeclean", data, opts)
@@ -644,6 +650,12 @@ func OfficeOpenGoalCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeOpenGoalD
 	return resp, err
 }
 
+// command "officeotherprojects", wshserver.OfficeOtherProjectsCommand
+func OfficeOtherProjectsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeOtherProject, error) {
+	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeOtherProject](w, "officeotherprojects", data, opts)
+	return resp, err
+}
+
 // command "officeprojectinfo", wshserver.OfficeProjectInfoCommand
 func OfficeProjectInfoCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeProjectInfoData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeProjectInfo, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeProjectInfo](w, "officeprojectinfo", data, opts)
@@ -653,6 +665,12 @@ func OfficeProjectInfoCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeProjec
 // command "officesaveextratool", wshserver.OfficeSaveExtraToolCommand
 func OfficeSaveExtraToolCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeSaveExtraToolData, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeExtraTool, error) {
 	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeExtraTool](w, "officesaveextratool", data, opts)
+	return resp, err
+}
+
+// command "officesavememory", wshserver.OfficeSaveMemoryCommand
+func OfficeSaveMemoryCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeSaveMemoryData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeMemory, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeMemory](w, "officesavememory", data, opts)
 	return resp, err
 }
 

@@ -55,7 +55,7 @@ func (rs *runState) listPrintDirs(now time.Time) map[string]string {
 	rs.printTs = now
 	rtn := make(map[string]string)
 	for _, turn := range stageTurns(rs.run) {
-		if agent := getAgent(rs.run, turn.AgentId); isWorkingTurn(rs.run, turn) && canEdit(rs.run, agent) {
+		if agent := getAgent(rs.run, turn.AgentId); isWorkingTurn(rs.run, turn) && canMake(rs.run, agent) {
 			dir := rs.run.Worktree
 			if hasOpenCopy(rs.run, agent.Id) {
 				dir = getPart(rs.run, agent.Id).Worktree
@@ -104,7 +104,7 @@ func (rs *runState) findConcern(run *wshrpc.OfficeRun, prints map[string]string)
 			continue
 		}
 		text := fmt.Sprintf("%s has been on the same task for %d minutes.", agent.Name, minutes)
-		if canEdit(run, agent) {
+		if canMake(run, agent) {
 			text = fmt.Sprintf("%s has been working for %d minutes without changing any file.", agent.Name, minutes)
 		}
 		addLog(run, fromOffice, logBad, text)

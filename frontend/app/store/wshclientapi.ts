@@ -582,6 +582,12 @@ export class RpcApiType {
         return client.wshRpcCall("officeaction", data, opts);
     }
 
+    // command "officebringmemory" [call]
+    OfficeBringMemoryCommand(client: WshClient, data: CommandOfficeBringMemoryData, opts?: RpcOpts): Promise<OfficeMemory> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officebringmemory", data, opts);
+        return client.wshRpcCall("officebringmemory", data, opts);
+    }
+
     // command "officeclean" [call]
     OfficeCleanCommand(client: WshClient, data: CommandOfficeCleanData, opts?: RpcOpts): Promise<OfficeStorage> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeclean", data, opts);
@@ -648,6 +654,12 @@ export class RpcApiType {
         return client.wshRpcCall("officeopengoal", data, opts);
     }
 
+    // command "officeotherprojects" [call]
+    OfficeOtherProjectsCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<OfficeOtherProject[]> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeotherprojects", data, opts);
+        return client.wshRpcCall("officeotherprojects", data, opts);
+    }
+
     // command "officeprojectinfo" [call]
     OfficeProjectInfoCommand(client: WshClient, data: CommandOfficeProjectInfoData, opts?: RpcOpts): Promise<OfficeProjectInfo> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeprojectinfo", data, opts);
@@ -658,6 +670,12 @@ export class RpcApiType {
     OfficeSaveExtraToolCommand(client: WshClient, data: CommandOfficeSaveExtraToolData, opts?: RpcOpts): Promise<OfficeExtraTool[]> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officesaveextratool", data, opts);
         return client.wshRpcCall("officesaveextratool", data, opts);
+    }
+
+    // command "officesavememory" [call]
+    OfficeSaveMemoryCommand(client: WshClient, data: CommandOfficeSaveMemoryData, opts?: RpcOpts): Promise<OfficeMemory> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officesavememory", data, opts);
+        return client.wshRpcCall("officesavememory", data, opts);
     }
 
     // command "officesavesetup" [call]

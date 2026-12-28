@@ -10,6 +10,7 @@
 // AUTONOMOUS=1 turns on the autonomous mode, without any command that Claude Code would check on its server.
 // ENTRY=1 starts in a folder without Git and without a test command, and brings the work back into it.
 // PR=1 opens a pull request on a made-up GitHub, where a check fails and the team fixes it.
+// DOCS=1 starts in a project with rules and documents of its own, which the main agent brings up to date.
 // OWN=1 creates an office from scratch with only the main agent, who has a tool of the user and puts the team together.
 // LIMITS=1 has the agents try to read the passwords and to push, and has the user answer what they ask for.
 
@@ -152,6 +153,13 @@ function prepareHome() {
   write("shop/report.test.js", `${report}\nrequire("fs").writeFileSync("coverage/run.txt", String(Date.now()));\n`);
   if (process.env.OLD_FAILURE) {
     write("shop/old.test.js", 'require("node:test")("old", () => { throw new Error("old failure"); });\n');
+  }
+  if (process.env.DOCS) {
+    write("shop/README.md", "# Shop\n\nNothing here yet.\n");
+    write("shop/docs/guide.md", "# Guide\n");
+    write("shop/.office/rules.md", "# Rules of this project\n\n- Texts in plain words\n");
+    const rows = "| README.md | what the shop does | all | update |\n| docs/guide.md | for customers | all | leave |\n";
+    write("shop/.office/map.md", `| File | About | For | Office |\n|---|---|---|---|\n${rows}`);
   }
   if (process.env.LIMITS) {
     write("shop/.env.example", "DB_PASSWORD=\nAPP_NAME=\n");
@@ -344,6 +352,40 @@ async function checkEntry() {
   }
 }
 
+async function acceptRules(click) {
+  await page.getByText("Rules and memory of this project").click();
+  await shoot("memory");
+  await click("Start");
+  await page.getByText("are new or changed. Read them").waitFor({ timeout: 10000 });
+  await page.getByRole("checkbox", { name: /I read them/ }).check();
+}
+
+async function decideProposals(click) {
+  await click("For everybody in the project");
+  await page.getByText("Now a rule of the project").waitFor({ timeout: 10000 });
+  await click("Write it");
+  await waitFor("the document", (run) => run.stage === "reporting" || isStuck(run), 20);
+  await waitFor("the delivery with the document", (run) => run.stage === "delivery" || isStuck(run), 150);
+  await shoot("documents");
+}
+
+function checkDocs(files) {
+  const branch = getRun().branch;
+  const read = (name) => execFileSync("git", ["show", `${branch}:${name}`], { cwd: Project, encoding: "utf8" });
+  const problems = [
+    !read("README.md").includes("adds two numbers") && "the README is outdated",
+    !files.includes(".office/memory/sums.md\n") && "the note is missing",
+    !files.includes(".office/memory/deliveries/") && "the delivery isn't written down",
+    !files.includes("docs/setup.md\n") && "the new document is missing",
+    files.includes("sneaky.txt") && "something that isn't a document was delivered",
+    !readProject(".office/rules.md").includes("- Every new function has a test.") && "the rule isn't in the project",
+    getRun().docchanges.join() !== ".office/memory/sums.md,README.md,docs/setup.md" && getRun().docchanges.join(),
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(problems.join(", "));
+  }
+}
+
 async function checkPr(click) {
   await click("Open a pull request");
   await waitFor("the failed check", (run) => run.pr?.checks === "failed", 150);
@@ -394,6 +436,9 @@ try {
   }
   if (process.env.OWN) {
     await createOffice(click);
+  }
+  if (process.env.DOCS) {
+    await acceptRules(click);
   }
   await shoot("form");
   await click("Start");
@@ -453,6 +498,9 @@ try {
       throw new Error("the reviewer used the wrong program");
     }
   }
+  if (process.env.DOCS) {
+    await decideProposals(click);
+  }
   await click("Approve delivery");
   await waitFor("done", (run) => run.stage === "done", 60);
   if (process.env.ENTRY) {
@@ -473,6 +521,9 @@ try {
   const files = execFileSync("git", ["ls-tree", "-r", "--name-only", branch], { cwd: Project, encoding: "utf8" });
   if (!files.includes("sum.js\n") || files.includes("coverage")) {
     throw new Error(`the delivery has the wrong files:\n${files}`);
+  }
+  if (process.env.DOCS) {
+    checkDocs(files);
   }
   if (process.env.LIMITS) {
     console.log(`delivered: ${files.trim().split("\n").join(" ")}`);

@@ -4,7 +4,9 @@
 package office
 
 import (
+	"context"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 
@@ -19,6 +21,8 @@ func (rs *runState) enterReporting(run *wshrpc.OfficeRun) effect {
 		return rs.skipReport(run)
 	}
 	rs.setStage(run, wshrpc.OfficeStage_Reporting)
+	run.DocTries, run.DocsObjection = 0, ""
+	openDocs(run)
 	main := getMain(run)
 	if !rs.agents[main.Id].launched {
 		// the task has what the report needs, and what the user asks later continues from it
@@ -31,7 +35,14 @@ func (rs *runState) enterReporting(run *wshrpc.OfficeRun) effect {
 func (rs *runState) skipReport(run *wshrpc.OfficeRun) effect {
 	addLog(run, fromOffice, "", "The report couldn't be written. The work itself is ready.")
 	rs.setStage(run, wshrpc.OfficeStage_Delivery)
-	return nil
+	if !run.DocsOpen {
+		return nil
+	}
+	return func(epoch int) {
+		if err := rs.dropDocs(context.Background()); err != nil {
+			log.Printf("[office] error putting the documents back: %v\n", err)
+		}
+	}
 }
 
 func (rs *runState) submitReport(run *wshrpc.OfficeRun, agentId string, args toolArgs) (string, effect, error) {
@@ -39,6 +50,17 @@ func (rs *runState) submitReport(run *wshrpc.OfficeRun, agentId string, args too
 		Decisions: cleanList(args.Decisions), Open: cleanList(args.Open)}
 	if len(report.Done) == 0 {
 		return "", nil, fmt.Errorf("done needs at least one item")
+	}
+	proposals, err := cleanProposals(args.Proposals)
+	if err != nil {
+		return "", nil, err
+	}
+	addProposals(run, proposals)
+	if run.DocsOpen {
+		removeTurn(run, agentId)
+		rs.epoch++
+		return "Report received. The office looks at the documents, and then the user reads it." + endTurnNote,
+			func(epoch int) { rs.finishReport(epoch, agentId, report) }, nil
 	}
 	run.Report = report
 	addLog(run, agentId, logGood, report.Summary)

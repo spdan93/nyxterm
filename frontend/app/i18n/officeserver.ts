@@ -807,4 +807,61 @@ export const OfficeServerTexts: Texts = {
     },
     "Go on without {0}.": { pt: "Sigam sem {0}.", es: "Sigan sin {0}." },
     "{0} can come.": { pt: "{0} pode vir.", es: "{0} puede venir." },
+    "The documents of the project stay as they are, because I couldn't read .office: {0}": {
+        pt: "Os documentos do projeto ficam como estão, porque não consegui ler a pasta .office: {0}",
+        es: "Los documentos del proyecto se quedan como están, porque no pude leer .office: {0}",
+    },
+    "I put these back, because only documents that the project allows can change with the report: {0}.": {
+        pt: "Voltei estes ao que eram, porque só documentos que o projeto permite podem mudar com o relatório: {0}.",
+        es: "Dejé estos como estaban, porque con el informe solo pueden cambiar los documentos que el proyecto permite: {0}.",
+    },
+    "The tests failed with the updated documents, so I put the documents back.": {
+        pt: "Os testes falharam com os documentos atualizados, então voltei os documentos ao que eram.",
+        es: "Las pruebas fallaron con los documentos actualizados, así que los dejé como estaban.",
+    },
+    "Updated together with this work: {0}.": {
+        pt: "Atualizado junto com este trabalho: {0}.",
+        es: "Actualizado junto con este trabajo: {0}.",
+    },
+    "{0} checked the documents.": { pt: "{0} conferiu os documentos.", es: "{0} revisó los documentos." },
+    "{0} asked for changes in the documents.": {
+        pt: "{0} pediu mudanças nos documentos.",
+        es: "{0} pidió cambios en los documentos.",
+    },
+    "Write {0}.": { pt: "Escreva {0}.", es: "Escribe {0}." },
+    "Nobody could check the updated documents. The work itself was tested and reviewed.": {
+        pt: "Ninguém conseguiu conferir os documentos atualizados. O trabalho em si foi testado e revisado.",
+        es: "Nadie pudo revisar los documentos actualizados. El trabajo en sí se probó y se revisó.",
+    },
+    "The team changed the rules or the map of the project, which only you do. I put them back: {0}.": {
+        pt: "A equipe mudou as regras ou o mapa do projeto, o que só você faz. Voltei ao que era: {0}.",
+        es: "El equipo cambió las reglas o el mapa del proyecto, algo que solo haces tú. Los dejé como estaban: {0}.",
+    },
+    "You changed the same files in .office, so yours stay and the team's version is next to them: {0}.": {
+        pt: "Você mudou os mesmos arquivos em .office, então os seus ficam e a versão da equipe está ao lado: {0}.",
+        es: "Cambiaste los mismos archivos en .office, así que los tuyos se quedan y la versión del equipo está al lado: {0}.",
+    },
+    "there is a password or a key in the rules. Take it out, because every agent reads them": {
+        pt: "há uma senha ou chave nas regras. Tire, porque todos os agentes leem",
+        es: "hay una contraseña o clave en las reglas. Quítala, porque la leen todos los agentes",
+    },
+    "the rules of this project are new or changed. Read them in the lobby before you start": {
+        pt: "as regras deste projeto são novas ou mudaram. Leia no lobby antes de começar",
+        es: "las reglas de este proyecto son nuevas o cambiaron. Léelas en el lobby antes de empezar",
+    },
+    "the office doesn't know this project": {
+        pt: "o Office não conhece este projeto",
+        es: "la oficina no conoce este proyecto",
+    },
+    "{0} isn't there anymore": { pt: "{0} não existe mais", es: "{0} ya no existe" },
+    "this project already has {0}": { pt: "este projeto já tem {0}", es: "este proyecto ya tiene {0}" },
+    "this isn't a document of the project: {0}": {
+        pt: "isto não é um documento do projeto: {0}",
+        es: "esto no es un documento del proyecto: {0}",
+    },
+    "this was already decided": { pt: "isso já foi decidido", es: "esto ya se decidió" },
+    "the team can only write documents before you approve the delivery": {
+        pt: "a equipe só pode escrever documentos antes de você aprovar a entrega",
+        es: "el equipo solo puede escribir documentos antes de que apruebes la entrega",
+    },
 };

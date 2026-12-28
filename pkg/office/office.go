@@ -471,6 +471,7 @@ type officePrefs struct {
 	MaxActive   int     `json:"maxactive"`
 	Fallback    string  `json:"fallback,omitempty"`
 	OldFailures string  `json:"oldfailures,omitempty"`
+	Rules       string  `json:"rules,omitempty"`   // of the user for every project
 	OwnTeam     bool    `json:"ownteam,omitempty"` // only read to take over the team of an older version
 }
 
@@ -525,6 +526,8 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	rtn.TestCmd, rtn.SetupCmd = guessCommands(project.dir)
 	saved := loadProject(rtn.Root)
 	rtn.Rules = saved.Rules
+	rtn.MyRules = prefs.Rules
+	rtn.Memory = makeMemory(ctx, project)
 	if findSetup(rtn.Offices, saved.OfficeId) != nil {
 		rtn.OfficeId = saved.OfficeId
 	}
@@ -603,6 +606,17 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if subDir == "." {
 		subDir = ""
 	}
+	myRules := info.MyRules
+	if data.MyRules != nil {
+		myRules = strings.TrimSpace(*data.MyRules)
+	}
+	if err := checkRules(myRules); err != nil {
+		return nil, err
+	}
+	projectRules, err := checkAccepted(info.Root, data.Accepted)
+	if err != nil {
+		return nil, err
+	}
 	project, err := rememberStart(info.Root, folder.dir, data)
 	if err != nil {
 		return nil, err
@@ -613,7 +627,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	now := time.Now().UnixMilli()
 	run := &wshrpc.OfficeRun{
 		Version: runVersion, RunId: runId, BlockId: data.BlockId, TabId: data.TabId, OldFailures: data.OldFailures,
-		Dir: info.Root, SubDir: filepath.ToSlash(subDir), Goal: goal, Rules: project.Rules,
+		Dir: info.Root, SubDir: filepath.ToSlash(subDir), Goal: goal, Rules: project.Rules, MyRules: myRules, ProjectRules: projectRules,
 		TestCmd: strings.TrimSpace(data.TestCmd), SetupCmd: strings.TrimSpace(data.SetupCmd),
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
@@ -630,7 +644,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if _, err := SaveSetup(setup); err != nil {
 		log.Printf("[office] error saving the office: %v\n", err)
 	}
-	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback, OldFailures: data.OldFailures})
+	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback, OldFailures: data.OldFailures, Rules: myRules})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}

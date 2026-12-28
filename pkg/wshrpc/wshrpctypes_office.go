@@ -94,6 +94,7 @@ const (
 	OfficeFinding_Automation  = "automation"
 	OfficeFinding_Dependency  = "dependency"
 	OfficeFinding_BigFile     = "bigfile"
+	OfficeFinding_Document    = "document" // the project's map says that only the user changes it
 
 	OfficeCheck_Met    = "met"
 	OfficeCheck_NotMet = "notmet"
@@ -161,7 +162,39 @@ const (
 	OfficeAction_Lobby     = "lobby"     // stops, and puts the goal away so that the office is free
 	OfficeAction_Dismiss   = "dismiss"   // sends away an agent that the main one created
 	OfficeAction_Keep      = "keep"      // puts such an agent into the office for the next goals
+	OfficeAction_Decide    = "decide"    // about something that the main agent proposes for the project's rules or documents
 	OfficeAction_SetLimit  = "setlimit"  // only changes the cost limit or how many agents work at once
+)
+
+// What the office may do with a document of the project.
+const (
+	OfficeAccess_Update  = "update"
+	OfficeAccess_Propose = "propose" // only the user decides about changes
+	OfficeAccess_Leave   = "leave"
+)
+
+const (
+	OfficeProposal_Rule = "rule"
+	OfficeProposal_Doc  = "doc" // a document that is missing, or that the office may not change
+)
+
+// What the user decided about a proposal.
+const (
+	OfficeChoice_Project = "project" // a rule for everyone who works on the project
+	OfficeChoice_Mine    = "mine"    // a rule that stays on this computer
+	OfficeChoice_Write   = "write"   // the team writes the document
+	OfficeChoice_Drop    = "drop"
+)
+
+const (
+	OfficeRules_New     = "new"     // the user never accepted the rules that the project came with
+	OfficeRules_Changed = "changed" // since the user accepted them
+)
+
+// Why the user can't choose here if Git keeps the .office folder.
+const (
+	OfficeKept_Tracked = "tracked" // its files already are in Git
+	OfficeKept_Ignored = "ignored" // the project's own .gitignore names it
 )
 
 // what Git knows about the folder that the user picked
@@ -208,6 +241,9 @@ const (
 type WshRpcOfficeInterface interface {
 	OfficeGetRunCommand(ctx context.Context, blockId string) (*OfficeRun, error)
 	OfficeProjectInfoCommand(ctx context.Context, data CommandOfficeProjectInfoData) (*OfficeProjectInfo, error)
+	OfficeSaveMemoryCommand(ctx context.Context, data CommandOfficeSaveMemoryData) (*OfficeMemory, error)
+	OfficeOtherProjectsCommand(ctx context.Context, dir string) ([]*OfficeOtherProject, error)
+	OfficeBringMemoryCommand(ctx context.Context, data CommandOfficeBringMemoryData) (*OfficeMemory, error)
 	OfficeModelsCommand(ctx context.Context, refresh bool) (*OfficeModels, error)
 	OfficeSaveSetupCommand(ctx context.Context, data CommandOfficeSaveSetupData) (*OfficeSetup, error)
 	OfficeDeleteSetupCommand(ctx context.Context, officeId string) error
@@ -228,6 +264,64 @@ type WshRpcOfficeInterface interface {
 
 type CommandOfficeProjectInfoData struct {
 	Dir string `json:"dir"`
+}
+
+// OfficeDoc is a document of the project, as its map in .office describes it.
+type OfficeDoc struct {
+	Path   string `json:"path"` // from the main folder. A folder ends with a slash
+	About  string `json:"about,omitempty"`
+	For    string `json:"for,omitempty"` // OfficeDuty_*, "coordinate" or "all"
+	Access string `json:"access"`
+	InMap  bool   `json:"inmap,omitempty"`
+	Gone   bool   `json:"gone,omitempty"` // in the map, but not on the disk
+}
+
+type OfficeMemoryFile struct {
+	Path   string `json:"path"`
+	Title  string `json:"title,omitempty"`
+	Exists bool   `json:"exists,omitempty"` // in the project that it would be copied to
+}
+
+// OfficeMemory is what the .office folder of a project has.
+type OfficeMemory struct {
+	Rules      string              `json:"rules,omitempty"`
+	RulesHash  string              `json:"ruleshash,omitempty"`  // to say which rules the user read
+	RulesState string              `json:"rulesstate,omitempty"` // OfficeRules_*, empty when the user knows them
+	Local      bool                `json:"local,omitempty"`      // Git doesn't keep the folder
+	Kept       string              `json:"kept,omitempty"`       // OfficeKept_*
+	Files      []*OfficeMemoryFile `json:"files,omitempty"`      // what teams wrote down, without the deliveries
+	Deliveries int                 `json:"deliveries,omitempty"`
+	Docs       []*OfficeDoc        `json:"docs,omitempty"`
+}
+
+type CommandOfficeSaveMemoryData struct {
+	Dir   string       `json:"dir"`
+	Rules *string      `json:"rules,omitempty"`
+	Docs  []*OfficeDoc `json:"docs,omitempty"` // the ones to change in the map
+	Local *bool        `json:"local,omitempty"`
+}
+
+// OfficeOtherProject has files in its .office folder that can be useful somewhere else.
+type OfficeOtherProject struct {
+	Root  string              `json:"root"`
+	Rules string              `json:"rules,omitempty"`
+	Files []*OfficeMemoryFile `json:"files,omitempty"`
+}
+
+type CommandOfficeBringMemoryData struct {
+	Dir   string   `json:"dir"`
+	From  string   `json:"from"`
+	Rules bool     `json:"rules,omitempty"`
+	Files []string `json:"files,omitempty"`
+}
+
+// OfficeProposal is something for the project's rules or documents that only the user can decide.
+type OfficeProposal struct {
+	Id     string `json:"id"`
+	Kind   string `json:"kind"`
+	Path   string `json:"path,omitempty"` // of a document
+	Text   string `json:"text"`
+	Choice string `json:"choice,omitempty"` // OfficeChoice_*
 }
 
 // OfficeSetup is a team that the user keeps for one kind of work. A goal carries it without the team, which it has on
@@ -276,7 +370,9 @@ type OfficeProjectInfo struct {
 	Branch   string                    `json:"branch,omitempty"`
 	TestCmd  string                    `json:"testcmd,omitempty"`
 	SetupCmd string                    `json:"setupcmd,omitempty"`
-	Rules    string                    `json:"rules,omitempty"` // what the user wants every team to know about this project
+	Rules    string                    `json:"rules,omitempty"`   // of the user for this project, only on this computer
+	MyRules  string                    `json:"myrules,omitempty"` // of the user for every project
+	Memory   *OfficeMemory             `json:"memory,omitempty"`
 	Engines  map[string]bool           `json:"engines,omitempty"`
 	Programs map[string]*OfficeProgram `json:"programs,omitempty"` // the installed ones
 	Offices  []*OfficeSetup            `json:"offices"`
@@ -407,13 +503,16 @@ type OfficeModels struct {
 }
 
 type CommandOfficeStartData struct {
-	BlockId  string       `json:"blockid"`
-	TabId    string       `json:"tabid"`
-	Dir      string       `json:"dir"`
-	Goal     string       `json:"goal"`
-	TestCmd  string       `json:"testcmd,omitempty"`
-	SetupCmd string       `json:"setupcmd,omitempty"`
-	Rules    *string      `json:"rules,omitempty"` // of the project, when the user changed them
+	BlockId  string  `json:"blockid"`
+	TabId    string  `json:"tabid"`
+	Dir      string  `json:"dir"`
+	Goal     string  `json:"goal"`
+	TestCmd  string  `json:"testcmd,omitempty"`
+	SetupCmd string  `json:"setupcmd,omitempty"`
+	Rules    *string `json:"rules,omitempty"`   // of the user for this project, when they changed them
+	MyRules  *string `json:"myrules,omitempty"` // of the user for every project, when they changed them
+	// the ruleshash of the project's rules that the user accepted
+	Accepted string       `json:"accepted,omitempty"`
 	Office   *OfficeSetup `json:"office"`
 	// lets the agents run anything without asking for permission
 	Autonomous bool    `json:"autonomous,omitempty"`
@@ -432,7 +531,7 @@ type CommandOfficeActionData struct {
 	AgentId  string `json:"agentid,omitempty"`  // whose question is being answered
 	// who joins, out of the team that was suggested
 	Agents []string `json:"agents,omitempty"`
-	AskId  string   `json:"askid,omitempty"` // of the OfficeEnvAsk being answered
+	AskId  string   `json:"askid,omitempty"` // of the OfficeEnvAsk or the OfficeProposal being answered
 	// the values that the user typed for it. They go into the file and are kept nowhere else.
 	Env map[string]string `json:"env,omitempty"`
 	// a new model for the agent that stopped, used when resuming
@@ -709,83 +808,93 @@ type OfficeLogEntry struct {
 }
 
 type OfficeRun struct {
-	Version     int                 `json:"version,omitempty"` // of this format
-	RunId       string              `json:"runid"`
-	BlockId     string              `json:"blockid"`
-	TabId       string              `json:"tabid"`
-	Dir         string              `json:"dir"`
-	SubDir      string              `json:"subdir,omitempty"`
-	Goal        string              `json:"goal"`
-	Rules       string              `json:"rules,omitempty"` // of the project
-	TestCmd     string              `json:"testcmd,omitempty"`
-	SetupCmd    string              `json:"setupcmd,omitempty"`
-	Stage       string              `json:"stage"`
-	Interrupted string              `json:"interrupted,omitempty"` // why the current stage stopped, empty while it runs
-	Blocked     string              `json:"blocked,omitempty"`
-	CanAccept   bool                `json:"canaccept,omitempty"` // blocked by an opinion and not by the tests
-	Moment      string              `json:"moment,omitempty"`
-	Opinions    []*OfficeOpinion    `json:"opinions,omitempty"`
-	CycleStart  int                 `json:"cyclestart,omitempty"` // the first opinion about the current version of the request
-	StuckReason string              `json:"stuckreason,omitempty"`
-	Attempt     int                 `json:"attempt"`
-	MaxAttempts int                 `json:"maxattempts"`
-	Worktree    string              `json:"worktree,omitempty"`
-	Branch      string              `json:"branch,omitempty"`
-	BaseBranch  string              `json:"basebranch,omitempty"`
-	BaseCommit  string              `json:"basecommit,omitempty"` // what the team started from
-	BaseHead    string              `json:"basehead,omitempty"`   // the user's last commit at that time. Different when there were changes without a commit
-	Large       []*OfficeLargeFile  `json:"large,omitempty"`
-	TestedTree  string              `json:"testedtree,omitempty"`
-	Team        []*OfficeAgent      `json:"team"`
-	Autonomous  bool                `json:"autonomous,omitempty"`
-	Turns       []*OfficeTurn       `json:"turns,omitempty"`
-	MaxActive   int                 `json:"maxactive"` // agents working at once
-	Fallback    string              `json:"fallback,omitempty"`
-	Engines     map[string]bool     `json:"engines,omitempty"` // the programs that were installed when it started
-	Bench       []*OfficeAgent      `json:"bench,omitempty"`   // who can still be called
-	Office      *OfficeSetup        `json:"office,omitempty"`  // missing in goals from before there was more than one
-	LeadId      string              `json:"leadid,omitempty"`  // who produces and answers for the result, once the plan is approved
-	Suggestion  *OfficeSuggestion   `json:"suggestion,omitempty"`
-	Parts       []*OfficePart       `json:"parts,omitempty"`
-	Hire        *OfficeHire         `json:"hire,omitempty"` // old goals only
-	Report      *OfficeReport       `json:"report,omitempty"`
-	Notes       []*OfficeNote       `json:"notes,omitempty"`
-	Messages    []*OfficeMessage    `json:"messages,omitempty"` // of the user, waiting for an answer
-	LeadCalls   int                 `json:"leadcalls,omitempty"`
-	StageMs     int64               `json:"stagems,omitempty"` // activems when the stage started
-	Checked     bool                `json:"checked,omitempty"` // the leader already looked at this round for taking long
-	Feedback    string              `json:"feedback,omitempty"`
-	Plan        *OfficePlan         `json:"plan,omitempty"`
-	WorkSummary string              `json:"worksummary,omitempty"`
-	Tests       []*OfficeTestResult `json:"tests,omitempty"`
-	Reviews     []*OfficeReview     `json:"reviews,omitempty"`
-	Questions   []*OfficeQuestion   `json:"questions,omitempty"`
-	EnvAsks     []*OfficeEnvAsk     `json:"envasks,omitempty"`
-	Commands    []string            `json:"commands,omitempty"` // that the user allowed the agents to run
-	Concern     *OfficeConcern      `json:"concern,omitempty"`
-	Submodules  []string            `json:"submodules,omitempty"` // repositories of their own, whose files aren't delivered
-	Cleaned     bool                `json:"cleaned,omitempty"`    // the user deleted the branch
-	Generated   []string            `json:"generated,omitempty"`  // left out of the work, because a command created them
-	OldFailures string              `json:"oldfailures,omitempty"`
-	Retests     int                 `json:"retests,omitempty"` // in a row, because files changed after the tests
-	AsItIs      bool                `json:"asitis,omitempty"`  // the user accepted it although something was wrong
-	Findings    []*OfficeFinding    `json:"findings,omitempty"`
-	DiffStat    string              `json:"diffstat,omitempty"`
-	Commit      string              `json:"commit,omitempty"`
-	MergeParent string              `json:"mergeparent,omitempty"` // the next commit also joins this one
-	Unsolved    []string            `json:"unsolved,omitempty"`    // files with conflict marks from the user's changes
-	Bring       *OfficeBring        `json:"bring,omitempty"`
-	Pr          *OfficePr           `json:"pr,omitempty"`
-	NewCommits  int                 `json:"newcommits,omitempty"` // of the user's branch since the start
-	Merged      bool                `json:"merged,omitempty"`     // the work is in the user's branch
-	Log         []*OfficeLogEntry   `json:"log,omitempty"`
-	Stopped     string              `json:"stopped,omitempty"` // set when the office was stopped on purpose
-	Parked      bool                `json:"parked,omitempty"`  // put away, so its office shows the lobby
-	WipCommit   string              `json:"wipcommit,omitempty"`
-	CostLimit   float64             `json:"costlimit,omitempty"`
-	ActiveMs    int64               `json:"activems,omitempty"`
-	Limits      []*OfficePlanLimit  `json:"limits,omitempty"`
-	CreatedTs   int64               `json:"createdts"`
-	OpenedTs    int64               `json:"openedts"`
-	UpdatedTs   int64               `json:"updatedts"`
+	Version       int                 `json:"version,omitempty"` // of this format
+	RunId         string              `json:"runid"`
+	BlockId       string              `json:"blockid"`
+	TabId         string              `json:"tabid"`
+	Dir           string              `json:"dir"`
+	SubDir        string              `json:"subdir,omitempty"`
+	Goal          string              `json:"goal"`
+	Rules         string              `json:"rules,omitempty"` // of the user for this project
+	MyRules       string              `json:"myrules,omitempty"`
+	ProjectRules  string              `json:"projectrules,omitempty"` // from .office, as the user accepted them
+	Local         bool                `json:"local,omitempty"`        // Git doesn't keep the .office folder
+	DocsOpen      bool                `json:"docsopen,omitempty"`     // the main agent is bringing the documents up to date
+	DocsCheck     bool                `json:"docscheck,omitempty"`    // the review is about the documents
+	DocTries      int                 `json:"doctries,omitempty"`
+	DocsWanted    []string            `json:"docswanted,omitempty"` // that the user asked for
+	DocChanges    []string            `json:"docchanges,omitempty"`
+	DocsObjection string              `json:"docsobjection,omitempty"` // of the reviewer, when the documents stayed as they are
+	Proposals     []*OfficeProposal   `json:"proposals,omitempty"`
+	TestCmd       string              `json:"testcmd,omitempty"`
+	SetupCmd      string              `json:"setupcmd,omitempty"`
+	Stage         string              `json:"stage"`
+	Interrupted   string              `json:"interrupted,omitempty"` // why the current stage stopped, empty while it runs
+	Blocked       string              `json:"blocked,omitempty"`
+	CanAccept     bool                `json:"canaccept,omitempty"` // blocked by an opinion and not by the tests
+	Moment        string              `json:"moment,omitempty"`
+	Opinions      []*OfficeOpinion    `json:"opinions,omitempty"`
+	CycleStart    int                 `json:"cyclestart,omitempty"` // the first opinion about the current version of the request
+	StuckReason   string              `json:"stuckreason,omitempty"`
+	Attempt       int                 `json:"attempt"`
+	MaxAttempts   int                 `json:"maxattempts"`
+	Worktree      string              `json:"worktree,omitempty"`
+	Branch        string              `json:"branch,omitempty"`
+	BaseBranch    string              `json:"basebranch,omitempty"`
+	BaseCommit    string              `json:"basecommit,omitempty"` // what the team started from
+	BaseHead      string              `json:"basehead,omitempty"`   // the user's last commit at that time. Different when there were changes without a commit
+	Large         []*OfficeLargeFile  `json:"large,omitempty"`
+	TestedTree    string              `json:"testedtree,omitempty"`
+	Team          []*OfficeAgent      `json:"team"`
+	Autonomous    bool                `json:"autonomous,omitempty"`
+	Turns         []*OfficeTurn       `json:"turns,omitempty"`
+	MaxActive     int                 `json:"maxactive"` // agents working at once
+	Fallback      string              `json:"fallback,omitempty"`
+	Engines       map[string]bool     `json:"engines,omitempty"` // the programs that were installed when it started
+	Bench         []*OfficeAgent      `json:"bench,omitempty"`   // who can still be called
+	Office        *OfficeSetup        `json:"office,omitempty"`  // missing in goals from before there was more than one
+	LeadId        string              `json:"leadid,omitempty"`  // who produces and answers for the result, once the plan is approved
+	Suggestion    *OfficeSuggestion   `json:"suggestion,omitempty"`
+	Parts         []*OfficePart       `json:"parts,omitempty"`
+	Hire          *OfficeHire         `json:"hire,omitempty"` // old goals only
+	Report        *OfficeReport       `json:"report,omitempty"`
+	Notes         []*OfficeNote       `json:"notes,omitempty"`
+	Messages      []*OfficeMessage    `json:"messages,omitempty"` // of the user, waiting for an answer
+	LeadCalls     int                 `json:"leadcalls,omitempty"`
+	StageMs       int64               `json:"stagems,omitempty"` // activems when the stage started
+	Checked       bool                `json:"checked,omitempty"` // the leader already looked at this round for taking long
+	Feedback      string              `json:"feedback,omitempty"`
+	Plan          *OfficePlan         `json:"plan,omitempty"`
+	WorkSummary   string              `json:"worksummary,omitempty"`
+	Tests         []*OfficeTestResult `json:"tests,omitempty"`
+	Reviews       []*OfficeReview     `json:"reviews,omitempty"`
+	Questions     []*OfficeQuestion   `json:"questions,omitempty"`
+	EnvAsks       []*OfficeEnvAsk     `json:"envasks,omitempty"`
+	Commands      []string            `json:"commands,omitempty"` // that the user allowed the agents to run
+	Concern       *OfficeConcern      `json:"concern,omitempty"`
+	Submodules    []string            `json:"submodules,omitempty"` // repositories of their own, whose files aren't delivered
+	Cleaned       bool                `json:"cleaned,omitempty"`    // the user deleted the branch
+	Generated     []string            `json:"generated,omitempty"`  // left out of the work, because a command created them
+	OldFailures   string              `json:"oldfailures,omitempty"`
+	Retests       int                 `json:"retests,omitempty"` // in a row, because files changed after the tests
+	AsItIs        bool                `json:"asitis,omitempty"`  // the user accepted it although something was wrong
+	Findings      []*OfficeFinding    `json:"findings,omitempty"`
+	DiffStat      string              `json:"diffstat,omitempty"`
+	Commit        string              `json:"commit,omitempty"`
+	MergeParent   string              `json:"mergeparent,omitempty"` // the next commit also joins this one
+	Unsolved      []string            `json:"unsolved,omitempty"`    // files with conflict marks from the user's changes
+	Bring         *OfficeBring        `json:"bring,omitempty"`
+	Pr            *OfficePr           `json:"pr,omitempty"`
+	NewCommits    int                 `json:"newcommits,omitempty"` // of the user's branch since the start
+	Merged        bool                `json:"merged,omitempty"`     // the work is in the user's branch
+	Log           []*OfficeLogEntry   `json:"log,omitempty"`
+	Stopped       string              `json:"stopped,omitempty"` // set when the office was stopped on purpose
+	Parked        bool                `json:"parked,omitempty"`  // put away, so its office shows the lobby
+	WipCommit     string              `json:"wipcommit,omitempty"`
+	CostLimit     float64             `json:"costlimit,omitempty"`
+	ActiveMs      int64               `json:"activems,omitempty"`
+	Limits        []*OfficePlanLimit  `json:"limits,omitempty"`
+	CreatedTs     int64               `json:"createdts"`
+	OpenedTs      int64               `json:"openedts"`
+	UpdatedTs     int64               `json:"updatedts"`
 }

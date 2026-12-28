@@ -35,6 +35,7 @@ export type OfficeForm = {
     testcmd: string;
     setupcmd: string;
     rules: string;
+    myrules: string;
     office: OfficeSetup;
     autonomous: boolean;
     costlimit: number;
@@ -56,7 +57,7 @@ export class OfficeViewModel implements ViewModel {
     // the project whose last office is on screen
     officeRoot = "";
     // commands and rules the user typed by hand must survive a refresh of the project's guesses
-    editedCmds = new Set<string>();
+    editedTexts = new Set<string>();
 
     viewIcon = jotai.atom("building-user");
     viewName = jotai.atom("Office");
@@ -71,6 +72,7 @@ export class OfficeViewModel implements ViewModel {
         testcmd: "",
         setupcmd: "",
         rules: "",
+        myrules: "",
         office: null,
         autonomous: false,
         costlimit: 0,
@@ -79,6 +81,11 @@ export class OfficeViewModel implements ViewModel {
         oldfailures: "",
     });
     infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
+    // the hash of the project's rules that the user read and accepted for the next goal
+    acceptedRulesAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
+    otherProjectsAtom: jotai.PrimitiveAtom<OfficeOtherProject[]> = jotai.atom(null) as jotai.PrimitiveAtom<
+        OfficeOtherProject[]
+    >;
     // what is open under the list of offices
     officePanelAtom: jotai.PrimitiveAtom<OfficePanel> = jotai.atom<OfficePanel>("");
     editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
@@ -204,9 +211,55 @@ export class OfficeViewModel implements ViewModel {
         globalStore.set(this.formAtom, { ...globalStore.get(this.formAtom), ...changes });
     }
 
-    setCmd(key: "testcmd" | "setupcmd" | "rules", value: string) {
-        this.editedCmds.add(key);
+    setText(key: "testcmd" | "setupcmd" | "rules" | "myrules", value: string) {
+        this.editedTexts.add(key);
         this.updateForm({ [key]: value });
+    }
+
+    acceptRules(accepted: boolean) {
+        const { memory } = globalStore.get(this.infoAtom);
+        globalStore.set(this.acceptedRulesAtom, accepted ? memory.ruleshash : "");
+    }
+
+    setMemory(memory: OfficeMemory) {
+        globalStore.set(this.infoAtom, { ...globalStore.get(this.infoAtom), memory });
+    }
+
+    saveMemory(changes: Omit<CommandOfficeSaveMemoryData, "dir">, onDone?: () => void) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const { dir } = globalStore.get(this.formAtom);
+                this.setMemory(await RpcApi.OfficeSaveMemoryCommand(TabRpcClient, { ...changes, dir }));
+                onDone?.();
+            })
+        );
+    }
+
+    loadOtherProjects() {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const { dir } = globalStore.get(this.formAtom);
+                globalStore.set(this.otherProjectsAtom, await RpcApi.OfficeOtherProjectsCommand(TabRpcClient, dir));
+            })
+        );
+    }
+
+    closeOtherProjects() {
+        globalStore.set(this.otherProjectsAtom, null);
+    }
+
+    bringMemory(data: Omit<CommandOfficeBringMemoryData, "dir">, onDone: () => void) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const { dir } = globalStore.get(this.formAtom);
+                this.setMemory(await RpcApi.OfficeBringMemoryCommand(TabRpcClient, { ...data, dir }));
+                onDone();
+            })
+        );
+    }
+
+    decideProposal(proposalId: string, choice: string) {
+        this.act("decide", { askid: proposalId, text: choice }, () => fireAndForget(() => this.loadProjectInfo()));
     }
 
     setOffice(changes: Partial<OfficeSetup>) {
@@ -368,8 +421,10 @@ export class OfficeViewModel implements ViewModel {
     }
 
     setDir(dir: string) {
-        this.editedCmds.clear();
+        this.editedTexts.clear();
         this.updateForm({ dir, autonomous: false });
+        globalStore.set(this.acceptedRulesAtom, "");
+        this.closeOtherProjects();
         clearTimeout(this.infoTimer);
         this.infoTimer = setTimeout(() => fireAndForget(() => this.loadProjectInfo()), ProjectInfoDebounceMs);
     }
@@ -397,9 +452,10 @@ export class OfficeViewModel implements ViewModel {
             maxactive: isLoaded ? form.maxactive : info.maxactive,
             fallback: isLoaded ? form.fallback : (info.fallback ?? ""),
             oldfailures: isLoaded ? form.oldfailures : (info.oldfailures ?? ""),
-            testcmd: this.editedCmds.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
-            setupcmd: this.editedCmds.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
-            rules: this.editedCmds.has("rules") ? form.rules : (info.rules ?? ""),
+            testcmd: this.editedTexts.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
+            setupcmd: this.editedTexts.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
+            rules: this.editedTexts.has("rules") ? form.rules : (info.rules ?? ""),
+            myrules: this.editedTexts.has("myrules") ? form.myrules : (info.myrules ?? ""),
         });
     }
 
@@ -429,7 +485,9 @@ export class OfficeViewModel implements ViewModel {
                     {
                         ...form,
                         // left out when untouched, because another office may have changed them since
-                        rules: this.editedCmds.has("rules") ? form.rules : undefined,
+                        rules: this.editedTexts.has("rules") ? form.rules : undefined,
+                        myrules: this.editedTexts.has("myrules") ? form.myrules : undefined,
+                        accepted: globalStore.get(this.acceptedRulesAtom) || undefined,
                         blockid: this.blockId,
                         tabid: this.tabModel?.tabId,
                     },
@@ -438,7 +496,7 @@ export class OfficeViewModel implements ViewModel {
                 globalStore.set(this.tabAtom, "room");
                 this.setRun(run);
                 this.updateForm({ goal: "", autonomous: false });
-                this.editedCmds.clear();
+                this.editedTexts.clear();
                 this.closeEditor();
             })
         );

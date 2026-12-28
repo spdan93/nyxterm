@@ -42,7 +42,7 @@ type officeDuties struct {
 
 var officeFlagDuties officeDuties
 
-var officeOptionalProps = []string{"testcmd", "setupcmd", "set", "remove", "keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open", "moments", "size", "tools", "tasknumbers"}
+var officeOptionalProps = []string{"testcmd", "setupcmd", "set", "remove", "keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open", "proposals", "moments", "size", "tools", "tasknumbers"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -288,6 +288,13 @@ func getOfficeTools(duties officeDuties) []map[string]any {
 			"try":       list("Steps to see it working, in order"),
 			"decisions": list("Choices the team made that the user may want to know or change, with the reason"),
 			"open":      list("What was left out, couldn't be checked or needs attention"),
+			"proposals": map[string]any{"type": "array", "description": "Only for what your task lets you propose. The user decides about each one", "items": map[string]any{
+				"type": "object", "required": []string{"kind", "text"}, "properties": map[string]any{
+					"kind": map[string]any{"type": "string", "enum": []string{wshrpc.OfficeProposal_Rule, wshrpc.OfficeProposal_Doc}},
+					"path": str("Only for doc: where it is or would be, from the main folder of the project"),
+					"text": str("For a rule: the rule itself, in one sentence that every team can follow. For a doc: what it would say and whom it helps"),
+				},
+			}},
 		}), makeOfficeTool("submit_plan", "Hand in the plan for the user to approve.", false, planProps))
 	}
 	if duties.canReview {
