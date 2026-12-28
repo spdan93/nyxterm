@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"slices"
 	"strings"
 
+	"github.com/spdan93/nyxterm/pkg/office/officeguard"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
@@ -57,12 +59,13 @@ func runGitInput(ctx context.Context, dir string, input string, args ...string) 
 // stageWork stages everything except what the commands created. The list goes through stdin because it can be longer
 // than a command line may be.
 func stageWork(ctx context.Context, run *wshrpc.OfficeRun) error {
-	if len(run.Generated) == 0 {
+	placed := envPlaces.list(run.Worktree)
+	if len(run.Generated)+len(placed) == 0 {
 		_, err := runGit(ctx, run.Worktree, "add", "-A")
 		return err
 	}
 	specs := []string{":(top)"}
-	for _, item := range run.Generated {
+	for _, item := range slices.Concat(run.Generated, placed) {
 		if strings.HasPrefix(item, "**/") {
 			specs = append(specs, ":(top,exclude,glob)"+item+"/**", ":(top,exclude,glob)"+item)
 			continue
@@ -80,15 +83,31 @@ func listGitFiles(ctx context.Context, dir string, args ...string) ([]string, er
 	return splitGitList(out), nil
 }
 
-// findPackageDirs returns the patterns of the folders that this project doesn't keep in Git.
+// findPackageDirs returns the patterns of the folders, and of the files with passwords, that this project doesn't keep in Git.
 func findPackageDirs(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
-	var rtn []string
-	for _, name := range packageDirs {
-		files, err := listGitFiles(ctx, run.Worktree, "ls-files", "-z", "--", ":(top,glob)"+dirPattern(name)+"/**")
-		if err != nil {
-			return nil, err
+	names := slices.Concat(packageDirs, officeguard.EnvNames)
+	for _, file := range findEnvFiles(run.Dir) {
+		if name := path.Base(file); !slices.Contains(names, name) {
+			names = append(names, name)
 		}
-		if len(files) == 0 {
+	}
+	args := []string{"ls-files", "-z", "--full-name", "--"}
+	for _, name := range names {
+		args = append(args, ":(top,glob)"+dirPattern(name)+"/**", ":(top,glob)"+dirPattern(name))
+	}
+	files, err := listGitFiles(ctx, run.Worktree, args...)
+	if err != nil {
+		return nil, err
+	}
+	inGit := make(map[string]bool)
+	for _, file := range files {
+		for _, word := range strings.Split(file, "/") {
+			inGit[word] = true
+		}
+	}
+	var rtn []string
+	for _, name := range names {
+		if !inGit[name] {
 			rtn = append(rtn, dirPattern(name))
 		}
 	}

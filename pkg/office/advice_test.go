@@ -255,7 +255,7 @@ func TestWhoCanEditAndOpenSubagents(t *testing.T) {
 			if (rs.askForHelper(rs.run, agent.Id) == "") != (agent.Id == "builder") {
 				t.Fatalf("%s: subagents weren't checked", agent.Id)
 			}
-			if slices.Contains(makeCodexArgs(rs.run, agent, "go"), "read-only") == wants {
+			if strings.Contains(strings.Join(makeCodexArgs(rs.run, agent, "go"), " "), `extends=":read-only"`) == wants {
 				t.Fatalf("%s: wrong codex sandbox", agent.Id)
 			}
 			if slices.Contains(makeMcpArgs(rs.run, agent), "--edit") != wants {

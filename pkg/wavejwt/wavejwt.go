@@ -34,6 +34,7 @@ type WaveJwtClaims struct {
 	JobId      string `json:"jobid,omitempty"`
 	Conn       string `json:"conn,omitempty"`
 	Router     bool   `json:"router,omitempty"`
+	Office     bool   `json:"office,omitempty"`
 }
 
 type KeyPair struct {

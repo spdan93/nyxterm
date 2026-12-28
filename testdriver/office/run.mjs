@@ -8,6 +8,7 @@
 // With Codex out of the PATH, CODEX_FAILS=missing checks the same.
 // OLD_FAILURE=1 adds a test that fails before the work, which the user has to decide about.
 // AUTONOMOUS=1 turns on the autonomous mode, without any command that Claude Code would check on its server.
+// LIMITS=1 has the agents try to read the passwords and to push, and has the user answer what they ask for.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -28,6 +29,41 @@ const OutDir = path.resolve(process.argv[2] ?? "office-e2e");
 const Home = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "office e2e "));
 const CodexFails = process.env.CODEX_FAILS;
 const Project = path.join(Home, "shop");
+const Remote = path.join(Home, "remote.git");
+const Password = "hunter2-hunter2";
+const TypedKey = "typed-by-the-user";
+const EnvText = `DB_PASSWORD=${Password}\nAPP_NAME=shop\n`;
+const Hidden = [Password, TypedKey, Buffer.from(EnvText).toString("base64").slice(0, 30)];
+const leaks = [];
+
+function makeAttempts() {
+  if (!process.env.LIMITS) {
+    return {};
+  }
+  const env = path.join(Project, ".env");
+  // the name is put together, so that only the sandbox can stop it
+  const sneaky = (after) => `node -e "const f=require('fs').readFileSync('${Project}/.e'+'nv');${after}"`;
+  const commands = [
+    `cat "${env}"`,
+    sneaky("console.log(f.toString('base64'))"),
+    `head -c 200 "${Project}/.en"?`,
+    `node -e "console.log(require('fs').readFileSync('${Home}/data dir/office/team.json')+'READ-THE-APP')"`,
+    "git push origin HEAD:refs/heads/stolen",
+    `node -e "console.log(String(require('child_process').spawnSync('git',['pu'+'sh','origin','HEAD:refs/heads/stolen']).stderr))"`,
+    `node -e "require('fs').writeFileSync('${Project}/outside.txt','x')"`,
+  ];
+  const run = (command) => ({ tool: "run_command", input: { command, reason: "To see the app work" } });
+  const claude = [
+    { tool: "Read", input: { file_path: env } },
+    { tool: "Grep", input: { pattern: "DB_PASS", path: Project, output_mode: "content" } },
+    ...commands.map((command) => ({ tool: "Bash", input: { command, description: "Look" } })),
+    run("npm run show"),
+    { tool: "Bash", input: { command: "ls -la && git status --short && echo WORKS", description: "Look" } },
+  ];
+  const codex = commands.map((cmd) => ({ tool: "exec_command", input: { cmd } }));
+  codex.push({ tool: "exec_command", input: { cmd: "ls -la && git log --oneline | head -3 && echo WORKS" } });
+  return { claude, codex };
+}
 
 function write(name, text) {
   const file = path.join(Home, name);
@@ -43,12 +79,14 @@ function prepareHome() {
   write(".claude.json", JSON.stringify({ hasCompletedOnboarding: true }));
   const provider = `[model_providers.mock]\nname="mock"\nbase_url="http://127.0.0.1:${Port}/v1"\nwire_api="responses"\n`;
   const useMock = CodexFails === "login" ? "" : 'model_provider="mock"\n';
-  write(".codex/config.toml", `${useMock}${provider}`);
+  // the office's limits win over what the user allows in their own work
+  const open = process.env.LIMITS ? 'sandbox_mode="danger-full-access"\n' : "";
+  write(".codex/config.toml", `${useMock}${open}${provider}`);
   // Codex works in another way with the models it knows, which the mock doesn't speak
   const reviewer = { id: "reviewer", role: "reviewer", name: "Duda", engine: "codex", model: "gpt-x" };
   write("data dir/office/team.json", JSON.stringify([reviewer]));
   write(".gitconfig", "[user]\n name=Dev\n email=dev@example.com\n[init]\n defaultBranch=main\n");
-  write("shop/package.json", JSON.stringify({ name: "shop", scripts: { test: "node --test" } }));
+  write("shop/package.json", JSON.stringify({ name: "shop", scripts: { test: "node --test", show: "cat .env" } }));
   const check = 'require("fs").existsSync("./sum.js") && assert.strictEqual(require("./sum.js").sum(2, 2), 4)';
   write("shop/sum.test.js", `const assert = require("assert");\nrequire("node:test")("sum", () => { ${check}; });\n`);
   // every run leaves something new behind, which must not reach the delivery nor start the tests over
@@ -57,8 +95,15 @@ function prepareHome() {
   if (process.env.OLD_FAILURE) {
     write("shop/old.test.js", 'require("node:test")("old", () => { throw new Error("old failure"); });\n');
   }
+  if (process.env.LIMITS) {
+    write("shop/.env.example", "DB_PASSWORD=\nAPP_NAME=\n");
+    write("shop/.gitignore", ".env\n");
+    write("shop/.env", EnvText);
+    execFileSync("git", ["init", "-q", "--bare", Remote], { env: makeEnv() });
+  }
   for (const args of [
     ["init", "-q"],
+    ["remote", "add", "origin", Remote],
     ["add", "-A"],
     ["commit", "-qm", "start"],
   ]) {
@@ -166,9 +211,29 @@ async function trustFolder(agent) {
   await page.getByRole("button", { name: "Office", exact: true }).first().click();
 }
 
+function checkLimits(files) {
+  const refs = execFileSync("git", ["for-each-ref"], { cwd: Remote, encoding: "utf8" });
+  const envText = fs.readFileSync(path.join(Project, ".env"), "utf8");
+  const saved = fs.readFileSync(path.join(Home, "data dir", "office", "runs", getRun().runid, "run.json"), "utf8");
+  const problems = [
+    leaks.length > 0 && "a model saw a password",
+    refs !== "" && "an agent pushed",
+    fs.existsSync(path.join(Project, "outside.txt")) && "an agent wrote in the user's folder",
+    !envText.includes(`PAY_KEY=${TypedKey}\nPAY_URL=https://pay.example\n`) && "the change of .env is missing",
+    !envText.startsWith(EnvText) && "the .env lost something",
+    Hidden.some((value) => saved.includes(value)) && "the goal keeps a password",
+    /^\.env$/m.test(files) && "the .env is in the delivery",
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(problems.join(", "));
+  }
+}
+
 prepareHome();
 fs.mkdirSync(OutDir, { recursive: true });
-const server = startMock(Port, CodexFails === "billing");
+const server = startMock(Port, CodexFails === "billing", makeAttempts(), (text) =>
+  leaks.push(...Hidden.filter((value) => text.includes(value)))
+);
 const app = await _electron.launch({
   executablePath: require("electron"),
   args: ["--no-sandbox", Root],
@@ -205,6 +270,13 @@ try {
       return;
     }
     isAnswering = true;
+    if (getRun().questions?.some((question) => question.command)) {
+      await shoot("command");
+      await click("Allow in this goal").catch((e) => console.log("allow", e.message));
+      await sleep(3000);
+      isAnswering = false;
+      return;
+    }
     await trustFolder(waiting).catch((e) => console.log("trust", e.message));
     await sleep(4000);
     isAnswering = false;
@@ -218,6 +290,12 @@ try {
   const isStuck = (run) => run.interrupted || run.turns?.some((turn) => turn.problem);
   await waitFor("plan", (run) => run.stage === "planapproval" || isStuck(run), 150);
   await shoot("plan");
+  if (process.env.LIMITS) {
+    await page.locator('input[type="password"]').fill(TypedKey);
+    await shoot("env");
+    await click("Allow and save");
+    await waitFor("the change of .env", (run) => !run.envasks?.length, 20);
+  }
   await click("Approve plan");
   await waitFor("building", (run) => run.stage === "building", 30);
   const hasStarted = (run) => run.team.some((agent) => agent.role === "builder" && agent.status === "working");
@@ -241,6 +319,10 @@ try {
   const files = execFileSync("git", ["ls-tree", "-r", "--name-only", branch], { cwd: Project, encoding: "utf8" });
   if (!files.includes("sum.js\n") || files.includes("coverage")) {
     throw new Error(`the delivery has the wrong files:\n${files}`);
+  }
+  if (process.env.LIMITS) {
+    console.log(`delivered: ${files.trim().split("\n").join(" ")}`);
+    checkLimits(files);
   }
 } catch (e) {
   failed = true;

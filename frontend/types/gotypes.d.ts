@@ -358,6 +358,8 @@ declare global {
         remember?: boolean;
         agentid?: string;
         agents?: string[];
+        askid?: string;
+        env?: {[key: string]: string};
         model?: string;
         engine?: string;
         costlimit?: number;
@@ -1103,6 +1105,7 @@ declare global {
         "cmd:shell"?: boolean;
         "cmd:allowconnchange"?: boolean;
         "cmd:jwt"?: boolean;
+        "cmd:office"?: boolean;
         "cmd:env"?: {[key: string]: string};
         "cmd:cwd"?: string;
         "cmd:initscript"?: string;
@@ -1274,6 +1277,23 @@ declare global {
         defaultmodel?: string;
         models?: OfficeModel[];
         error?: string;
+    };
+
+    // wshrpc.OfficeEnvAsk
+    type OfficeEnvAsk = {
+        id: string;
+        file: string;
+        reason: string;
+        set?: OfficeEnvVar[];
+        remove?: string[];
+    };
+
+    // wshrpc.OfficeEnvVar
+    type OfficeEnvVar = {
+        name: string;
+        value?: string;
+        about?: string;
+        exists?: boolean;
     };
 
     // wshrpc.OfficeFinding
@@ -1453,6 +1473,7 @@ declare global {
     type OfficeQuestion = {
         agentid: string;
         text: string;
+        command?: string;
     };
 
     // wshrpc.OfficeReport
@@ -1524,6 +1545,8 @@ declare global {
         tests?: OfficeTestResult[];
         reviews?: OfficeReview[];
         questions?: OfficeQuestion[];
+        envasks?: OfficeEnvAsk[];
+        commands?: string[];
         concern?: OfficeConcern;
         generated?: string[];
         oldfailures?: string;
@@ -1664,6 +1687,7 @@ declare global {
         blockid?: string;
         conn?: string;
         isrouter?: boolean;
+        office?: boolean;
     };
 
     // wshutil.RpcMessage

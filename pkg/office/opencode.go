@@ -37,7 +37,7 @@ func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.
 		}
 		return "deny"
 	}
-	// OpenCode has no sandbox and nothing that reviews commands, so this only stops the obvious ones
+	// OpenCode has no sandbox and nothing that reviews commands, so this and our plugin only stop the obvious ones
 	bash := `{"*":"allow","git push*":"deny","sudo *":"deny"}`
 	outside := "deny"
 	if !run.Autonomous {
@@ -52,8 +52,8 @@ func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.
 		bash += `,"git push*":"deny"}`
 	}
 	// written by hand, because the order matters and Go sorts the keys of a map
-	return json.RawMessage(fmt.Sprintf(`{"*":"allow","edit":"%s","task":"%s","todowrite":"%s","skill":"%s","question":"deny","external_directory":"%s","bash":%s}`,
-		action(canWrite), action(isTechLead(run, agent.Id)), action(canWrite), action(agent.Skills), outside, bash))
+	return json.RawMessage(fmt.Sprintf(`{"*":"allow","read":%s,"edit":%s,"task":"%s","todowrite":"%s","skill":"%s","question":"deny","external_directory":"%s","bash":%s}`,
+		opencodeFileRules(run, true), opencodeFileRules(run, canWrite), action(isTechLead(run, agent.Id)), action(canWrite), action(agent.Skills), outside, bash))
 }
 
 func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string) string {

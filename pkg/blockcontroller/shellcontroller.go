@@ -450,6 +450,7 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 				ProcRoute: true,
 				SockName:  sockName,
 				BlockId:   bc.BlockId,
+				Office:    blockMeta.GetBool(waveobj.MetaKey_CmdOffice, false),
 				Conn:      wslConn.GetName(),
 			}
 			jwtStr, err := wshutil.MakeClientJWTToken(rpcContext)
@@ -483,6 +484,7 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 				ProcRoute: true,
 				SockName:  sockName,
 				BlockId:   bc.BlockId,
+				Office:    blockMeta.GetBool(waveobj.MetaKey_CmdOffice, false),
 				Conn:      conn.Opts.String(),
 			}
 			jwtStr, err := wshutil.MakeClientJWTToken(rpcContext)
@@ -510,6 +512,7 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 				ProcRoute: true,
 				SockName:  sockName,
 				BlockId:   bc.BlockId,
+				Office:    blockMeta.GetBool(waveobj.MetaKey_CmdOffice, false),
 			}
 			jwtStr, err := wshutil.MakeClientJWTToken(rpcContext)
 			if err != nil {

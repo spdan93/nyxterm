@@ -27,6 +27,8 @@ const (
 	notify_Stopped  = "stopped"
 	notify_Slow     = "slow"
 	notify_Tests    = "tests"
+	notify_Command  = "command"
+	notify_Env      = "env"
 
 	maxNotifyGoalLen = 80
 )
@@ -52,6 +54,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Stopped:  "The work stopped and needs you",
 		notify_Slow:     "Somebody is taking long. Have a look",
 		notify_Tests:    "The tests already fail, and you decide what to do",
+		notify_Command:  "The team asks to run a command",
+		notify_Env:      "The team asks to change a file with passwords",
 	},
 	"pt": {
 		notify_Question: "A equipe tem uma pergunta para você",
@@ -63,6 +67,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Stopped:  "O trabalho parou e precisa de você",
 		notify_Slow:     "Alguém está demorando. Dê uma olhada",
 		notify_Tests:    "Os testes já falham, e você decide o que fazer",
+		notify_Command:  "A equipe pede para rodar um comando",
+		notify_Env:      "A equipe pede para mudar um arquivo com senhas",
 	},
 	"es": {
 		notify_Question: "El equipo tiene una pregunta para ti",
@@ -74,6 +80,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Stopped:  "El trabajo se detuvo y te necesita",
 		notify_Slow:     "Alguien está tardando. Echa un vistazo",
 		notify_Tests:    "Las pruebas ya fallan, y tú decides qué hacer",
+		notify_Command:  "El equipo pide ejecutar un comando",
+		notify_Env:      "El equipo pide cambiar un archivo con contraseñas",
 	},
 }
 
@@ -87,7 +95,13 @@ func getNeed(run *wshrpc.OfficeRun) (string, string) {
 	}
 	if len(run.Questions) > 0 {
 		last := run.Questions[len(run.Questions)-1]
+		if last.Command != "" {
+			return notify_Command, last.AgentId + last.Command
+		}
 		return notify_Question, last.AgentId + last.Text
+	}
+	if len(run.EnvAsks) > 0 {
+		return notify_Env, run.EnvAsks[len(run.EnvAsks)-1].Id
 	}
 	if agent := stoppedAgent(run); agent != nil {
 		return notify_Stopped, agent.Id

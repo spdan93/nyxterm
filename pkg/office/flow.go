@@ -95,8 +95,9 @@ func (rs *runState) prepare(epoch int) {
 		rs.interrupt(epoch, fmt.Sprintf("Couldn't create the separate copy of the project: %v", err))
 		return
 	}
+	dropLeftEnv(ctx, run.Worktree)
 	if run.SetupCmd != "" {
-		result := runUserCommand(ctx, workDir(run), run.SetupCmd, setupTimeout)
+		result := runInProject(ctx, run, run.SetupCmd, setupTimeout)
 		if !result.Passed {
 			rs.interrupt(epoch, fmt.Sprintf("The setup command (%s) failed:\n%s", run.SetupCmd, tailText(result.Output, 2000)))
 			return
@@ -104,7 +105,7 @@ func (rs *runState) prepare(epoch int) {
 	}
 	var baseline *wshrpc.OfficeTestResult
 	if run.TestCmd != "" {
-		baseline = runUserCommand(ctx, workDir(run), run.TestCmd, testTimeout)
+		baseline = runInProject(ctx, run, run.TestCmd, testTimeout)
 	}
 	if !rs.isCurrent(epoch) {
 		return
@@ -211,7 +212,7 @@ func (rs *runState) runTests(epoch int) {
 	// before the tests, so that what they write isn't taken for the team's work
 	tree, err := snapshotTree(ctx, run)
 	if err == nil && run.TestCmd != "" {
-		result = runUserCommand(ctx, workDir(run), run.TestCmd, testTimeout)
+		result = runInProject(ctx, run, run.TestCmd, testTimeout)
 		result.Attempt = run.Attempt
 		added, changed, err = leaveOut(context.Background(), run, true)
 	}
@@ -220,8 +221,9 @@ func (rs *runState) runTests(epoch int) {
 		stat, err = diffStat(ctx, run, tree)
 	}
 	var findings []*wshrpc.OfficeFinding
+	var leaks []string
 	if err == nil {
-		findings, err = inspectChange(ctx, run, tree)
+		findings, leaks, err = inspectChange(ctx, run, tree)
 	}
 	if err != nil {
 		rs.interrupt(epoch, fmt.Sprintf("Couldn't read the changes: %v", err))
@@ -233,6 +235,11 @@ func (rs *runState) runTests(epoch int) {
 		run.TestedTree = tree
 		run.DiffStat = stat
 		run.Findings = findings
+		if len(leaks) > 0 {
+			addLog(run, fromOffice, logBad, fmt.Sprintf("A password from the user's files is in the work: %s. It goes back before anything else.", shortList(leaks)))
+			return rs.enterCorrection(run, "A password from the user's files is in the work", fmt.Sprintf("These files have a value from the user's files with passwords: %s. "+
+				"Take it out and read it from the environment by its name. Put only the name in the example file.", strings.Join(leaks, ", "))), nil
+		}
 		if result != nil {
 			run.Tests = append(run.Tests, result)
 			switch {
@@ -401,7 +408,7 @@ func (rs *runState) withWorktree(eff effect) effect {
 			return
 		}
 		if swapped && run.SetupCmd != "" && run.Stage != wshrpc.OfficeStage_Preparing && run.Stage != wshrpc.OfficeStage_Delivery && run.Stage != wshrpc.OfficeStage_Done {
-			if result := runUserCommand(ctx, workDir(run), run.SetupCmd, setupTimeout); !result.Passed {
+			if result := runInProject(ctx, run, run.SetupCmd, setupTimeout); !result.Passed {
 				rs.interrupt(epoch, fmt.Sprintf("The setup command (%s) failed:\n%s", run.SetupCmd, tailText(result.Output, 2000)))
 				return
 			}
@@ -477,6 +484,8 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		return rs.park(run, "You stopped the office. Everything is closed and the work so far is kept."), nil
 	case action == wshrpc.OfficeAction_SetLimit:
 		return rs.startWaiting(run), nil
+	case (action == wshrpc.OfficeAction_Allow || action == wshrpc.OfficeAction_Deny) && data.AskId != "":
+		return nil, rs.answerEnv(run, data)
 	case overLimit(run) && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
 		return nil, fmt.Errorf("this goal reached its cost limit. Raise the limit to go on")
 	case action == wshrpc.OfficeAction_Resume:
@@ -536,6 +545,8 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Wait && run.Concern != nil:
 		rs.waitLonger(run)
 		return nil, nil
+	case (action == wshrpc.OfficeAction_Allow || action == wshrpc.OfficeAction_Deny) && run.Interrupted == "":
+		return rs.answerCommand(run, data.AgentId, action == wshrpc.OfficeAction_Allow)
 	case action == wshrpc.OfficeAction_Answer && len(run.Questions) > 0 && run.Interrupted == "":
 		question := run.Questions[0]
 		if data.AgentId != "" {
@@ -567,7 +578,7 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
-	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait}, data.Action)
+	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait}, data.Action) && data.AskId == ""
 	if usesFolder {
 		if err := mgr.checkFree(rs.snapshot()); err != nil {
 			return nil, err
@@ -620,6 +631,10 @@ const (
 	Tool_ReplyUser     = "reply_user"
 	Tool_SuggestTeam   = "suggest_team"
 	Tool_SubmitReport  = "submit_report"
+	Tool_RunCommand    = "run_command"
+	Tool_CheckCommand  = "check_command"
+	Tool_StopCommand   = "stop_command"
+	Tool_ChangeEnv     = "change_env"
 )
 
 var checkResults = []string{wshrpc.OfficeCheck_Met, wshrpc.OfficeCheck_NotMet, wshrpc.OfficeCheck_Unsure}
@@ -654,6 +669,11 @@ type toolArgs struct {
 	Try         []string   `json:"try"`
 	Decisions   []string   `json:"decisions"`
 	Open        []string   `json:"open"`
+	Command     string     `json:"command"`
+	// for a file with passwords
+	File   string                 `json:"file"`
+	Set    []*wshrpc.OfficeEnvVar `json:"set"`
+	Remove []string               `json:"remove"`
 }
 
 func cleanList(items []string) []string {
@@ -730,6 +750,9 @@ func CallTool(data wshrpc.CommandOfficeToolData) (string, error) {
 		}
 	}
 	args.Summary = strings.TrimSpace(args.Summary)
+	if data.Tool == Tool_RunCommand || data.Tool == Tool_CheckCommand || data.Tool == Tool_StopCommand {
+		return rs.callCommandTool(agentId, data.Tool, args)
+	}
 	var reply string
 	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		rs.agentSeen(run, agentId)
@@ -761,6 +784,9 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 	}
 	if tool == Tool_ReplyUser {
 		return rs.replyUser(run, agentId, args)
+	}
+	if tool == Tool_ChangeEnv {
+		return rs.askEnv(run, agentId, args)
 	}
 	if tool == Tool_AskUser && turn.Task == wshrpc.OfficeTask_Chat {
 		return "", nil, fmt.Errorf("the user is in the chat, so ask with reply_user")

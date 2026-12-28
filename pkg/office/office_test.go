@@ -355,7 +355,7 @@ func TestAutonomousArgs(t *testing.T) {
 			if strings.Contains(claude, "--permission-mode auto") != autonomous {
 				t.Errorf("autonomous=%v %s: %s", autonomous, agent.Role, claude)
 			}
-			if strings.Contains(codex, "--sandbox workspace-write") != isBuilder || strings.Contains(codex, "network_access=true") != (isBuilder && autonomous) {
+			if strings.Contains(codex, `extends=":workspace"`) != isBuilder || strings.Contains(codex, "network={enabled=true}") != (isBuilder && autonomous) {
 				t.Errorf("autonomous=%v %s: %s", autonomous, agent.Role, codex)
 			}
 		}

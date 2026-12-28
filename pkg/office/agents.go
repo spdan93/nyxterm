@@ -128,6 +128,8 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	}
 	helperAsk := hook(Hook_HelperAsk)
 	helperAsk[0]["matcher"] = "Agent|Task"
+	guard := map[string]any{"matcher": strings.Join(append(claudeShellTools(), "Monitor"), "|"),
+		"hooks": []map[string]any{{"type": "command", "command": getHookProgram() + " office guard", "timeout": 10}}}
 	settings := map[string]any{"hooks": map[string]any{
 		"SessionStart":      hook(Hook_Ready),
 		"UserPromptSubmit":  hook(Hook_Working),
@@ -135,10 +137,14 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		"PermissionRequest": hook(Hook_Permission),
 		"Stop":              hook(Hook_Stop),
 		"StopFailure":       hook(Hook_Failed),
-		"PreToolUse":        helperAsk,
+		"PreToolUse":        append(helperAsk, guard),
 		"SubagentStart":     hook(Hook_HelperStart),
 		"SubagentStop":      hook(Hook_HelperStop),
 	}, "statusLine": map[string]any{"type": "command", "command": getHookProgram() + " office statusline"}}
+	settings["permissions"] = map[string]any{"deny": claudeDenyRules(run)}
+	if sandbox := makeClaudeSandbox(run); sandbox != nil {
+		settings["sandbox"] = sandbox
+	}
 	mcp := map[string]any{"mcpServers": map[string]any{"office": map[string]any{
 		"type": "stdio", "command": getWshPath(), "args": makeMcpArgs(run, agent),
 		// the first message must wait for these tools, or the agent looks for a tool that isn't there yet
@@ -233,15 +239,7 @@ func claudeTools(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 }
 
 func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt string) []string {
-	sandbox := "read-only"
-	if canEdit(run, agent) {
-		sandbox = "workspace-write"
-	}
-	permissions := []string{"--sandbox", sandbox, "--ask-for-approval", "never"}
-	if run.Autonomous && canEdit(run, agent) {
-		// installing packages needs the network, and writing outside the project's copy stays blocked
-		permissions = append(permissions, "-c", "sandbox_workspace_write.network_access=true")
-	}
+	permissions := append([]string{"--ask-for-approval", "never"}, makeCodexLimits(run, agent)...)
 	args := []string{"codex"}
 	if hasConversation(agent) {
 		args = append(args, "resume")
@@ -297,7 +295,11 @@ func writeLaunchFile(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt st
 	if err != nil {
 		return err
 	}
-	env := map[string]string{"NYXTERM_BLOCKID": agent.BlockId}
+	gitConfig, err := writeGitConfig()
+	if err != nil {
+		return err
+	}
+	env := map[string]string{"NYXTERM_BLOCKID": agent.BlockId, "GIT_CONFIG_GLOBAL": gitConfig}
 	if agent.Engine == wshrpc.OfficeEngine_Claude {
 		// without this, the agent chooses the model of its subagents, which can be a more expensive one than its own
 		env["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"] = "1"
@@ -349,6 +351,7 @@ func createAgentBlock(ctx context.Context, run *wshrpc.OfficeRun, agent *wshrpc.
 		waveobj.MetaKey_Controller: blockcontroller.BlockController_Cmd,
 		waveobj.MetaKey_CmdCwd:     agentWorkDir(run, agent),
 		waveobj.MetaKey_CmdJwt:     true,
+		waveobj.MetaKey_CmdOffice:  true,
 		// opening the tab again must not start the agent again
 		waveobj.MetaKey_CmdRunOnce: true,
 	}
@@ -715,6 +718,7 @@ func closeTerminal(blockId string, procs map[int32]int64) {
 func (rs *runState) stopAgent(run *wshrpc.OfficeRun, agentId string) effect {
 	agent := getAgent(run, agentId)
 	procs := rs.agents[agentId].procs
+	rs.setCommand(agentId, nil)
 	rs.resetAgent(agentId)
 	agent.Status = wshrpc.OfficeAgentStatus_Offline
 	agent.MemoryBytes = 0

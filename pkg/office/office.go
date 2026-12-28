@@ -96,6 +96,9 @@ type runState struct {
 	// the file on disk is of an older version, and is kept the first time the new one is written
 	isOldFile bool
 
+	commandLock sync.Mutex
+	commands    map[string]*projectCommand // by agent
+
 	meterLock  sync.Mutex
 	readers    map[string]*usageReader // by file
 	meterTs    time.Time
@@ -124,6 +127,7 @@ func getRunDir(runId string) string {
 
 func Init() {
 	endLeftovers()
+	endEnvPlaces()
 	mgr.loadRuns()
 	rpcClient := wshclient.GetBareRpcClient()
 	rpcClient.EventListener.On(wps.Event_BlockClose, handleBlockClose)
@@ -186,7 +190,7 @@ func (m *manager) listBroken() []*wshrpc.OfficeGoal {
 }
 
 func makeRunState(run *wshrpc.OfficeRun) *runState {
-	rs := &runState{run: run, agents: make(map[string]*agentRuntime), readers: make(map[string]*usageReader)}
+	rs := &runState{run: run, agents: make(map[string]*agentRuntime), readers: make(map[string]*usageReader), commands: make(map[string]*projectCommand)}
 	for _, agent := range run.Team {
 		rs.agents[agent.Id] = &agentRuntime{}
 	}

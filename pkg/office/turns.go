@@ -171,6 +171,7 @@ func (rs *runState) startWaiting(run *wshrpc.OfficeRun) effect {
 
 func (rs *runState) endTurn(run *wshrpc.OfficeRun, agentId string) effect {
 	removeTurn(run, agentId)
+	rs.setCommand(agentId, nil)
 	return rs.settle(run)
 }
 

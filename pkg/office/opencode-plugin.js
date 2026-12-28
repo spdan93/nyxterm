@@ -37,6 +37,11 @@ export const OfficePlugin = async () => {
             return null;
         }
     };
+    const blockedFiles = Object.keys(Office.permission.read ?? {}).filter(
+        (name) => Office.permission.read[name] === "deny" && !name.includes("/")
+    );
+    const isBlockedFile = (header) =>
+        blockedFiles.some((name) => /[\\/]/.test(header.at(-name.length - 2)) && header.endsWith(`${name}:`));
     const getUsageFile = () => join(Office.dir, `usage-${session}.jsonl`);
     const setSession = (id) => {
         if (id === session) {
@@ -121,7 +126,15 @@ export const OfficePlugin = async () => {
         event: async ({ event }) => {
             handlers[event.type]?.(event.properties);
         },
-        "tool.execute.before": async ({ tool }) => {
+        "tool.execute.before": async ({ tool }, { args }) => {
+            if (tool === "bash") {
+                // not in the queue, because it doesn't talk to the office
+                const answer = await runWsh(["guard"], { tool_input: { command: args?.command } });
+                if (answer.trim() !== "") {
+                    throw new Error(JSON.parse(answer).hookSpecificOutput.permissionDecisionReason);
+                }
+                return;
+            }
             if (tool !== "task") {
                 return;
             }
@@ -131,6 +144,13 @@ export const OfficePlugin = async () => {
             }
         },
         "tool.execute.after": async ({ tool, sessionID }, output) => {
+            if (tool === "grep" && typeof output?.output === "string") {
+                // a search doesn't follow the rules for reading. Each file is a paragraph that starts with its path.
+                const parts = output.output.split(/\n\n+/);
+                output.output = parts
+                    .filter((part) => !part.split("\n").some((line) => isBlockedFile(line.trimEnd())))
+                    .join("\n\n");
+            }
             if (isHelper(sessionID) || tool.startsWith("office_") || typeof output?.output !== "string") {
                 return;
             }

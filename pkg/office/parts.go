@@ -258,7 +258,7 @@ func prepareCopy(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.Office
 	if !created || run.SetupCmd == "" {
 		return nil
 	}
-	if result := runUserCommand(ctx, workDir(copyRun), run.SetupCmd, setupTimeout); !result.Passed {
+	if result := runInProject(ctx, copyRun, run.SetupCmd, setupTimeout); !result.Passed {
 		return fmt.Errorf("the setup command (%s) failed in another copy:\n%s", run.SetupCmd, tailText(result.Output, 2000))
 	}
 	return nil

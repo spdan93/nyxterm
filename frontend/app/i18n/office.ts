@@ -691,4 +691,26 @@ export const OfficeTexts: Texts = {
         pt: "Salvar um arquivo sobre este problema",
         es: "Guardar un archivo sobre este problema",
     },
+    "{0} asks to run a command.": { pt: "{0} pede para rodar um comando.", es: "{0} pide ejecutar un comando." },
+    "Allow in this goal": { pt: "Permitir neste objetivo", es: "Permitir en este objetivo" },
+    "Don't allow": { pt: "Não permitir", es: "No permitir" },
+    "{0} asks to change {1}, a file with passwords.": {
+        pt: "{0} pede para mudar {1}, um arquivo com senhas.",
+        es: "{0} pide cambiar {1}, un archivo con contraseñas.",
+    },
+    "Allow and save": { pt: "Permitir e salvar", es: "Permitir y guardar" },
+    "It is already in the file, and this replaces it.": {
+        pt: "Já está no arquivo, e isto substitui.",
+        es: "Ya está en el archivo, y esto lo reemplaza.",
+    },
+    "To take out: {0}": { pt: "Para tirar: {0}", es: "Para quitar: {0}" },
+    "What you type goes straight into the file on this computer. The agents only get to know the names.": {
+        pt: "O que você digitar vai direto para o arquivo neste computador. Os agentes só ficam sabendo os nomes.",
+        es: "Lo que escribas va directo al archivo en este equipo. Los agentes solo conocen los nombres.",
+    },
+    "It runs as if you had typed it, with access to the project's passwords and to your computer. The agent sees what it prints, with the passwords hidden.":
+        {
+            pt: "Ele roda como se você tivesse digitado, com acesso às senhas do projeto e ao seu computador. O agente vê o que ele mostra, com as senhas escondidas.",
+            es: "Se ejecuta como si lo hubieras escrito tú, con acceso a las contraseñas del proyecto y a tu equipo. El agente ve lo que muestra, con las contraseñas ocultas.",
+        },
 };

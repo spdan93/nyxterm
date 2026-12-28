@@ -267,6 +267,14 @@ func TestThePartsAreJoinedOneByOne(t *testing.T) {
 	if text := readFile(t, run.Worktree, "a.txt"); text != "lead and other\n" || rs.snapshot().Stage == wshrpc.OfficeStage_Merging {
 		t.Fatalf("stage=%s\n%s", run.Stage, text)
 	}
+	// the next step already goes on in the background, and would write into a folder that is being removed
+	for range 100 {
+		if rs.snapshot().Stage != wshrpc.OfficeStage_Testing {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	rs.closing.Wait()
 }
 
 func TestOldGoalsStillOpen(t *testing.T) {

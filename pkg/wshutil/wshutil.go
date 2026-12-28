@@ -232,6 +232,7 @@ func MakeClientJWTToken(rpcCtx wshrpc.RpcContext) (string, error) {
 		BlockId:   rpcCtx.BlockId,
 		Conn:      rpcCtx.Conn,
 		Router:    rpcCtx.IsRouter,
+		Office:    rpcCtx.Office,
 	}
 	return wavejwt.Sign(claims)
 }
@@ -244,6 +245,7 @@ func claimsToRpcCtx(claims *wavejwt.WaveJwtClaims) *wshrpc.RpcContext {
 		BlockId:   claims.BlockId,
 		Conn:      claims.Conn,
 		IsRouter:  claims.Router,
+		Office:    claims.Office,
 	}
 }
 

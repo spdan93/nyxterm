@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/spdan93/nyxterm/pkg/office/officeguard"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
@@ -130,7 +131,7 @@ func inspectFiles(files []*changedFile) map[string][]string {
 		case isTest && slices.ContainsFunc(file.added, skippedTestRe.MatchString):
 			add(wshrpc.OfficeFinding_TestSkipped, file.name)
 		}
-		if !file.deleted && (secretFileRe.MatchString(file.name) || slices.ContainsFunc(file.added, isSecretLine)) {
+		if !file.deleted && (secretFileRe.MatchString(file.name) || officeguard.IsEnvFile(file.name) || slices.ContainsFunc(file.added, isSecretLine)) {
 			add(wshrpc.OfficeFinding_Secret, file.name)
 		}
 		if automationRe.MatchString(file.name) {
@@ -147,15 +148,15 @@ func inspectFiles(files []*changedFile) map[string][]string {
 var findingKinds = []string{wshrpc.OfficeFinding_Secret, wshrpc.OfficeFinding_TestDeleted, wshrpc.OfficeFinding_TestSkipped,
 	wshrpc.OfficeFinding_Automation, wshrpc.OfficeFinding_Dependency, wshrpc.OfficeFinding_BigFile}
 
-func inspectChange(ctx context.Context, run *wshrpc.OfficeRun, tree string) ([]*wshrpc.OfficeFinding, error) {
+func inspectChange(ctx context.Context, run *wshrpc.OfficeRun, tree string) (findings []*wshrpc.OfficeFinding, leaks []string, err error) {
 	files, err := readChange(ctx, run, tree)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	byKind := inspectFiles(files)
 	byKind[wshrpc.OfficeFinding_BigFile], err = findBigFiles(ctx, run, tree, files)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var rtn []*wshrpc.OfficeFinding
 	for _, kind := range findingKinds {
@@ -163,7 +164,7 @@ func inspectChange(ctx context.Context, run *wshrpc.OfficeRun, tree string) ([]*
 			rtn = append(rtn, &wshrpc.OfficeFinding{Kind: kind, Files: names[:min(len(names), maxFindingFiles)], More: max(len(names)-maxFindingFiles, 0)})
 		}
 	}
-	return rtn, nil
+	return rtn, findLeaks(files, envSecrets(run.Dir)), nil
 }
 
 var findingTexts = map[string]string{

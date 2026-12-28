@@ -1008,6 +1008,8 @@ type AskProps = {
     needsLimit?: boolean;
     // the ones that the user can leave out
     agents?: string[];
+    command?: string;
+    env?: OfficeEnvAsk;
 };
 
 function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
@@ -1080,18 +1082,46 @@ function getQuestionText(run: OfficeRun, question: OfficeQuestion): string {
     return `${main.name}: ${t("{0} needs to know:", getSpeakerName(run, question.agentid))} ${question.text}`;
 }
 
+function getCommandAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
+    return {
+        key: `command:${question.agentid}:${question.command}`,
+        agentId: question.agentid,
+        text: `${t("{0} asks to run a command.", getSpeakerName(run, question.agentid))} ${question.text}`,
+        command: question.command,
+        main: { label: "Allow in this goal", action: "allow" },
+        other: { label: "Don't allow", action: "deny" },
+    };
+}
+
+function getEnvRequest(run: OfficeRun, env: OfficeEnvAsk): AskProps {
+    return {
+        key: `env:${env.id}`,
+        text: `${t("{0} asks to change {1}, a file with passwords.", getMainAgent(run).name, env.file)} ${env.reason}`,
+        env,
+        main: { label: "Allow and save", action: "allow" },
+        other: { label: "Don't allow", action: "deny" },
+    };
+}
+
 // Several agents can wait for the user at the same time, each with a card.
 function getAsks(run: OfficeRun): AskProps[] {
     if (!isBlank(run.interrupted) && canResume(run)) {
         return [getResumeAsk(run, run.interrupted)];
     }
-    const asks: AskProps[] = (run.questions ?? []).map((question) => ({
-        key: `question:${question.agentid}:${question.text}`,
-        agentId: question.agentid,
-        text: getQuestionText(run, question),
-        placeholder: "Your answer",
-        main: { label: "Answer", action: "answer", needsText: true },
-    }));
+    const asks: AskProps[] = (run.questions ?? []).map((question) =>
+        isBlank(question.command)
+            ? {
+                  key: `question:${question.agentid}:${question.text}`,
+                  agentId: question.agentid,
+                  text: getQuestionText(run, question),
+                  placeholder: "Your answer",
+                  main: { label: "Answer", action: "answer", needsText: true },
+              }
+            : getCommandAsk(run, question)
+    );
+    if (run.stage !== "cancelled") {
+        asks.push(...(run.envasks ?? []).map((env) => getEnvRequest(run, env)));
+    }
     if (canResume(run)) {
         asks.push(getResumeAsk(run, getStoppedTurn(run).problem));
     }
@@ -1161,6 +1191,43 @@ const Diagnostics = ({ model }: { model: OfficeViewModel }) => {
     );
 };
 
+const EnvFields = ({
+    env,
+    values,
+    onChange,
+}: {
+    env: OfficeEnvAsk;
+    values: Record<string, string>;
+    onChange: (values: Record<string, string>) => void;
+}) => (
+    <div className="flex flex-col gap-2">
+        {env.set?.map((item) => (
+            <Field
+                key={item.name}
+                label={item.name}
+                hint={[item.about, item.exists && t("It is already in the file, and this replaces it.")]
+                    .filter(Boolean)
+                    .join(" ")}
+            >
+                <input
+                    type={isBlank(item.value) ? "password" : "text"}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className={cn(InputClass, "font-mono")}
+                    value={values[item.name] ?? item.value ?? ""}
+                    onChange={(e) => onChange({ ...values, [item.name]: e.target.value })}
+                />
+            </Field>
+        ))}
+        {env.remove?.length > 0 && (
+            <div className="text-xs text-secondary">{t("To take out: {0}", env.remove.join(", "))}</div>
+        )}
+        <div className="text-xs text-muted">
+            {t("What you type goes straight into the file on this computer. The agents only get to know the names.")}
+        </div>
+    </div>
+);
+
 const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; ask: AskProps }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
     const setTab = jotai.useSetAtom(model.tabAtom);
@@ -1171,6 +1238,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     const [leftOut, setLeftOut] = React.useState<string[]>([]);
     const engines = jotai.useAtomValue(model.infoAtom)?.engines;
     const [newLimit, setNewLimit] = React.useState<number>(null);
+    const [envValues, setEnvValues] = React.useState<Record<string, string>>({});
     const stoppedAgent = ask.main?.action === "resume" ? run.team.find((agent) => agent.id === ask.agentId) : null;
     const onSent = () => {
         setText("");
@@ -1180,7 +1248,10 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
         }
         setNewModel(null);
         setNewEngine(null);
+        setEnvValues({});
     };
+    const missesValue =
+        ask.env?.set?.some((item) => isBlank((envValues[item.name] ?? item.value ?? "").trim())) ?? false;
     const engine = newEngine ?? stoppedAgent?.engine;
     const isNewEngine = engine !== stoppedAgent?.engine;
     const limit = newLimit ?? run.costlimit * 2;
@@ -1195,14 +1266,29 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 engine: isNewEngine ? engine : undefined,
                 model: stoppedAgent != null && newModel != null ? newModel : undefined,
                 costlimit: ask.needsLimit ? limit : undefined,
+                askid: ask.env?.id,
+                env: ask.env != null && action === "allow" ? envValues : undefined,
             },
             onSent
         );
     const checks = run.reviews?.at(-1)?.checks;
-    const hasWork = run.stage === "planapproval" || run.stage === "delivery" || run.stage === "blocked";
+    const hasWork = ["planapproval", "delivery", "blocked"].includes(ask.key);
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
             <div className="max-h-72 overflow-y-auto whitespace-pre-wrap select-text">{ask.text}</div>
+            {ask.command != null && (
+                <>
+                    <code className="rounded bg-black/30 p-1.5 font-mono text-xs break-all whitespace-pre-wrap select-text">
+                        {ask.command}
+                    </code>
+                    <div className="text-xs text-muted">
+                        {t(
+                            "It runs as if you had typed it, with access to the project's passwords and to your computer. The agent sees what it prints, with the passwords hidden."
+                        )}
+                    </div>
+                </>
+            )}
+            {ask.env != null && <EnvFields env={ask.env} values={envValues} onChange={setEnvValues} />}
             {ask.agents != null && (
                 <ul className="flex flex-col gap-1.5">
                     {ask.agents.map((id) => (
@@ -1330,7 +1416,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             <div className="flex flex-wrap gap-2">
                 <button
                     className={AccentButton}
-                    disabled={busy || (ask.main.needsText && isBlank(text))}
+                    disabled={busy || missesValue || (ask.main.needsText && isBlank(text))}
                     onClick={() => send(ask.main.action)}
                 >
                     {t(ask.main.label)}

@@ -57,12 +57,18 @@ type routeInfo struct {
 const LinkKind_Leaf = "leaf"
 const LinkKind_Router = "router"
 
+const (
+	officeToolCommand = "officetool"
+	officeHookCommand = "officehook"
+)
+
 type linkMeta struct {
 	linkId        baseds.LinkId
 	trusted       bool
 	linkKind      string
 	sourceRouteId string
 	remoteConn    string // set for links that come in over an SSH connection's domain socket
+	officeBlockId string // set for the agents of an office, which may only report to it from their own terminal
 	client        AbstractRpcClient
 }
 
@@ -587,6 +593,12 @@ func (router *WshRouter) runLinkClientRecvLoop(linkId baseds.LinkId, client Abst
 					continue
 				}
 			}
+			if lm.officeBlockId != "" && !isControlRoute {
+				if err := checkOfficeRequest(lm.officeBlockId, &rpcMsg); err != nil {
+					sendErrorResponse(rpcMsg, *lm, router, err.Error())
+					continue
+				}
+			}
 			msgBytes, err = json.Marshal(rpcMsg)
 			if err != nil {
 				continue
@@ -866,6 +878,32 @@ func (router *WshRouter) unsubscribeFromBroker(routeId string) {
 	}()
 	wps.Broker.UnsubscribeAll(routeId)
 	wps.Broker.Publish(wps.WaveEvent{Event: wps.Event_RouteDown, Scopes: []string{routeId}})
+}
+
+// limitToOffice must be called before the link is trusted.
+func (router *WshRouter) limitToOffice(linkId baseds.LinkId, blockId string) {
+	router.lock.Lock()
+	defer router.lock.Unlock()
+	if lm := router.linkMap[linkId]; lm != nil {
+		lm.officeBlockId = blockId
+	}
+}
+
+// checkOfficeRequest keeps an agent, or whatever it runs, away from the rest of the app: secrets, other terminals and
+// the buttons that belong to the user. Which agent it is comes from its credential and not from what it says.
+func checkOfficeRequest(blockId string, msg *RpcMessage) error {
+	if msg.Command == "" {
+		return nil
+	}
+	if msg.Route != DefaultRoute || (msg.Command != officeToolCommand && msg.Command != officeHookCommand) {
+		return fmt.Errorf("the agents of an office can't use %q", msg.Command)
+	}
+	data, ok := msg.Data.(map[string]any)
+	if !ok {
+		return fmt.Errorf("invalid data for %q", msg.Command)
+	}
+	data["blockid"] = blockId
+	return nil
 }
 
 func (router *WshRouter) checkRemoteRequest(lm *linkMeta, rpcMsg *RpcMessage) error {

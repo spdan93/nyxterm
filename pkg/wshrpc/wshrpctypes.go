@@ -227,6 +227,7 @@ type RpcContext struct {
 	BlockId   string `json:"blockid,omitempty"`   // blockid for this rpc
 	Conn      string `json:"conn,omitempty"`      // the conn name
 	IsRouter  bool   `json:"isrouter,omitempty"`  // if this is for a sub-router
+	Office    bool   `json:"office,omitempty"`    // for an agent of an office, which may only report to it
 }
 
 func (rc RpcContext) GenerateRouteId() string {

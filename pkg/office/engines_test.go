@@ -77,14 +77,15 @@ func TestOpencodeConfig(t *testing.T) {
 		agent := getAgent(rs.run, id)
 		text := string(opencodePermissions(rs.run, agent))
 		var rules struct {
-			Edit     string            `json:"edit"`
+			Read     map[string]string `json:"read"`
+			Edit     any               `json:"edit"`
 			Question string            `json:"question"`
 			Bash     map[string]string `json:"bash"`
 		}
 		if err := json.Unmarshal([]byte(text), &rules); err != nil {
 			t.Fatal(err)
 		}
-		if (rules.Edit == "allow") != (id == "builder") || rules.Question != "deny" || rules.Bash["*"] != "ask" {
+		if (rules.Edit != "deny") != (id == "builder") || rules.Read[".env"] != "deny" || rules.Read[".env.example"] != "" || rules.Question != "deny" || rules.Bash["*"] != "ask" {
 			t.Fatal(text)
 		}
 		if (rules.Bash[rs.run.TestCmd] == "allow") != (id == "builder") {

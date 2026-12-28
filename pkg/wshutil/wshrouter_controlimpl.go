@@ -113,6 +113,9 @@ func (impl *WshRouterControlImpl) AuthenticateCommand(ctx context.Context, data 
 		impl.Router.trustLink(linkId, LinkKind_Router)
 	} else {
 		log.Printf("wshrouter authenticate success linkid=%d routeid=%q", linkId, routeId)
+		if newCtx.Office {
+			impl.Router.limitToOffice(linkId, newCtx.BlockId)
+		}
 		impl.Router.trustLink(linkId, LinkKind_Leaf)
 		impl.Router.bindRoute(linkId, routeId, true)
 	}
@@ -208,6 +211,9 @@ func (impl *WshRouterControlImpl) AuthenticateTokenCommand(ctx context.Context, 
 		return wshrpc.CommandAuthenticateRtnData{}, fmt.Errorf("no routeid in token response")
 	}
 	log.Printf("wshrouter authenticate-token success linkid=%d routeid=%q", linkId, rtnData.RouteId)
+	if rtnData.RpcContext.Office {
+		impl.Router.limitToOffice(linkId, rtnData.RpcContext.BlockId)
+	}
 	impl.Router.trustLink(linkId, LinkKind_Leaf)
 	impl.Router.bindRoute(linkId, rtnData.RouteId, true)
 

@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"slices"
 
+	"github.com/spdan93/nyxterm/pkg/office/officeguard"
 	"github.com/spdan93/nyxterm/pkg/office/officelaunch"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 	"github.com/spdan93/nyxterm/pkg/wshrpc/wshclient"
@@ -31,7 +32,7 @@ var officeFlagRole string
 var officeFlagLead bool
 var officeFlagEdit bool
 
-var officeOptionalProps = []string{"keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open"}
+var officeOptionalProps = []string{"set", "remove", "keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -64,6 +65,14 @@ var officeStatusLineCmd = &cobra.Command{
 	PreRunE: preRunSetupRpcClient,
 }
 
+// Doesn't talk to NyxTerm, because it runs before every command of an agent.
+var officeGuardCmd = &cobra.Command{
+	Use:   "guard",
+	Short: "Check a command of an agent before it runs",
+	Args:  cobra.NoArgs,
+	RunE:  officeGuardRun,
+}
+
 // Doesn't talk to NyxTerm: it only turns into the program of the agent.
 var officeLaunchCmd = &cobra.Command{
 	Use:   "launch [folder]",
@@ -76,7 +85,7 @@ func init() {
 	officeMcpCmd.Flags().StringVar(&officeFlagRole, "role", "", "the agent's role")
 	officeMcpCmd.Flags().BoolVar(&officeFlagLead, "lead", false, "the agent coordinates the team")
 	officeMcpCmd.Flags().BoolVar(&officeFlagEdit, "edit", false, "the agent has a part of the code to write")
-	officeCmd.AddCommand(officeMcpCmd, officeHookCmd, officeStatusLineCmd, officeLaunchCmd)
+	officeCmd.AddCommand(officeMcpCmd, officeHookCmd, officeStatusLineCmd, officeLaunchCmd, officeGuardCmd)
 	rootCmd.AddCommand(officeCmd)
 }
 
@@ -98,6 +107,22 @@ func officeLaunchRun(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	return err
+}
+
+func officeGuardRun(cmd *cobra.Command, args []string) error {
+	var data struct {
+		ToolInput struct {
+			Command string `json:"command"`
+		} `json:"tool_input"`
+	}
+	if err := json.NewDecoder(os.Stdin).Decode(&data); err != nil {
+		return fmt.Errorf("reading the command: %w", err)
+	}
+	reason := officeguard.CheckCommand(data.ToolInput.Command)
+	if reason == "" {
+		return nil
+	}
+	return json.NewEncoder(os.Stdout).Encode(makeHookOutput("helperask", reason))
 }
 
 type mcpRequest struct {
@@ -147,6 +172,25 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 			map[string]any{"question": str("One clear question, with the options you see")}),
 	}
 	isMain := role == wshrpc.OfficeRole_Planner
+	tools = append(tools,
+		makeOfficeTool("run_command", "Run a command of the project as the user would, outside of your sandbox and with the files that have its passwords, such as .env. "+
+			"For the app itself, and for tests or builds that need a database or a password. You get what it prints, with the passwords hidden.", false, map[string]any{
+			"command": str("One line, run in your current folder"), "reason": str("Why, for the user, in one sentence in the language of the goal"),
+		}),
+		makeOfficeTool("check_command", "See what the command that you started prints. Waits up to 20 seconds for its end.", true, map[string]any{}),
+		makeOfficeTool("stop_command", "Stop the command that you started.", false, map[string]any{}))
+	if isMain {
+		tools = append(tools, makeOfficeTool("change_env", "Ask the user for a change in a file with passwords, such as .env. Only when the goal needs it. The user decides, and types what only they know.", false, map[string]any{
+			"file":   str("Path from the main folder of the project"),
+			"reason": str("What it is for, in plain words in the language of the goal"),
+			"set": map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []string{"name"}, "properties": map[string]any{
+				"name":  str("The name of the variable"),
+				"value": str("Only when it is no secret. Leave it out when the user has to type it"),
+				"about": str("What it is and where the user finds it, in the language of the goal"),
+			}}},
+			"remove": list("Names to take out"),
+		}))
+	}
 	partProps := map[string]any{
 		"parts": map[string]any{"type": "array", "description": "Only when others take tasks from the tech lead", "items": map[string]any{
 			"type": "object", "required": []string{"agent", "tasks"}, "properties": map[string]any{

@@ -605,4 +605,25 @@ export const OfficeServerTexts: Texts = {
         pt: "Este objetivo foi salvo por uma versão mais nova do NyxTerm. Atualize o app para abrir.",
         es: "Este objetivo lo guardó una versión más nueva de NyxTerm. Actualiza la app para abrirlo.",
     },
+    "{0} asks to change {1}: {2}": { pt: "{0} pede para mudar {1}: {2}", es: "{0} pide cambiar {1}: {2}" },
+    "Allowed the change of {0}: {1}": { pt: "Mudança permitida em {0}: {1}", es: "Cambio permitido en {0}: {1}" },
+    "Didn't allow the change of {0}: {1}": {
+        pt: "Mudança não permitida em {0}: {1}",
+        es: "Cambio no permitido en {0}: {1}",
+    },
+    "A password from the user's files is in the work: {0}. It goes back before anything else.": {
+        pt: "Uma senha dos seus arquivos está no trabalho: {0}. Ele volta para correção antes de qualquer outra coisa.",
+        es: "Una contraseña de tus archivos está en el trabajo: {0}. Vuelve a corrección antes que nada.",
+    },
+    "A password from the user's files is in the work": {
+        pt: "Uma senha dos seus arquivos está no trabalho",
+        es: "Una contraseña de tus archivos está en el trabajo",
+    },
+    "{0} asks to run a command: {1}": {
+        pt: "{0} pede para rodar um comando: {1}",
+        es: "{0} pide ejecutar un comando: {1}",
+    },
+    "Allowed: {0}": { pt: "Permitido: {0}", es: "Permitido: {0}" },
+    "Not allowed: {0}": { pt: "Não permitido: {0}", es: "No permitido: {0}" },
+    "fill in {0} first": { pt: "preencha {0} primeiro", es: "completa {0} primero" },
 };

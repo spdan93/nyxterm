@@ -121,8 +121,10 @@ const (
 	OfficeAction_Chat     = "chat"   // a message to the team that decides nothing by itself
 	OfficeAction_Resume   = "resume"
 	OfficeAction_Cancel   = "cancel"
-	OfficeAction_Stop     = "stop"     // closes every agent now and keeps the goal where it is
-	OfficeAction_Wait     = "wait"     // gives an agent that takes long more time
+	OfficeAction_Stop     = "stop"  // closes every agent now and keeps the goal where it is
+	OfficeAction_Wait     = "wait"  // gives an agent that takes long more time
+	OfficeAction_Allow    = "allow" // an agent's request to run a command or to change a file with passwords
+	OfficeAction_Deny     = "deny"
 	OfficeAction_Lobby    = "lobby"    // stops, and puts the goal away so that the office is free
 	OfficeAction_SetLimit = "setlimit" // only changes the cost limit or how many agents work at once
 )
@@ -257,6 +259,9 @@ type CommandOfficeActionData struct {
 	AgentId  string `json:"agentid,omitempty"`  // whose question is being answered
 	// who joins, out of the team that was suggested
 	Agents []string `json:"agents,omitempty"`
+	AskId  string   `json:"askid,omitempty"` // of the OfficeEnvAsk being answered
+	// the values that the user typed for it. They go into the file and are kept nowhere else.
+	Env map[string]string `json:"env,omitempty"`
 	// a new model for the agent that stopped, used when resuming
 	Model *string `json:"model,omitempty"`
 	// another program for everyone who uses the one that stopped, used when resuming
@@ -476,6 +481,23 @@ type OfficeReview struct {
 type OfficeQuestion struct {
 	AgentId string `json:"agentid"`
 	Text    string `json:"text"`
+	Command string `json:"command,omitempty"` // what the agent wants to run. The text is the reason
+}
+
+type OfficeEnvVar struct {
+	Name   string `json:"name"`
+	Value  string `json:"value,omitempty"`  // what the agent suggests, empty when only the user knows it
+	About  string `json:"about,omitempty"`  // what it is for and where to get it
+	Exists bool   `json:"exists,omitempty"` // it is in the file already
+}
+
+// OfficeEnvAsk is a change in a file with passwords that the main agent asks for.
+type OfficeEnvAsk struct {
+	Id     string          `json:"id"`
+	File   string          `json:"file"` // from the main folder of the project
+	Reason string          `json:"reason"`
+	Set    []*OfficeEnvVar `json:"set,omitempty"`
+	Remove []string        `json:"remove,omitempty"`
 }
 
 // OfficeConcern is something the user should look at while the work goes on.
@@ -544,6 +566,8 @@ type OfficeRun struct {
 	Tests       []*OfficeTestResult `json:"tests,omitempty"`
 	Reviews     []*OfficeReview     `json:"reviews,omitempty"`
 	Questions   []*OfficeQuestion   `json:"questions,omitempty"`
+	EnvAsks     []*OfficeEnvAsk     `json:"envasks,omitempty"`
+	Commands    []string            `json:"commands,omitempty"` // that the user allowed the agents to run
 	Concern     *OfficeConcern      `json:"concern,omitempty"`
 	Generated   []string            `json:"generated,omitempty"` // left out of the work, because a command created them
 	OldFailures string              `json:"oldfailures,omitempty"`

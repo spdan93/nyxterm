@@ -30,7 +30,7 @@ func inspectWorktree(t *testing.T, run *wshrpc.OfficeRun) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	findings, err := inspectChange(context.Background(), run, tree)
+	findings, _, err := inspectChange(context.Background(), run, tree)
 	if err != nil {
 		t.Fatal(err)
 	}

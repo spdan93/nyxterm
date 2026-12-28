@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/process"
@@ -69,10 +70,13 @@ func tailText(text string, maxLen int) string {
 }
 
 type tailBuffer struct {
+	lock sync.Mutex
 	data []byte
 }
 
 func (tb *tailBuffer) Write(p []byte) (int, error) {
+	tb.lock.Lock()
+	defer tb.lock.Unlock()
 	tb.data = append(tb.data, p...)
 	if len(tb.data) > 8*maxOutputTail {
 		tb.data = append([]byte(nil), tb.data[len(tb.data)-2*maxOutputTail:]...)
@@ -81,6 +85,8 @@ func (tb *tailBuffer) Write(p []byte) (int, error) {
 }
 
 func (tb *tailBuffer) text() string {
+	tb.lock.Lock()
+	defer tb.lock.Unlock()
 	text := ansiRe.ReplaceAllString(strings.ToValidUTF8(string(tb.data), ""), "")
 	return tailText(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")), maxOutputTail)
 }
@@ -102,12 +108,16 @@ func runOwned(cmd *exec.Cmd) error {
 var shellNoiseRe = regexp.MustCompile(`(?m)^bash: (cannot set terminal process group .*|no job control in this shell)\r?\n`)
 
 func runUserCommand(ctx context.Context, dir string, cmdStr string, timeout time.Duration) *wshrpc.OfficeTestResult {
+	return runUserCommandTo(ctx, dir, cmdStr, timeout, &tailBuffer{})
+}
+
+// runUserCommandTo lets others read the output while the command runs.
+func runUserCommandTo(ctx context.Context, dir string, cmdStr string, timeout time.Duration, output *tailBuffer) *wshrpc.OfficeTestResult {
 	ctx, cancelFn := context.WithTimeout(ctx, timeout)
 	defer cancelFn()
 	cmd := makeShellCmd(ctx, cmdStr)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "CI=1", "TERM=dumb")
-	output := &tailBuffer{}
 	cmd.Stdout = output
 	cmd.Stderr = output
 	cmd.WaitDelay = killWaitDelay
