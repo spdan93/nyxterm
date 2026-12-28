@@ -578,6 +578,12 @@ func OfficeActionCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeActionData,
 	return resp, err
 }
 
+// command "officeclean", wshserver.OfficeCleanCommand
+func OfficeCleanCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeCleanData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeStorage, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeStorage](w, "officeclean", data, opts)
+	return resp, err
+}
+
 // command "officediagnostics", wshserver.OfficeDiagnosticsCommand
 func OfficeDiagnosticsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (string, error) {
 	resp, err := sendRpcRequestCallHelper[string](w, "officediagnostics", data, opts)
@@ -635,6 +641,12 @@ func OfficeSaveTeamCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeSaveTeamD
 // command "officestart", wshserver.OfficeStartCommand
 func OfficeStartCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeStartData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeRun, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeRun](w, "officestart", data, opts)
+	return resp, err
+}
+
+// command "officestorage", wshserver.OfficeStorageCommand
+func OfficeStorageCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) (*wshrpc.OfficeStorage, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeStorage](w, "officestorage", nil, opts)
 	return resp, err
 }
 

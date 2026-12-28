@@ -109,3 +109,29 @@ func addProjectRule(run *wshrpc.OfficeRun, text string) error {
 	run.Rules = project.Rules
 	return nil
 }
+
+// takePlanCommands gives a new project its commands, as the user approved them with the plan.
+func takePlanCommands(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeActionData) {
+	if run.TestCmd != "" {
+		return
+	}
+	if data.TestCmd != nil {
+		run.Plan.TestCmd = strings.TrimSpace(*data.TestCmd)
+	}
+	if data.SetupCmd != nil {
+		run.Plan.SetupCmd = strings.TrimSpace(*data.SetupCmd)
+	}
+	run.TestCmd = run.Plan.TestCmd
+}
+
+// rememberPlanCommands keeps them for the next goal, now that the files they need are there.
+func rememberPlanCommands(run *wshrpc.OfficeRun) {
+	if run.Plan == nil || run.Plan.TestCmd == "" {
+		return
+	}
+	testCmd, setupCmd := run.Plan.TestCmd, run.Plan.SetupCmd
+	updateProject(run.Dir, func(project *projectMemory) error {
+		project.TestCmd, project.SetupCmd = &testCmd, &setupCmd
+		return nil
+	})
+}

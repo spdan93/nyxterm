@@ -7,9 +7,11 @@ import { staticTabActiveAtom } from "@/app/store/tabactive";
 import { cn, fireAndForget, HiddenPaneClass, isBlank, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
+import { Delivered, NewerBase, PlanCommands, ProjectNotes } from "./office-delivery";
 import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
 import { AccentButton, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
 import { Report, ReportSummary } from "./office-report";
+import { Storage } from "./office-storage";
 import { TeamSection } from "./office-team";
 import {
     canResume,
@@ -50,7 +52,6 @@ import {
     isPlanLimit,
     isWorking,
     MomentLabels,
-    shellQuote,
     StageSteps,
     type TeamNote,
 } from "./office-util";
@@ -319,13 +320,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
             {!isBlank(form.dir) && !isBlank(info?.error) && (
                 <div className="text-xs text-warning">{tMessage(info.error)}</div>
             )}
-            {info?.isrepo && info.dirty && (
-                <div className="text-xs text-warning">
-                    {t(
-                        "This project has uncommitted changes. The team starts from the last commit and won't see them."
-                    )}
-                </div>
-            )}
+            {!isBlank(form.dir) && <ProjectNotes info={info} />}
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
                 <Field label={t("Test command")} hint={t("NyxTerm runs it before the work and after each round.")}>
                     <input
@@ -462,6 +457,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                     {t("The agents use the accounts already signed in on this computer.")}
                 </span>
             </div>
+            <Storage model={model} />
         </form>
     );
 };
@@ -1057,7 +1053,10 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
         return {
             text: isBlank(run.interrupted) ? (run.report?.summary ?? run.worksummary) : tMessage(run.interrupted),
             placeholder: "What should change in the work?",
-            main: { label: "Approve delivery", action: "approve" },
+            main:
+                run.pr?.state === "open"
+                    ? { label: "Approve and update the pull request", action: "approve" }
+                    : { label: "Approve delivery", action: "approve" },
             other: { label: "Ask for changes", action: "reject", needsText: true },
         };
     }
@@ -1250,6 +1249,8 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
         setNewEngine(null);
         setEnvValues({});
     };
+    const [planCmds, setPlanCmds] = React.useState<{ testcmd: string; setupcmd: string }>(null);
+    const plan = ask.key === "planapproval" && isBlank(run.testcmd) ? run.plan : null;
     const missesValue =
         ask.env?.set?.some((item) => isBlank((envValues[item.name] ?? item.value ?? "").trim())) ?? false;
     const engine = newEngine ?? stoppedAgent?.engine;
@@ -1267,6 +1268,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 model: stoppedAgent != null && newModel != null ? newModel : undefined,
                 costlimit: ask.needsLimit ? limit : undefined,
                 askid: ask.env?.id,
+                ...(plan != null && action === "approve" ? planCmds : null),
                 env: ask.env != null && action === "allow" ? envValues : undefined,
             },
             onSent
@@ -1305,6 +1307,14 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 </ul>
             )}
             {ask.key === "planapproval" && <PartList run={run} />}
+            {!isBlank(plan?.testcmd) && (
+                <PlanCommands
+                    testCmd={planCmds?.testcmd ?? plan.testcmd}
+                    setupCmd={planCmds?.setupcmd ?? plan.setupcmd ?? ""}
+                    onChange={(testcmd, setupcmd) => setPlanCmds({ testcmd, setupcmd })}
+                />
+            )}
+            {ask.key === "delivery" && <NewerBase model={model} run={run} />}
             {ask.key === "delivery" && run.report != null && (
                 <div className="flex max-h-72 shrink-0 flex-col gap-2 overflow-y-auto select-text">
                     <ReportSummary report={run.report} />
@@ -1428,33 +1438,6 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                         onClick={() => send(ask.other.action)}
                     >
                         {t(ask.other.label)}
-                    </button>
-                )}
-            </div>
-        </div>
-    );
-};
-
-const Delivered = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
-    const cmd = `git -C ${shellQuote(run.dir)} merge ${run.branch}`;
-    if (run.stage !== "done") {
-        return null;
-    }
-    return (
-        <div className="flex flex-col gap-1.5 rounded border border-border p-2.5 text-sm">
-            <div>
-                {t("The work is on this branch:")}{" "}
-                <code className="font-mono text-xs break-all select-text">{run.branch}</code>
-            </div>
-            <div>{t("Nothing was merged or pushed. To bring it in:")}</div>
-            <code className="rounded bg-black/30 p-1.5 font-mono text-xs break-all select-text">{cmd}</code>
-            <div className="flex flex-wrap gap-2">
-                <button className={PlainButton} onClick={() => navigator.clipboard.writeText(cmd)}>
-                    {t("Copy")}
-                </button>
-                {run.report != null && (
-                    <button className={PlainButton} onClick={() => model.openTab("work")}>
-                        {t("Open the report")}
                     </button>
                 )}
             </div>

@@ -582,6 +582,12 @@ export class RpcApiType {
         return client.wshRpcCall("officeaction", data, opts);
     }
 
+    // command "officeclean" [call]
+    OfficeCleanCommand(client: WshClient, data: CommandOfficeCleanData, opts?: RpcOpts): Promise<OfficeStorage> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeclean", data, opts);
+        return client.wshRpcCall("officeclean", data, opts);
+    }
+
     // command "officediagnostics" [call]
     OfficeDiagnosticsCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<string> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officediagnostics", data, opts);
@@ -640,6 +646,12 @@ export class RpcApiType {
     OfficeStartCommand(client: WshClient, data: CommandOfficeStartData, opts?: RpcOpts): Promise<OfficeRun> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officestart", data, opts);
         return client.wshRpcCall("officestart", data, opts);
+    }
+
+    // command "officestorage" [call]
+    OfficeStorageCommand(client: WshClient, opts?: RpcOpts): Promise<OfficeStorage> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officestorage", null, opts);
+        return client.wshRpcCall("officestorage", null, opts);
     }
 
     // command "officetool" [call]

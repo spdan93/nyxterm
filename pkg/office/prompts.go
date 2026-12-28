@@ -341,7 +341,7 @@ func makeChangeSections(run *wshrpc.OfficeRun) []string {
 	}
 	return append([]string{"# What the developers reported\n" + run.WorkSummary, "# Tests\n" + tests,
 		fmt.Sprintf("# The change\nEvery change is staged. See it with:\ngit diff --cached %s\n\n%s", run.BaseCommit, run.DiffStat)},
-		makeFindingsSection(run)...)
+		append(makeLargeSection(run), makeFindingsSection(run)...)...)
 }
 
 func makePlanSection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
@@ -469,6 +469,11 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 			}
 			sections = append(sections, fmt.Sprintf("# Tests before any change\n`%s` already fails. %s End of its output:\n%s", run.TestCmd, rule, run.Tests[0].Output))
 		}
+		if run.TestCmd == "" {
+			sections = append(sections, "# Commands\nThis project has no test command. If the goal creates or already has something that a command can check, put it in testcmd, "+
+				"and in setupcmd what has to run before it. Both run in the project folder after each round of work, and the user approves them with the plan. "+
+				"Leave them out when a command has nothing to check here.")
+		}
 		sections = append(sections, "# This goal's team\n"+makeTeamList(run, agent)+"\n\n"+bulletList(makeCoverRules(run, agent)))
 		sections = append(sections, makeSkipList(run)...)
 		sections = append(sections, makePartsTask(run, agent)...)
@@ -479,6 +484,9 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 			if comparesFailures(run) {
 				sections = append(sections, "It already failed before your work. Leave those failures alone and don't add new ones. End of the output from before:\n"+run.Tests[0].Output)
 			}
+		}
+		if len(run.Submodules) > 0 {
+			sections = append(sections, "# Submodules\nThese folders are repositories of their own. You can read them, but changes in them aren't delivered: "+strings.Join(run.Submodules, ", "))
 		}
 		sections = append(sections, makeGeneratedSection(run)...)
 		do = "Do the work, then call submit_work."

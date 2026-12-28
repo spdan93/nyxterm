@@ -255,6 +255,11 @@ func prepareCopy(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.Office
 	if err != nil {
 		return fmt.Errorf("couldn't create another copy of the project: %w", err)
 	}
+	if created {
+		if _, err := fillCopy(ctx, copyRun); err != nil {
+			return fmt.Errorf("couldn't create another copy of the project: %w", err)
+		}
+	}
 	if !created || run.SetupCmd == "" {
 		return nil
 	}
@@ -300,7 +305,18 @@ func (rs *runState) submitWork(run *wshrpc.OfficeRun, agentId string, summary st
 			conflict.Solved = true
 		}
 	}
+	if files := findMarks(run, run.Unsolved); len(files) > 0 && part == nil {
+		return "", nil, fmt.Errorf("there are still conflict marks in %s", strings.Join(files, ", "))
+	}
+	if part == nil {
+		run.Unsolved = nil
+	}
 	keepFiles(run, keep)
+	workspace := run.Worktree
+	if part != nil {
+		workspace = partCopy(run, part).Worktree
+	}
+	keepIgnored(context.Background(), run, workspace, keep)
 	addLog(run, agentId, "", summary)
 	addLog(run, fromOffice, "", fmt.Sprintf("%s finished and reported to the team.", agent.Name))
 	switch {
@@ -349,6 +365,11 @@ func (rs *runState) joinCopies(epoch int) {
 			break
 		}
 		conflicts, err := mergeCopy(context.Background(), run, part)
+		var large []*wshrpc.OfficeLargeFile
+		var twice []string
+		if err == nil {
+			large, twice, err = joinLarge(context.Background(), run, partCopy(run, part), part.AgentId)
+		}
 		if err != nil {
 			rs.interrupt(epoch, fmt.Sprintf("Couldn't join the parts of the work: %v", err))
 			return
@@ -358,6 +379,13 @@ func (rs *runState) joinCopies(epoch int) {
 			joined := getPart(run, part.AgentId)
 			joined.State = wshrpc.OfficePart_Merged
 			joined.Conflicts = conflicts
+			for _, file := range large {
+				run.Large = slices.DeleteFunc(run.Large, func(item *wshrpc.OfficeLargeFile) bool { return item.Path == file.Path })
+				run.Large = append(run.Large, file)
+			}
+			if len(twice) > 0 {
+				joined.Summary += fmt.Sprintf("\nAnother part has a version of the same large files, so these are next to them: %s", strings.Join(twice, ", "))
+			}
 			run.WorkSummary = strings.TrimSpace(fmt.Sprintf("%s\n%s: %s", run.WorkSummary, getAgent(run, part.AgentId).Name, joined.Summary))
 			return nil, nil
 		})
@@ -405,7 +433,7 @@ func mergeCopy(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.OfficePa
 	if _, err := commitWork(ctx, run, "WIP (before joining)", true); err != nil {
 		return nil, err
 	}
-	_, mergeErr := runGit(ctx, run.Worktree, "merge", "--no-commit", "--no-ff", "refs/heads/"+copyRun.Branch)
+	_, mergeErr := runGitWith(ctx, run.Worktree, gitIdentity(ctx, run.Worktree), "", "merge", "--no-commit", "--no-ff", "refs/heads/"+copyRun.Branch)
 	out, err := gitLine(ctx, run.Worktree, "diff", "--name-only", "--diff-filter=U")
 	if err != nil {
 		return nil, err
@@ -433,8 +461,12 @@ func findConflictMarks(run *wshrpc.OfficeRun, part *wshrpc.OfficePart) []string 
 	if part == nil {
 		return nil
 	}
+	return findMarks(run, part.Conflicts)
+}
+
+func findMarks(run *wshrpc.OfficeRun, names []string) []string {
 	var rtn []string
-	for _, name := range part.Conflicts {
+	for _, name := range names {
 		data, err := os.ReadFile(filepath.Join(run.Worktree, filepath.FromSlash(name)))
 		if err != nil {
 			continue
@@ -488,6 +520,16 @@ func upgradeRun(run *wshrpc.OfficeRun) {
 		run.OldFailures = wshrpc.OfficeOldFailures_Fix
 	}
 	run.Version = runVersion
+	if run.BaseHead == "" {
+		// from when a goal could only start from a commit
+		run.BaseHead = run.BaseCommit
+	}
+	if run.Bring != nil && run.Bring.State == wshrpc.OfficeBring_Busy {
+		run.Bring.State, run.Bring.Error = wshrpc.OfficeBring_Failed, "NyxTerm was closed while this was running."
+	}
+	if run.Pr != nil && run.Pr.State == wshrpc.OfficePr_Busy {
+		run.Pr.State, run.Pr.Error = wshrpc.OfficePr_Failed, "NyxTerm was closed while this was running."
+	}
 	for _, agent := range slices.Concat(run.Team, run.Bench) {
 		// from when the default of the program was allowed
 		fillModel(agent)

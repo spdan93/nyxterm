@@ -8,6 +8,8 @@
 // With Codex out of the PATH, CODEX_FAILS=missing checks the same.
 // OLD_FAILURE=1 adds a test that fails before the work, which the user has to decide about.
 // AUTONOMOUS=1 turns on the autonomous mode, without any command that Claude Code would check on its server.
+// ENTRY=1 starts in a folder without Git and without a test command, and brings the work back into it.
+// PR=1 opens a pull request on a made-up GitHub, where a check fails and the team fixes it.
 // LIMITS=1 has the agents try to read the passwords and to push, and has the user answer what they ask for.
 
 import { execFileSync } from "node:child_process";
@@ -101,14 +103,43 @@ function prepareHome() {
     write("shop/.env", EnvText);
     execFileSync("git", ["init", "-q", "--bare", Remote], { env: makeEnv() });
   }
+  if (process.env.ENTRY) {
+    write("shop/.env", EnvText);
+    return;
+  }
+  if (process.env.PR) {
+    prepareGithub();
+  }
   for (const args of [
     ["init", "-q"],
-    ["remote", "add", "origin", Remote],
+    ["remote", "add", "origin", process.env.PR ? "git@github.com:dev/shop.git" : Remote],
     ["add", "-A"],
     ["commit", "-qm", "start"],
+    ...(process.env.PR ? [["push", "-q", "origin", "main"]] : []),
   ]) {
     execFileSync("git", args, { cwd: Project, env: makeEnv() });
   }
+}
+
+// A remote that looks like GitHub, and a gh that only knows one pull request.
+function prepareGithub() {
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", Remote], { env: makeEnv() });
+  write("tools/ssh", `#!/bin/sh\nfor last; do :; done\ncmd=\${last%% *}\nexec git \${cmd#git-} "${Remote}"\n`);
+  const gh = [
+    "#!/bin/sh",
+    'case "$1 $2" in',
+    '"pr create") echo https://github.com/dev/shop/pull/7;;',
+    '"run view") echo "sum(2, 2) was 5 on the server";;',
+    `"pr view") sha=$(git --git-dir="${Remote}" for-each-ref --format="%(objectname)" "refs/heads/office/*")`,
+    `  count=$(git --git-dir="${Remote}" rev-list --count main..$sha)`,
+    "  result=FAILURE; [ $count -gt 1 ] && result=SUCCESS",
+    `  echo '{"number":7,"state":"OPEN","mergeable":"MERGEABLE","headRefOid":"'$sha'","statusCheckRollup":[{"name":"test",` +
+      `"status":"COMPLETED","conclusion":"'$result'","detailsUrl":"https://github.com/dev/shop/actions/runs/1/job/2"}]}';;`,
+    "esac",
+  ];
+  write("tools/gh", gh.join("\n") + "\n");
+  fs.chmodSync(path.join(Home, "tools/ssh"), 0o755);
+  fs.chmodSync(path.join(Home, "tools/gh"), 0o755);
 }
 
 function makeEnv() {
@@ -128,11 +159,19 @@ function makeEnv() {
     NYXTERM_DATA_HOME: path.join(Home, "data dir"),
     NYXTERM_CONFIG_HOME: path.join(Home, "config"),
   };
+  if (process.env.PR) {
+    env.PATH = `${path.join(Home, "tools")}:${env.PATH}`;
+    env.GIT_SSH = path.join(Home, "tools", "ssh");
+    env.GIT_SSH_VARIANT = "simple";
+    env.GIT_CONFIG_NOSYSTEM = "1";
+    env.GIT_CONFIG_COUNT = "0";
+  }
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_ENTRYPOINT;
   return env;
 }
 
+const isStuck = (run) => run.interrupted || run.turns?.some((turn) => turn.problem);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function getRun() {
@@ -229,6 +268,37 @@ function checkLimits(files) {
   }
 }
 
+function readProject(name) {
+  const file = path.join(Project, name);
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+}
+
+async function checkEntry() {
+  await waitFor("the work in the folder", (run) => run.bring?.state === "done", 60);
+  if (
+    !readProject("sum.js").includes("exports.sum") ||
+    readProject(".env") !== EnvText ||
+    readProject("coverage/run.txt")
+  ) {
+    throw new Error("the folder doesn't have what it should");
+  }
+  const head = execFileSync("git", ["branch", "--list", "main"], { cwd: Project, encoding: "utf8" });
+  if (head !== "") {
+    throw new Error("the office made a commit on the user's branch");
+  }
+}
+
+async function checkPr(click) {
+  await click("Open a pull request");
+  await waitFor("the failed check", (run) => run.pr?.checks === "failed", 150);
+  await shoot("pr");
+  await click("Ask the team to fix them");
+  await waitFor("the new delivery", (run) => run.stage === "delivery" || isStuck(run), 240);
+  await click("Approve and update the pull request");
+  await waitFor("the check that passes", (run) => run.pr?.checks === "passed", 150);
+  await shoot("pr-passed");
+}
+
 prepareHome();
 fs.mkdirSync(OutDir, { recursive: true });
 const server = startMock(Port, CodexFails === "billing", makeAttempts(), (text) =>
@@ -261,6 +331,10 @@ try {
   if (process.env.AUTONOMOUS) {
     await page.getByRole("checkbox", { name: /Autonomous mode/ }).check();
   }
+  if (process.env.ENTRY) {
+    await page.getByPlaceholder("npm test").fill("");
+    await page.getByPlaceholder("Optional").first().fill("");
+  }
   await shoot("form");
   await click("Start");
   let isAnswering = false;
@@ -287,7 +361,6 @@ try {
     await shoot("baseline");
     await click("Go on and compare");
   }
-  const isStuck = (run) => run.interrupted || run.turns?.some((turn) => turn.problem);
   await waitFor("plan", (run) => run.stage === "planapproval" || isStuck(run), 150);
   await shoot("plan");
   if (process.env.LIMITS) {
@@ -313,8 +386,20 @@ try {
   }
   await click("Approve delivery");
   await waitFor("done", (run) => run.stage === "done", 60);
+  if (process.env.ENTRY) {
+    await checkEntry();
+  }
+  if (process.env.PR) {
+    await checkPr(click);
+  }
   clearInterval(trust);
   await shoot("done");
+  await click("Back to lobby");
+  await sleep(1500);
+  await page.getByText("Free up space").click();
+  await sleep(3000);
+  await page.getByText("Free up space").scrollIntoViewIfNeeded();
+  await shoot("storage");
   const branch = getRun().branch;
   const files = execFileSync("git", ["ls-tree", "-r", "--name-only", branch], { cwd: Project, encoding: "utf8" });
   if (!files.includes("sum.js\n") || files.includes("coverage")) {

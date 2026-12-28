@@ -42,7 +42,7 @@ var projectScriptRe = regexp.MustCompile(`^(?:(?:npm|pnpm|yarn|bun) (?:run [\w:.
 	`(?:mvn|\./mvnw|gradle|\./gradlew) [\w:.-]+|php artisan [\w:.-]+|python3? manage\.py [\w.-]+|(?:bin/)?rails [\w:.-]+|mix [\w:.-]+|composer run [\w:.-]+)(?: [\w./:=@,-]+)*$`)
 
 func isOwnCommand(run *wshrpc.OfficeRun, command string) bool {
-	return command == run.TestCmd || command == run.SetupCmd || slices.Contains(run.Commands, command)
+	return command == run.TestCmd || command == run.SetupCmd || (run.Plan != nil && run.TestCmd != "" && command == run.Plan.SetupCmd) || slices.Contains(run.Commands, command)
 }
 
 func (rs *runState) getCommand(agentId string) *projectCommand {

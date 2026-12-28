@@ -250,10 +250,6 @@ export const OfficeTexts: Texts = {
     },
     "Project folder": { pt: "Pasta do projeto", es: "Carpeta del proyecto" },
     "/path/to/project": { pt: "/caminho/do/projeto", es: "/ruta/del/proyecto" },
-    "This project has uncommitted changes. The team starts from the last commit and won't see them.": {
-        pt: "Este projeto tem mudanças sem commit. A equipe parte do último commit e não vai ver essas mudanças.",
-        es: "Este proyecto tiene cambios sin commit. El equipo parte del último commit y no los verá.",
-    },
     "Test command": { pt: "Comando de teste", es: "Comando de pruebas" },
     "Setup command": { pt: "Comando de preparação", es: "Comando de preparación" },
     "Runs once in the team's separate copy of the project.": {
@@ -427,10 +423,6 @@ export const OfficeTexts: Texts = {
         es: "Nuevo límite de coste en US$ (vacío para ninguno)",
     },
     "The work is on this branch:": { pt: "O trabalho está nesta branch:", es: "El trabajo está en esta rama:" },
-    "Nothing was merged or pushed. To bring it in:": {
-        pt: "Não foi feito merge nem push. Para trazer:",
-        es: "No se hizo merge ni push. Para traerlo:",
-    },
 
     // chat
     You: { pt: "Você", es: "Tú" },
@@ -713,4 +705,143 @@ export const OfficeTexts: Texts = {
             pt: "Ele roda como se você tivesse digitado, com acesso às senhas do projeto e ao seu computador. O agente vê o que ele mostra, com as senhas escondidas.",
             es: "Se ejecuta como si lo hubieras escrito tú, con acceso a las contraseñas del proyecto y a tu equipo. El agente ve lo que muestra, con las contraseñas ocultas.",
         },
+    "This folder has no Git yet. The office turns it on when it starts, and your files stay as they are.": {
+        pt: "Esta pasta ainda não tem Git. O escritório liga o Git ao começar, e seus arquivos ficam como estão.",
+        es: "Esta carpeta aún no tiene Git. La oficina lo activa al empezar, y tus archivos quedan como están.",
+    },
+    "This project has no commit yet. The team starts from the files as they are, and the first commit stays yours.": {
+        pt: "Este projeto ainda não tem commit. A equipe parte dos arquivos como estão, e o primeiro commit continua sendo seu.",
+        es: "Este proyecto aún no tiene commits. El equipo parte de los archivos como están, y el primer commit sigue siendo tuyo.",
+    },
+    "The team starts from your files as they are now, with the changes that have no commit yet. Nothing of yours is committed.":
+        {
+            pt: "A equipe parte dos seus arquivos como estão agora, com as mudanças ainda sem commit. Nada seu recebe commit.",
+            es: "El equipo parte de tus archivos como están ahora, con los cambios aún sin commit. No se hace commit de nada tuyo.",
+        },
+    "Left out, because they are packages or files with passwords ({0})": {
+        pt: "Ficam de fora, porque são pacotes ou arquivos com senhas ({0})",
+        es: "Quedan fuera, porque son paquetes o archivos con contraseñas ({0})",
+    },
+    "Ignored by the project, so the team doesn't have them ({0})": {
+        pt: "Ignorados pelo projeto, então a equipe não tem estes arquivos ({0})",
+        es: "Ignorados por el proyecto, así que el equipo no los tiene ({0})",
+    },
+    "Large files, which the office keeps outside of Git ({0})": {
+        pt: "Arquivos grandes, que o escritório guarda fora do Git ({0})",
+        es: "Archivos grandes, que la oficina guarda fuera de Git ({0})",
+    },
+    "Submodules: the team can read them, but doesn't deliver changes there ({0})": {
+        pt: "Submódulos: a equipe pode ler, mas não entrega mudanças neles ({0})",
+        es: "Submódulos: el equipo puede leerlos, pero no entrega cambios en ellos ({0})",
+    },
+    "Other repositories in this folder, which stay out ({0})": {
+        pt: "Outros repositórios nesta pasta, que ficam de fora ({0})",
+        es: "Otros repositorios en esta carpeta, que quedan fuera ({0})",
+    },
+    "The team suggests it, and it runs after each round once you approve.": {
+        pt: "A equipe sugere, e ele roda depois de cada rodada quando você aprovar.",
+        es: "El equipo lo sugiere, y se ejecuta después de cada ronda cuando lo apruebes.",
+    },
+    "Your branch has {0} new commits since the team started.": {
+        pt: "Sua branch tem {0} commits novos desde que a equipe começou.",
+        es: "Tu rama tiene {0} commits nuevos desde que el equipo empezó.",
+    },
+    "Put the work on top of them and test again": {
+        pt: "Colocar o trabalho em cima deles e testar de novo",
+        es: "Poner el trabajo encima de ellos y probar de nuevo",
+    },
+    "The work is in your folder, as changes without a commit. Look at them and commit when you want.": {
+        pt: "O trabalho está na sua pasta, como mudanças sem commit. Confira e faça o commit quando quiser.",
+        es: "El trabajo está en tu carpeta, como cambios sin commit. Revísalos y haz commit cuando quieras.",
+    },
+    "You and the team changed the same files, so your folder stays as it was.": {
+        pt: "Você e a equipe mudaram os mesmos arquivos, então sua pasta ficou como estava.",
+        es: "Tú y el equipo cambiaron los mismos archivos, así que tu carpeta quedó como estaba.",
+    },
+    "Files that both changed ({0})": {
+        pt: "Arquivos que os dois mudaram ({0})",
+        es: "Archivos que ambos cambiaron ({0})",
+    },
+    "Let the team put both together": { pt: "Deixar a equipe juntar os dois", es: "Dejar que el equipo una ambos" },
+    "Pull request open": { pt: "Pull request aberto", es: "Pull request abierto" },
+    "The branch is on the server. Open the pull request there.": {
+        pt: "A branch está no servidor. Abra o pull request por lá.",
+        es: "La rama está en el servidor. Abre el pull request allí.",
+    },
+    "Pull request merged": { pt: "Pull request com merge feito", es: "Pull request fusionado" },
+    "Pull request closed without merging": {
+        pt: "Pull request fechado sem merge",
+        es: "Pull request cerrado sin merge",
+    },
+    "Open in the browser": { pt: "Abrir no navegador", es: "Abrir en el navegador" },
+    "With the program gh installed and signed in, the office opens it for you and follows its checks.": {
+        pt: "Com o programa gh instalado e conectado, o escritório abre para você e acompanha as verificações.",
+        es: "Con el programa gh instalado y conectado, la oficina lo abre por ti y sigue sus comprobaciones.",
+    },
+    "The checks are running.": { pt: "As verificações estão rodando.", es: "Las comprobaciones están en marcha." },
+    "The checks passed.": { pt: "As verificações passaram.", es: "Las comprobaciones pasaron." },
+    "It has conflicts with the target branch.": {
+        pt: "Ele tem conflitos com a branch de destino.",
+        es: "Tiene conflictos con la rama de destino.",
+    },
+    "Checks that failed:": { pt: "Verificações que falharam:", es: "Comprobaciones que fallaron:" },
+    "Ask the team to fix them": { pt: "Pedir para a equipe corrigir", es: "Pedir al equipo que las arregle" },
+    "You deleted the branch of this goal.": {
+        pt: "Você apagou a branch deste objetivo.",
+        es: "Eliminaste la rama de este objetivo.",
+    },
+    "It is already in your branch.": { pt: "Já está na sua branch.", es: "Ya está en tu rama." },
+    "Puts the changes into your folder, without a commit. Files that you changed too stay yours.": {
+        pt: "Coloca as mudanças na sua pasta, sem commit. Arquivos que você também mudou continuam seus.",
+        es: "Pone los cambios en tu carpeta, sin commit. Los archivos que tú también cambiaste siguen siendo tuyos.",
+    },
+    "Bringing…": { pt: "Trazendo…", es: "Trayendo…" },
+    "Bring to my folder": { pt: "Trazer para a minha pasta", es: "Traer a mi carpeta" },
+    "Sends the branch to the server and opens a pull request with the report.": {
+        pt: "Envia a branch para o servidor e abre um pull request com o relatório.",
+        es: "Envía la rama al servidor y abre un pull request con el informe.",
+    },
+    "Opening…": { pt: "Abrindo…", es: "Abriendo…" },
+    "Open a pull request": { pt: "Abrir pull request", es: "Abrir pull request" },
+    "Large files aren't on the branch or in a pull request. Bring the work to your folder to get them.": {
+        pt: "Arquivos grandes não estão na branch nem no pull request. Traga o trabalho para a sua pasta para ter esses arquivos.",
+        es: "Los archivos grandes no están en la rama ni en el pull request. Trae el trabajo a tu carpeta para tenerlos.",
+    },
+    "Or merge it yourself": { pt: "Ou faça o merge você mesmo", es: "O haz el merge tú mismo" },
+    "Approve and update the pull request": {
+        pt: "Aprovar e atualizar o pull request",
+        es: "Aprobar y actualizar el pull request",
+    },
+    "Branches of finished goals": { pt: "Branches de objetivos encerrados", es: "Ramas de objetivos terminados" },
+    "The ones that you already have in your folder or branch are selected.": {
+        pt: "As que você já tem na sua pasta ou branch estão marcadas.",
+        es: "Las que ya tienes en tu carpeta o rama están marcadas.",
+    },
+    "Copies of projects": { pt: "Cópias de projetos", es: "Copias de proyectos" },
+    "The team works in them. The next goal of the project makes a new one, which takes a bit longer.": {
+        pt: "A equipe trabalha nelas. O próximo objetivo do projeto cria outra, o que demora um pouco mais.",
+        es: "El equipo trabaja en ellas. El próximo objetivo del proyecto crea otra, lo que tarda un poco más.",
+    },
+    "Old versions of large files": {
+        pt: "Versões antigas de arquivos grandes",
+        es: "Versiones antiguas de archivos grandes",
+    },
+    "No goal needs them any more.": {
+        pt: "Nenhum objetivo precisa mais delas.",
+        es: "Ningún objetivo las necesita ya.",
+    },
+    "{0} of the selected items have work that you have nowhere else. Deleting them can't be undone.": {
+        pt: "{0} dos itens marcados têm trabalho que você não tem em nenhum outro lugar. Apagar não tem volta.",
+        es: "{0} de los elementos marcados tienen trabajo que no tienes en ningún otro lugar. Eliminarlos no se puede deshacer.",
+    },
+    "Free up space": { pt: "Liberar espaço", es: "Liberar espacio" },
+    "Looking…": { pt: "Procurando…", es: "Buscando…" },
+    "There is nothing to clean up.": { pt: "Não há nada para limpar.", es: "No hay nada que limpiar." },
+    "In use": { pt: "Em uso", es: "En uso" },
+    "It has work that you have nowhere else": {
+        pt: "Tem trabalho que você não tem em nenhum outro lugar",
+        es: "Tiene trabajo que no tienes en ningún otro lugar",
+    },
+    "Delete the selected ones ({0})": { pt: "Apagar os marcados ({0})", es: "Eliminar los marcados ({0})" },
+    Refresh: { pt: "Atualizar", es: "Actualizar" },
 };

@@ -364,6 +364,14 @@ declare global {
         engine?: string;
         costlimit?: number;
         maxactive?: number;
+        testcmd?: string;
+        setupcmd?: string;
+    };
+
+    // wshrpc.CommandOfficeCleanData
+    type CommandOfficeCleanData = {
+        ids: string[];
+        withwork?: string[];
     };
 
     // wshrpc.CommandOfficeHookData
@@ -1258,6 +1266,14 @@ declare global {
         memorybytes?: number;
     };
 
+    // wshrpc.OfficeBring
+    type OfficeBring = {
+        state: string;
+        files?: string[];
+        error?: string;
+        commit?: string;
+    };
+
     // wshrpc.OfficeCheck
     type OfficeCheck = {
         criterion: number;
@@ -1326,6 +1342,15 @@ declare global {
         branch?: string;
         summary?: string;
         conflicts?: string[];
+    };
+
+    // wshrpc.OfficeLargeFile
+    type OfficeLargeFile = {
+        path: string;
+        base?: string;
+        hash?: string;
+        size: number;
+        brought?: string;
     };
 
     // wshrpc.OfficeLogEntry
@@ -1410,6 +1435,8 @@ declare global {
         criteria: string[];
         skip?: string[];
         decision?: string;
+        testcmd?: string;
+        setupcmd?: string;
         coordinator?: string;
     };
 
@@ -1419,6 +1446,28 @@ declare global {
         window: string;
         usedpct: number;
         resetsts?: number;
+    };
+
+    // wshrpc.OfficePr
+    type OfficePr = {
+        state: string;
+        url?: string;
+        number?: number;
+        remote?: string;
+        base?: string;
+        pushed?: string;
+        ts?: number;
+        checks?: string;
+        failed?: OfficePrCheck[];
+        conflicts?: boolean;
+        error?: string;
+        autofixes?: number;
+    };
+
+    // wshrpc.OfficePrCheck
+    type OfficePrCheck = {
+        name: string;
+        url?: string;
     };
 
     // wshrpc.OfficeProfile
@@ -1448,10 +1497,9 @@ declare global {
 
     // wshrpc.OfficeProjectInfo
     type OfficeProjectInfo = {
-        isrepo: boolean;
+        state?: string;
         root?: string;
         branch?: string;
-        dirty?: boolean;
         testcmd?: string;
         setupcmd?: string;
         rules?: string;
@@ -1467,6 +1515,11 @@ declare global {
         ownteam?: boolean;
         autoactive: number;
         error?: string;
+        nested?: string[];
+        submodules?: string[];
+        ignored?: string[];
+        leftout?: string[];
+        large?: string[];
     };
 
     // wshrpc.OfficeQuestion
@@ -1521,6 +1574,8 @@ declare global {
         branch?: string;
         basebranch?: string;
         basecommit?: string;
+        basehead?: string;
+        large?: OfficeLargeFile[];
         testedtree?: string;
         team: OfficeAgent[];
         autonomous?: boolean;
@@ -1548,6 +1603,8 @@ declare global {
         envasks?: OfficeEnvAsk[];
         commands?: string[];
         concern?: OfficeConcern;
+        submodules?: string[];
+        cleaned?: boolean;
         generated?: string[];
         oldfailures?: string;
         retests?: number;
@@ -1555,6 +1612,12 @@ declare global {
         findings?: OfficeFinding[];
         diffstat?: string;
         commit?: string;
+        mergeparent?: string;
+        unsolved?: string[];
+        bring?: OfficeBring;
+        pr?: OfficePr;
+        newcommits?: number;
+        merged?: boolean;
         log?: OfficeLogEntry[];
         stopped?: string;
         parked?: boolean;
@@ -1565,6 +1628,25 @@ declare global {
         createdts: number;
         openedts: number;
         updatedts: number;
+    };
+
+    // wshrpc.OfficeStorage
+    type OfficeStorage = {
+        items: OfficeStorageItem[];
+        error?: string;
+    };
+
+    // wshrpc.OfficeStorageItem
+    type OfficeStorageItem = {
+        id: string;
+        kind: string;
+        name?: string;
+        detail?: string;
+        dir?: string;
+        size?: number;
+        ts?: number;
+        haswork?: boolean;
+        inuse?: boolean;
     };
 
     // wshrpc.OfficeSuggestion

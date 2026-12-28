@@ -57,3 +57,11 @@ func (ws *WshServer) OfficeToolCommand(ctx context.Context, data wshrpc.CommandO
 func (ws *WshServer) OfficeHookCommand(ctx context.Context, data wshrpc.CommandOfficeHookData) (string, error) {
 	return office.HandleHook(data)
 }
+
+func (ws *WshServer) OfficeStorageCommand(ctx context.Context) (*wshrpc.OfficeStorage, error) {
+	return office.GetStorage(ctx), nil
+}
+
+func (ws *WshServer) OfficeCleanCommand(ctx context.Context, data wshrpc.CommandOfficeCleanData) (*wshrpc.OfficeStorage, error) {
+	return office.CleanStorage(ctx, data)
+}

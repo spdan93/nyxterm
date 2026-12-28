@@ -136,6 +136,8 @@ func Init() {
 		wshclient.EventSubCommand(rpcClient, wps.SubscriptionRequest{Event: event, AllScopes: true}, nil)
 	}
 	go watchAgents()
+	go watchBase()
+	go watchPrs()
 }
 
 func (m *manager) loadRuns() {
@@ -505,36 +507,28 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	prefs := loadPrefs()
 	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), CustomModels: suggestModels(wshrpc.OfficeRole_Custom), CostLimit: prefs.CostLimit,
 		MaxActive: prefs.MaxActive, OwnTeam: prefs.OwnTeam, AutoActive: autoActive()}
-	dir, err := wavebase.ExpandHomeDir(strings.TrimSpace(dir))
-	if err != nil || !filepath.IsAbs(dir) {
-		rtn.Error = "Enter the full path of a project folder."
-		return rtn
+	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
+	defer cancelFn()
+	project, err := findProject(ctx, dir)
+	if err == nil {
+		rtn.Root = project.root
+		err = describeProject(ctx, project, rtn)
 	}
-	if finfo, err := os.Stat(dir); err != nil || !finfo.IsDir() {
-		rtn.Error = "This folder doesn't exist."
-		return rtn
-	}
-	rtn.Root, err = gitLine(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		rtn.Error = "This folder isn't a Git repository. The office needs Git to work on a separate copy."
+		rtn.Error = err.Error()
 		return rtn
 	}
-	rtn.IsRepo = true
-	if _, err := gitLine(ctx, dir, "rev-parse", "HEAD"); err != nil {
-		rtn.Error = "This repository has no commits yet."
-		return rtn
+	if project.isRepo {
+		rtn.Branch, _ = gitLine(ctx, project.root, "symbolic-ref", "--short", "-q", "HEAD")
 	}
-	rtn.Branch, _ = gitLine(ctx, dir, "rev-parse", "--abbrev-ref", "HEAD")
-	status, _ := gitLine(ctx, dir, "status", "--porcelain")
-	rtn.Dirty = status != ""
-	rtn.TestCmd, rtn.SetupCmd = guessCommands(dir)
-	project := loadProject(rtn.Root)
-	rtn.Rules = project.Rules
-	if project.TestCmd != nil {
-		rtn.TestCmd = *project.TestCmd
+	rtn.TestCmd, rtn.SetupCmd = guessCommands(project.dir)
+	saved := loadProject(rtn.Root)
+	rtn.Rules = saved.Rules
+	if saved.TestCmd != nil {
+		rtn.TestCmd = *saved.TestCmd
 	}
-	if project.SetupCmd != nil {
-		rtn.SetupCmd = *project.SetupCmd
+	if saved.SetupCmd != nil {
+		rtn.SetupCmd = *saved.SetupCmd
 	}
 	rtn.Engines = findEngines(ctx)
 	rtn.Programs = GetPrograms(ctx)
@@ -594,15 +588,18 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err := checkFallback(data.Fallback, info.Engines); err != nil {
 		return nil, err
 	}
-	subDir, err := gitLine(ctx, wavebase.ExpandHomeDirSafe(strings.TrimSpace(data.Dir)), "rev-parse", "--show-prefix")
+	folder, err := findProject(ctx, data.Dir)
 	if err != nil {
 		return nil, err
 	}
-	baseCommit, err := gitLine(ctx, info.Root, "rev-parse", "HEAD")
+	subDir, err := filepath.Rel(folder.root, folder.dir)
 	if err != nil {
 		return nil, err
 	}
-	project, err := rememberStart(info.Root, wavebase.ExpandHomeDirSafe(strings.TrimSpace(data.Dir)), data)
+	if subDir == "." {
+		subDir = ""
+	}
+	project, err := rememberStart(info.Root, folder.dir, data)
 	if err != nil {
 		return nil, err
 	}
@@ -610,12 +607,12 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	now := time.Now().UnixMilli()
 	run := &wshrpc.OfficeRun{
 		Version: runVersion, RunId: runId, BlockId: data.BlockId, TabId: data.TabId, OldFailures: data.OldFailures,
-		Dir: info.Root, SubDir: strings.TrimSuffix(subDir, "/"), Goal: goal, Rules: project.Rules,
+		Dir: info.Root, SubDir: filepath.ToSlash(subDir), Goal: goal, Rules: project.Rules,
 		TestCmd: strings.TrimSpace(data.TestCmd), SetupCmd: strings.TrimSpace(data.SetupCmd),
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
-		BaseBranch: info.Branch, BaseCommit: baseCommit,
-		Team: team, Bench: makeBench(roster, info.Engines, data.SuggestTeam), SuggestTeam: data.SuggestTeam, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
+		BaseBranch: info.Branch,
+		Team:       team, Bench: makeBench(roster, info.Engines, data.SuggestTeam), SuggestTeam: data.SuggestTeam, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()

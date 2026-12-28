@@ -4,7 +4,6 @@
 package office
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha1"
 	"encoding/json"
@@ -36,21 +35,11 @@ var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x
 var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
 
 func runGit(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	cmd.WaitDelay = killWaitDelay
-	err := cmd.Run()
+	out, err := runGitWith(ctx, dir, nil, "", args...)
 	if err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = strings.TrimSpace(stdout.String())
-		}
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, tailText(msg, 2000))
+		return "", err
 	}
-	return stdout.String(), nil
+	return out, nil
 }
 
 func gitLine(ctx context.Context, dir string, args ...string) (string, error) {
@@ -157,6 +146,18 @@ func worktreePath(repoRoot string) string {
 	return filepath.Join(wavebase.GetHomeDir(), worktreeRootName, fmt.Sprintf("%s-%x", filepath.Base(repoRoot), sum[:4]))
 }
 
+// fillCopy brings what Git doesn't put into a new copy, and returns the submodules that stay empty.
+func fillCopy(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
+	// Git has no empty folders, and the user can start in one
+	if err := os.MkdirAll(workDir(run), 0755); err != nil {
+		return nil, err
+	}
+	if err := placeLarge(run); err != nil {
+		return nil, err
+	}
+	return fillSubmodules(ctx, run), nil
+}
+
 func getWorktreeBranch(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
 	return gitLine(ctx, run.Worktree, "rev-parse", "--abbrev-ref", "HEAD")
 }
@@ -201,11 +202,11 @@ func prepareWorktree(ctx context.Context, run *wshrpc.OfficeRun) (bool, error) {
 // hasUnsavedWork looks for changes that switching to another branch could lose. What commands created for the goal of
 // that branch isn't work.
 func hasUnsavedWork(ctx context.Context, run *wshrpc.OfficeRun, curBranch string) (bool, error) {
-	changed, err := gitLine(ctx, run.Worktree, "status", "--porcelain", "--untracked-files=no")
+	changed, err := gitLine(ctx, run.Worktree, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty")
 	if err != nil || changed != "" {
 		return changed != "", err
 	}
-	owner := &wshrpc.OfficeRun{Worktree: run.Worktree}
+	owner := &wshrpc.OfficeRun{Worktree: run.Worktree, Generated: allPatterns()}
 	for _, rs := range mgr.allRuns() {
 		if other := rs.snapshot(); strings.HasPrefix(curBranch, other.Branch) && other.Dir == run.Dir {
 			owner.Generated = append(owner.Generated, other.Generated...)
@@ -229,8 +230,16 @@ func (rs *runState) claimWorktree(ctx context.Context) (bool, error) {
 		}
 	}
 	swapped, err := prepareWorktree(ctx, run)
-	if err != nil || run.WipCommit == "" {
+	if err != nil {
 		return swapped, err
+	}
+	if swapped {
+		if _, err := fillCopy(ctx, run); err != nil {
+			return swapped, err
+		}
+	}
+	if run.WipCommit == "" {
+		return swapped, nil
 	}
 	if head, err := gitLine(ctx, run.Worktree, "rev-parse", "HEAD"); err != nil {
 		return swapped, err
@@ -256,7 +265,20 @@ func (rs *runState) putFilesAway(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	large, err := readLarge(ctx, run)
+	if err != nil {
+		return err
+	}
+	err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.Large = large
+		return nil, nil
+	})
+	if err != nil {
+		return err
+	}
+	run.Large = large
 	commit, err := commitWork(ctx, run, "WIP (paused): "+firstLine(run.Goal, 50), true)
+	takeLargeAway(run)
 	if err != nil || commit == head {
 		return err
 	}
@@ -319,12 +341,28 @@ func commitWork(ctx context.Context, run *wshrpc.OfficeRun, message string, skip
 	if err != nil {
 		return "", err
 	}
+	if run.MergeParent != "" && !skipHooks {
+		tree, err := gitLine(ctx, run.Worktree, "write-tree")
+		if err != nil {
+			return "", err
+		}
+		head, err := gitLine(ctx, run.Worktree, "rev-parse", "HEAD")
+		if err != nil {
+			return "", err
+		}
+		commit, err := commitTree(ctx, run.Worktree, tree, message, head, run.MergeParent)
+		if err != nil {
+			return "", err
+		}
+		_, err = runGit(ctx, run.Worktree, "reset", "-q", "--soft", commit)
+		return commit, err
+	}
 	if staged != "" {
 		args := []string{"commit", "-q", "-m", message}
 		if skipHooks {
 			args = append(args, "--no-verify")
 		}
-		if _, err := runGit(ctx, run.Worktree, args...); err != nil {
+		if _, err := runGitWith(ctx, run.Worktree, gitIdentity(ctx, run.Worktree), "", args...); err != nil {
 			return "", err
 		}
 	}

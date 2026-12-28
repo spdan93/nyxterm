@@ -44,9 +44,11 @@ function decide(last, dir, program) {
     ];
     return { tool: "change_env", input: { file: ".env", reason: "The shop has to take payments.", set, remove: [] } };
   }
+  // only asked for in a project without a test command
+  const commands = /has no test command/.test(last) ? { testcmd: "npm test", setupcmd: "npm install" } : {};
+  const plan = { summary: "Add sum.js.", tasks: ["Create sum.js"], criteria: ["sum(2, 2) returns 4"], ...commands };
   if (/The user sees your request/.test(last)) {
-    const input = { summary: "Add sum.js.", tasks: ["Create sum.js"], criteria: ["sum(2, 2) returns 4"] };
-    return { tool: "submit_plan", input };
+    return { tool: "submit_plan", input: plan };
   }
   if (/Then call suggest_team/.test(last)) {
     return { tool: "suggest_team", input: { agents: [], reason: "The essential team is enough." } };
@@ -56,8 +58,7 @@ function decide(last, dir, program) {
     return { tool: "submit_report", input };
   }
   if (/Study the project and call submit_plan/.test(last)) {
-    const input = { summary: "Add sum.js.", tasks: ["Create sum.js"], criteria: ["sum(2, 2) returns 4"] };
-    return { tool: "submit_plan", input };
+    return { tool: "submit_plan", input: plan };
   }
   if (/Do the work, then call submit_work/.test(last) || (program === "claude" && isAfter(program))) {
     const input = { file_path: `${dir}/sum.js`, content: `// ${numReviews}\nexports.sum = (a, b) => a + b;\n` };

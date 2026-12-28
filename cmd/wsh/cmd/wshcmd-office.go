@@ -32,7 +32,7 @@ var officeFlagRole string
 var officeFlagLead bool
 var officeFlagEdit bool
 
-var officeOptionalProps = []string{"set", "remove", "keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open"}
+var officeOptionalProps = []string{"testcmd", "setupcmd", "set", "remove", "keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -229,7 +229,7 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 	case canEdit:
 		tools = append(tools, makeOfficeTool("submit_work", "Report that your work is ready to be joined, tested and reviewed.", false, map[string]any{
 			"summary": str("In short English: what you changed and where, what you checked, and what you could not do"),
-			"keep":    list("Only when your task lists files left out of the delivery: the ones that belong to your work"),
+			"keep":    list("Only for files of your work that the office would leave out: the ones your task lists as left out, and results in a place that .gitignore names, such as a rendered video"),
 		}))
 	case isMain:
 		planProps := map[string]any{
@@ -239,6 +239,8 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 			"skip":     list("Ids of the teammates with nothing to do in this goal. They won't be called"),
 			"decision": str("Only if the plan depends on a technical choice that is expensive to undo: the question for the CTO, with the options"),
 		}
+		planProps["testcmd"] = str("Only when your task says there is no test command: the one that the team will create")
+		planProps["setupcmd"] = str("Only together with testcmd: what has to run before it, such as npm install")
 		maps.Copy(planProps, partProps)
 		planProps["callmanager"] = map[string]any{"type": "boolean", "description": "Only when your task mentions it"}
 		tools = append(tools, opinionTool(), makeOfficeTool("suggest_team", "Say who this goal needs besides the ones who are always there.", false, map[string]any{

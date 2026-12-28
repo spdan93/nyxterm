@@ -19,6 +19,7 @@ import { isCore, isOnCall } from "./office-util";
 
 const SlowRpcTimeoutMs = 30000;
 const ModelsRpcTimeoutMs = 60000;
+const StorageRpcTimeoutMs = 5 * 60000;
 const ProjectInfoDebounceMs = 400;
 const SaveTeamDebounceMs = 800;
 
@@ -84,6 +85,7 @@ export class OfficeViewModel implements ViewModel {
     messageAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     selectedAtom: jotai.PrimitiveAtom<string> = jotai.atom("planner");
     busyAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
+    storageAtom: jotai.PrimitiveAtom<OfficeStorage> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeStorage>;
     diagnosticsAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     errorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     diffAtom: jotai.PrimitiveAtom<string> = jotai.atom(null) as jotai.PrimitiveAtom<string>;
@@ -413,6 +415,28 @@ export class OfficeViewModel implements ViewModel {
                     timeout: SlowRpcTimeoutMs,
                 });
                 globalStore.set(this.diagnosticsAtom, path);
+            })
+        );
+    }
+
+    loadStorage() {
+        fireAndForget(async () => {
+            globalStore.set(
+                this.storageAtom,
+                await RpcApi.OfficeStorageCommand(TabRpcClient, { timeout: StorageRpcTimeoutMs })
+            );
+        });
+    }
+
+    cleanStorage(ids: string[], withWork: string[]) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const storage = await RpcApi.OfficeCleanCommand(
+                    TabRpcClient,
+                    { ids, withwork: withWork },
+                    { timeout: StorageRpcTimeoutMs }
+                );
+                globalStore.set(this.storageAtom, storage);
             })
         );
     }

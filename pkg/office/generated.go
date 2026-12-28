@@ -4,11 +4,9 @@
 package office
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
-	"os"
-	"os/exec"
 	"path"
 	"slices"
 	"strings"
@@ -43,36 +41,42 @@ func isGenerated(run *wshrpc.OfficeRun, name string) bool {
 	})
 }
 
-func runGitInput(ctx context.Context, dir string, input string, args ...string) error {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	cmd.Stdin = strings.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	cmd.WaitDelay = killWaitDelay
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("git %s: %w: %s", args[0], err, tailText(strings.TrimSpace(stderr.String()), 2000))
-	}
-	return nil
-}
-
-// stageWork stages everything except what the commands created. The list goes through stdin because it can be longer
-// than a command line may be.
-func stageWork(ctx context.Context, run *wshrpc.OfficeRun) error {
-	placed := envPlaces.list(run.Worktree)
-	if len(run.Generated)+len(placed) == 0 {
-		_, err := runGit(ctx, run.Worktree, "add", "-A")
-		return err
-	}
+// makeExcludes is the list for "git add" with everything except these. A name that starts with **/ is a pattern.
+func makeExcludes(names []string) []string {
 	specs := []string{":(top)"}
-	for _, item := range slices.Concat(run.Generated, placed) {
+	for _, item := range names {
 		if strings.HasPrefix(item, "**/") {
 			specs = append(specs, ":(top,exclude,glob)"+item+"/**", ":(top,exclude,glob)"+item)
 			continue
 		}
 		specs = append(specs, ":(top,exclude,literal)"+item)
 	}
-	return runGitInput(ctx, run.Worktree, strings.Join(specs, "\x00"), "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul")
+	return specs
+}
+
+// stageWork stages everything except what the commands created. The list goes through stdin because it can be longer
+// than a command line may be.
+func stageWork(ctx context.Context, run *wshrpc.OfficeRun) error {
+	large, err := findLarge(ctx, run)
+	if err != nil {
+		return err
+	}
+	specs := makeExcludes(dropIgnored(ctx, run.Worktree, nil, run.Generated, envPlaces.list(run.Worktree), large, run.Submodules))
+	_, err = runGitWith(ctx, run.Worktree, nil, strings.Join(specs, "\x00"), "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul")
+	return err
+}
+
+// dropIgnored leaves out what .gitignore names anyway. "git add" fails when such a path is mentioned, even to exclude it.
+func dropIgnored(ctx context.Context, dir string, env []string, lists ...[]string) []string {
+	names := slices.Concat(lists...)
+	literal := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return strings.HasPrefix(name, "**/") })
+	if len(literal) == 0 {
+		return names
+	}
+	// it ends with an error when nothing is ignored
+	out, _ := runGitWith(ctx, dir, env, strings.Join(literal, "\x00")+"\x00", "check-ignore", "-z", "--stdin")
+	ignored := splitGitList(out)
+	return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(ignored, name) })
 }
 
 func listGitFiles(ctx context.Context, dir string, args ...string) ([]string, error) {
@@ -84,7 +88,7 @@ func listGitFiles(ctx context.Context, dir string, args ...string) ([]string, er
 }
 
 // findPackageDirs returns the patterns of the folders, and of the files with passwords, that this project doesn't keep in Git.
-func findPackageDirs(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
+func findPackageDirs(ctx context.Context, run *wshrpc.OfficeRun, env []string) ([]string, error) {
 	names := slices.Concat(packageDirs, officeguard.EnvNames)
 	for _, file := range findEnvFiles(run.Dir) {
 		if name := path.Base(file); !slices.Contains(names, name) {
@@ -95,10 +99,11 @@ func findPackageDirs(ctx context.Context, run *wshrpc.OfficeRun) ([]string, erro
 	for _, name := range names {
 		args = append(args, ":(top,glob)"+dirPattern(name)+"/**", ":(top,glob)"+dirPattern(name))
 	}
-	files, err := listGitFiles(ctx, run.Worktree, args...)
+	out, err := runGitWith(ctx, run.Worktree, env, "", args...)
 	if err != nil {
 		return nil, err
 	}
+	files := splitGitList(out)
 	inGit := make(map[string]bool)
 	for _, file := range files {
 		for _, word := range strings.Split(file, "/") {
@@ -121,7 +126,7 @@ func listNewFiles(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) 
 	}
 	var rtn []string
 	for _, name := range names {
-		if name = strings.TrimSuffix(name, "/"); !isGenerated(run, name) {
+		if name = strings.TrimSuffix(name, "/"); !isGenerated(run, name) && getLarge(run.Large, name) == nil {
 			rtn = append(rtn, name)
 		}
 	}
@@ -141,7 +146,7 @@ func leaveOut(ctx context.Context, run *wshrpc.OfficeRun, restore bool) (added [
 		return nil, nil, err
 	}
 	if restore && len(changed) > 0 {
-		if err := runGitInput(ctx, run.Worktree, strings.Join(changed, "\x00"), "checkout-index", "-f", "-z", "--stdin"); err != nil {
+		if _, err := runGitWith(ctx, run.Worktree, nil, strings.Join(changed, "\x00"), "checkout-index", "-f", "-z", "--stdin"); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -187,7 +192,22 @@ func makeGeneratedSection(run *wshrpc.OfficeRun) []string {
 	return []string{fmt.Sprintf("# Not part of the delivery\nThe setup or test command created these, so the office leaves them out: %s.\nIf your work really includes one of them, name it in \"keep\" of submit_work.", shortList(names))}
 }
 
-// settleTree returns the tree to deliver after an agent who only looks at the work was busy. New files came from what
+// workId stands for everything that is delivered, also what isn't in Git.
+func workId(tree string, large []*wshrpc.OfficeLargeFile) string {
+	var parts []string
+	for _, file := range large {
+		if file.Hash != file.Base {
+			parts = append(parts, file.Path+"\x00"+file.Hash)
+		}
+	}
+	if len(parts) == 0 {
+		return tree
+	}
+	slices.Sort(parts)
+	return fmt.Sprintf("%s+%x", tree, sha256.Sum256([]byte(strings.Join(parts, "\x00"))))
+}
+
+// settleTree returns the id of the work to deliver after an agent who only looks at the work was busy. New files came from what
 // it ran and are left out.
 func (rs *runState) settleTree(ctx context.Context) (string, error) {
 	run := rs.snapshot()
@@ -195,23 +215,28 @@ func (rs *runState) settleTree(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if staged != run.TestedTree {
-		return snapshotTree(ctx, run)
-	}
-	added, _, err := leaveOut(ctx, run, false)
-	if err != nil {
-		return "", err
-	}
-	if len(added) > 0 {
-		err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-			addGenerated(run, added)
-			return nil, nil
-		})
+	if staged == run.TestedTree {
+		added, _, err := leaveOut(ctx, run, false)
 		if err != nil {
 			return "", err
 		}
+		if len(added) > 0 {
+			err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+				addGenerated(run, added)
+				return nil, nil
+			})
+			if err != nil {
+				return "", err
+			}
+		}
 	}
-	return snapshotTree(ctx, rs.snapshot())
+	run = rs.snapshot()
+	tree, err := snapshotTree(ctx, run)
+	if err != nil {
+		return "", err
+	}
+	large, err := readLarge(ctx, run)
+	return workId(tree, large), err
 }
 
 // retest starts the tests over because files changed after them. It only does so a few times in a row: something that

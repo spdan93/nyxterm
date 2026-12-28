@@ -71,7 +71,7 @@ func (rs *runState) enterPreparing(run *wshrpc.OfficeRun) effect {
 // tidyStart leaves the copy as the project is in Git, whatever the setup and the first tests did to it.
 func (rs *runState) tidyStart(ctx context.Context) error {
 	run := rs.snapshot()
-	packages, err := findPackageDirs(ctx, run)
+	packages, err := findPackageDirs(ctx, run, nil)
 	if err != nil {
 		return err
 	}
@@ -89,13 +89,26 @@ func (rs *runState) tidyStart(ctx context.Context) error {
 }
 
 func (rs *runState) prepare(epoch int) {
-	run := rs.snapshot()
 	ctx := rs.getStageCtx()
+	if err := rs.startBase(ctx); err != nil {
+		rs.interrupt(epoch, fmt.Sprintf("Couldn't read the project folder: %v", err))
+		return
+	}
+	if !rs.isCurrent(epoch) {
+		return
+	}
+	run := rs.snapshot()
 	if _, err := rs.claimWorktree(ctx); err != nil {
 		rs.interrupt(epoch, fmt.Sprintf("Couldn't create the separate copy of the project: %v", err))
 		return
 	}
 	dropLeftEnv(ctx, run.Worktree)
+	submodules := listSubmodules(ctx, run.Worktree)
+	missing, err := fillCopy(ctx, run)
+	if err != nil {
+		rs.interrupt(epoch, fmt.Sprintf("Couldn't create the separate copy of the project: %v", err))
+		return
+	}
 	if run.SetupCmd != "" {
 		result := runInProject(ctx, run, run.SetupCmd, setupTimeout)
 		if !result.Passed {
@@ -117,8 +130,12 @@ func (rs *runState) prepare(epoch int) {
 	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.Tests = nil
 		run.Feedback = ""
+		run.Submodules = submodules
+		if len(missing) > 0 {
+			addLog(run, fromOffice, logBad, fmt.Sprintf("These submodules are empty in the team's copy, because your folder doesn't have them either: %s.", shortList(missing)))
+		}
 		if baseline == nil {
-			addLog(run, fromOffice, logBad, "There is no test command, so only the reviewer will check this work.")
+			addLog(run, fromOffice, "", "There is no test command yet. The plan can bring one, and without it only the reviewer checks this work.")
 		} else {
 			run.Tests = []*wshrpc.OfficeTestResult{baseline}
 			if baseline.Passed {
@@ -209,16 +226,29 @@ func (rs *runState) runTests(epoch int) {
 	ctx := rs.getStageCtx()
 	var result *wshrpc.OfficeTestResult
 	var added, changed []string
+	touched := findTouchedSubmodules(ctx, run)
 	// before the tests, so that what they write isn't taken for the team's work
 	tree, err := snapshotTree(ctx, run)
 	if err == nil && run.TestCmd != "" {
-		result = runInProject(ctx, run, run.TestCmd, testTimeout)
+		if run.Plan != nil && run.Plan.SetupCmd != "" {
+			// the team only creates what this installs, so it couldn't run at the start
+			result = runInProject(ctx, run, run.Plan.SetupCmd, setupTimeout)
+		}
+		if result == nil || result.Passed {
+			result = runInProject(ctx, run, run.TestCmd, testTimeout)
+		}
 		result.Attempt = run.Attempt
 		added, changed, err = leaveOut(context.Background(), run, true)
 	}
 	var stat string
 	if err == nil {
 		stat, err = diffStat(ctx, run, tree)
+	}
+	var large []*wshrpc.OfficeLargeFile
+	if err == nil {
+		work := *run
+		work.Generated = append(slices.Clone(run.Generated), added...)
+		large, err = readLarge(context.Background(), &work)
 	}
 	var findings []*wshrpc.OfficeFinding
 	var leaks []string
@@ -233,6 +263,10 @@ func (rs *runState) runTests(epoch int) {
 		addGenerated(run, added)
 		logRestored(run, changed)
 		run.TestedTree = tree
+		run.Large = large
+		if len(touched) > 0 {
+			addLog(run, fromOffice, logBad, fmt.Sprintf("The team changed files in submodules, which aren't delivered: %s.", shortList(touched)))
+		}
 		run.DiffStat = stat
 		run.Findings = findings
 		if len(leaks) > 0 {
@@ -253,7 +287,7 @@ func (rs *runState) runTests(epoch int) {
 				addLog(run, fromOffice, logGood, "Tests passed.")
 			}
 		}
-		if stat == "" {
+		if stat == "" && len(changedLarge(run)) == 0 {
 			return rs.enterCorrection(run, "Nothing was changed", "There are no changes in the project folder. Make sure you edit the files in your current folder."), nil
 		}
 		return rs.enterReviewing(run), nil
@@ -280,7 +314,7 @@ func (rs *runState) applyReview(run *wshrpc.OfficeRun, review *wshrpc.OfficeRevi
 		}
 		return rs.enterCorrection(run, objection, formatReview(review))
 	}
-	if tree != run.TestedTree {
+	if tree != workId(run.TestedTree, run.Large) {
 		return rs.retest(run, "Files changed after the tests, so I'm running them again.")
 	}
 	return rs.enterChecks(run)
@@ -298,7 +332,7 @@ func (rs *runState) deliver(epoch int) {
 	ctx := context.Background()
 	tree, err := rs.settleTree(ctx)
 	run := rs.snapshot()
-	if err == nil && tree != run.TestedTree && !run.AsItIs {
+	if err == nil && tree != workId(run.TestedTree, run.Large) && !run.AsItIs {
 		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 			return rs.retest(run, "Files changed after the tests, so I'm testing and reviewing again before delivering."), nil
 		})
@@ -321,8 +355,20 @@ func (rs *runState) deliver(epoch int) {
 		run.Commit = commit
 		rs.setStage(run, wshrpc.OfficeStage_Done)
 		run.Turns = nil
+		run.MergeParent = ""
+		rememberPlanCommands(run)
 		addLog(run, fromOffice, logGood, fmt.Sprintf("Delivered on branch %s.", run.Branch))
-		return rs.stopAgents(run), nil
+		stop := rs.stopAgents(run)
+		if run.Pr != nil && run.Pr.Remote != "" && run.Pr.State != wshrpc.OfficePr_Merged && run.Pr.State != wshrpc.OfficePr_Closed {
+			run.Pr.State = wshrpc.OfficePr_Busy
+			return joinEffects(stop, func(epoch int) { rs.updatePr(context.Background()) }), nil
+		}
+		if run.BaseHead == "" {
+			// there is no branch to merge into, so the folder is the only place for the work
+			bring, err := rs.startBring(run)
+			return joinEffects(stop, bring), err
+		}
+		return stop, nil
 	})
 }
 
@@ -486,8 +532,16 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		return rs.startWaiting(run), nil
 	case (action == wshrpc.OfficeAction_Allow || action == wshrpc.OfficeAction_Deny) && data.AskId != "":
 		return nil, rs.answerEnv(run, data)
+	case action == wshrpc.OfficeAction_Bring:
+		return rs.startBring(run)
+	case action == wshrpc.OfficeAction_OpenPr:
+		return rs.startPr(run)
 	case overLimit(run) && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
 		return nil, fmt.Errorf("this goal reached its cost limit. Raise the limit to go on")
+	case action == wshrpc.OfficeAction_CatchUp:
+		return rs.startCatchUp(run)
+	case action == wshrpc.OfficeAction_FixChecks:
+		return rs.startFixingChecks(run)
 	case action == wshrpc.OfficeAction_Resume:
 		return rs.resume(run, data.Engine, model)
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
@@ -498,6 +552,7 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 			runEffect(rs.stopAgent(run, wshrpc.OfficeRole_Planner), rs.epoch)
 		}
 		run.Feedback = text
+		takePlanCommands(run, data)
 		if run.Plan.Coordinator != "" {
 			rs.joinTeam(run, run.Plan.Coordinator)
 		}
@@ -578,7 +633,7 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
-	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait}, data.Action) && data.AskId == ""
+	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait, wshrpc.OfficeAction_Bring}, data.Action) && data.AskId == ""
 	if usesFolder {
 		if err := mgr.checkFree(rs.snapshot()); err != nil {
 			return nil, err
@@ -651,6 +706,8 @@ type toolArgs struct {
 	Skip     []string              `json:"skip"`
 	Keep     []string              `json:"keep"`
 	Decision string                `json:"decision"`
+	TestCmd  string                `json:"testcmd"`
+	SetupCmd string                `json:"setupcmd"`
 	Verdict  string                `json:"verdict"`
 	Notes    []string              `json:"notes"`
 	Document string                `json:"document"`
@@ -834,6 +891,9 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 			Skip: findSkipped(run, args.Skip), Decision: strings.TrimSpace(args.Decision)}
 		if len(plan.Tasks) == 0 || len(plan.Criteria) == 0 {
 			return "", nil, fmt.Errorf("tasks and criteria each need at least one item")
+		}
+		if run.TestCmd == "" {
+			plan.TestCmd, plan.SetupCmd = firstLine(args.TestCmd, maxCommandLen), firstLine(args.SetupCmd, maxCommandLen)
 		}
 		run.Plan, run.Parts = plan, nil
 		if err := askForParts(run, agentId, args); err != nil {

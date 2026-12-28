@@ -7,10 +7,6 @@ import type { Texts } from "./i18n";
 // are shown, so a saved goal follows the language too. office.test.ts fails when one of them changes in the Go code.
 export const OfficeServerTexts: Texts = {
     // progress
-    "There is no test command, so only the reviewer will check this work.": {
-        pt: "Não há comando de teste, então só a revisão vai conferir este trabalho.",
-        es: "No hay comando de pruebas, así que solo la revisión comprobará este trabajo.",
-    },
     "The tests pass before any change.": {
         pt: "Os testes passam antes de qualquer mudança.",
         es: "Las pruebas pasan antes de cualquier cambio.",
@@ -179,14 +175,6 @@ export const OfficeServerTexts: Texts = {
         es: "Escribe la ruta completa de la carpeta de un proyecto.",
     },
     "This folder doesn't exist.": { pt: "Esta pasta não existe.", es: "Esta carpeta no existe." },
-    "This folder isn't a Git repository. The office needs Git to work on a separate copy.": {
-        pt: "Esta pasta não é um repositório Git. O escritório precisa do Git para trabalhar em uma cópia separada.",
-        es: "Esta carpeta no es un repositorio Git. La oficina necesita Git para trabajar en una copia separada.",
-    },
-    "This repository has no commits yet.": {
-        pt: "Este repositório ainda não tem commits.",
-        es: "Este repositorio aún no tiene commits.",
-    },
 
     // answers to a request that can't be done
     "this office is already working on something": {
@@ -626,4 +614,130 @@ export const OfficeServerTexts: Texts = {
     "Allowed: {0}": { pt: "Permitido: {0}", es: "Permitido: {0}" },
     "Not allowed: {0}": { pt: "Não permitido: {0}", es: "No permitido: {0}" },
     "fill in {0} first": { pt: "preencha {0} primeiro", es: "completa {0} primero" },
+    "I turned Git on in this folder, because the office needs it. Your files stay as they are.": {
+        pt: "Liguei o Git nesta pasta, porque o escritório precisa dele. Seus arquivos ficam como estão.",
+        es: "Activé Git en esta carpeta, porque la oficina lo necesita. Tus archivos quedan como están.",
+    },
+    "The team starts from your files as they are now, with the changes that have no commit yet.": {
+        pt: "A equipe parte dos seus arquivos como estão agora, com as mudanças ainda sem commit.",
+        es: "El equipo parte de tus archivos como están ahora, con los cambios aún sin commit.",
+    },
+    "Couldn't bring the work into your folder: {0}": {
+        pt: "Não consegui trazer o trabalho para a sua pasta: {0}",
+        es: "No pude traer el trabajo a tu carpeta: {0}",
+    },
+    "You and the team changed the same lines, so I left your folder as it was: {0}.": {
+        pt: "Você e a equipe mudaram as mesmas linhas, então deixei sua pasta como estava: {0}.",
+        es: "Tú y el equipo cambiaron las mismas líneas, así que dejé tu carpeta como estaba: {0}.",
+    },
+    "The work is in your folder, as changes without a commit.": {
+        pt: "O trabalho está na sua pasta, como mudanças sem commit.",
+        es: "El trabajo está en tu carpeta, como cambios sin commit.",
+    },
+    "Put the work on top of my latest changes and test it again.": {
+        pt: "Coloque o trabalho em cima das minhas mudanças mais recentes e teste de novo.",
+        es: "Pon el trabajo encima de mis últimos cambios y pruébalo de nuevo.",
+    },
+    "Couldn't put the work on top of your changes: {0}": {
+        pt: "Não consegui colocar o trabalho em cima das suas mudanças: {0}",
+        es: "No pude poner el trabajo encima de tus cambios: {0}",
+    },
+    "The work is on top of your latest changes.": {
+        pt: "O trabalho está em cima das suas mudanças mais recentes.",
+        es: "El trabajo está encima de tus últimos cambios.",
+    },
+    "You and the team changed the same lines, so {0} puts them together: {1}.": {
+        pt: "Você e a equipe mudaram as mesmas linhas, então {0} vai juntar tudo: {1}.",
+        es: "Tú y el equipo cambiaron las mismas líneas, así que {0} las une: {1}.",
+    },
+    "Couldn't read the project folder: {0}": {
+        pt: "Não consegui ler a pasta do projeto: {0}",
+        es: "No pude leer la carpeta del proyecto: {0}",
+    },
+    "These submodules are empty in the team's copy, because your folder doesn't have them either: {0}.": {
+        pt: "Estes submódulos estão vazios na cópia da equipe, porque sua pasta também não tem o conteúdo deles: {0}.",
+        es: "Estos submódulos están vacíos en la copia del equipo, porque tu carpeta tampoco los tiene: {0}.",
+    },
+    "There is no test command yet. The plan can bring one, and without it only the reviewer checks this work.": {
+        pt: "Ainda não há comando de teste. O plano pode trazer um, e sem ele só a revisão confere este trabalho.",
+        es: "Aún no hay comando de pruebas. El plan puede traer uno, y sin él solo la revisión comprueba este trabajo.",
+    },
+    "The team changed files in submodules, which aren't delivered: {0}.": {
+        pt: "A equipe mudou arquivos em submódulos, que não entram na entrega: {0}.",
+        es: "El equipo cambió archivos en submódulos, que no se entregan: {0}.",
+    },
+    "Open a pull request.": { pt: "Abra um pull request.", es: "Abre un pull request." },
+    "Couldn't open the pull request: {0}": {
+        pt: "Não consegui abrir o pull request: {0}",
+        es: "No pude abrir el pull request: {0}",
+    },
+    "The pull request is open: {0}": { pt: "O pull request está aberto: {0}", es: "El pull request está abierto: {0}" },
+    "The branch {0} is on the server. Open the pull request there.": {
+        pt: "A branch {0} está no servidor. Abra o pull request por lá.",
+        es: "La rama {0} está en el servidor. Abre el pull request allí.",
+    },
+    "The pull request has the new version.": {
+        pt: "O pull request tem a versão nova.",
+        es: "El pull request tiene la nueva versión.",
+    },
+    "The pull request was merged.": { pt: "O merge do pull request foi feito.", es: "El pull request fue fusionado." },
+    "The pull request was closed without merging.": {
+        pt: "O pull request foi fechado sem merge.",
+        es: "El pull request se cerró sin merge.",
+    },
+    "The pull request has conflicts with its target branch.": {
+        pt: "O pull request tem conflitos com a branch de destino.",
+        es: "El pull request tiene conflictos con su rama de destino.",
+    },
+    "The checks of the pull request passed.": {
+        pt: "As verificações do pull request passaram.",
+        es: "Las comprobaciones del pull request pasaron.",
+    },
+    "Checks of the pull request failed: {0}.": {
+        pt: "Verificações do pull request falharam: {0}.",
+        es: "Fallaron comprobaciones del pull request: {0}.",
+    },
+    "Fix the checks that failed.": {
+        pt: "Corrija as verificações que falharam.",
+        es: "Arregla las comprobaciones que fallaron.",
+    },
+    "Choose a folder for the project, not the one with everything on this computer.": {
+        pt: "Escolha uma pasta para o projeto, não a que tem tudo deste computador.",
+        es: "Elige una carpeta para el proyecto, no la que tiene todo de este equipo.",
+    },
+    "Git isn't installed on this computer. The office needs it to work on a separate copy.": {
+        pt: "O Git não está instalado neste computador. O escritório precisa dele para trabalhar em uma cópia separada.",
+        es: "Git no está instalado en este equipo. La oficina lo necesita para trabajar en una copia separada.",
+    },
+    "This project is in the middle of a merge. Finish it first.": {
+        pt: "Este projeto está no meio de um merge. Termine o merge primeiro.",
+        es: "Este proyecto está en medio de un merge. Termínalo primero.",
+    },
+    "approve the delivery first": { pt: "aprove a entrega primeiro", es: "aprueba la entrega primero" },
+    "the office is still busy with the delivery": {
+        pt: "o escritório ainda está cuidando da entrega",
+        es: "la oficina todavía está ocupada con la entrega",
+    },
+    "this project has no commit yet. Bring the work into your folder and make the first commit": {
+        pt: "este projeto ainda não tem commit. Traga o trabalho para a sua pasta e faça o primeiro commit",
+        es: "este proyecto aún no tiene commits. Trae el trabajo a tu carpeta y haz el primer commit",
+    },
+    "this project has no remote repository, such as GitHub": {
+        pt: "este projeto não tem repositório remoto, como o GitHub",
+        es: "este proyecto no tiene repositorio remoto, como GitHub",
+    },
+    "files in the folder kept changing": {
+        pt: "os arquivos da pasta não pararam de mudar",
+        es: "los archivos de la carpeta no dejaron de cambiar",
+    },
+    "the work builds on changes of yours that have no commit yet, in {0}. Commit them, put the work on top of them and try again":
+        {
+            pt: "o trabalho depende de mudanças suas ainda sem commit, em {0}. Faça o commit delas, coloque o trabalho em cima e tente de novo",
+            es: "el trabajo depende de cambios tuyos aún sin commit, en {0}. Haz commit de ellos, pon el trabajo encima e inténtalo de nuevo",
+        },
+    "{0} has work that you don't have yet": {
+        pt: "{0} tem trabalho que você ainda não tem",
+        es: "{0} tiene trabajo que aún no tienes",
+    },
+    "{0} is in use": { pt: "{0} está em uso", es: "{0} está en uso" },
 };
