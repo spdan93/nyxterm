@@ -8,6 +8,7 @@ import "context"
 
 const (
 	OfficeStage_Preparing    = "preparing"
+	OfficeStage_Baseline     = "baseline"     // the tests failed before any work, and the user decides what to do
 	OfficeStage_Choosing     = "choosing"     // the main agent looks at who the goal needs
 	OfficeStage_TeamApproval = "teamapproval" // the user decides about the team that was suggested
 	OfficeStage_Planning     = "planning"
@@ -96,6 +97,13 @@ const (
 	OfficeFallback_Ask  = "ask" // stop and ask the user
 )
 
+// what to do about tests that failed before the work
+const (
+	OfficeOldFailures_Ask     = ""
+	OfficeOldFailures_Fix     = "fix"     // passing tests are part of the goal
+	OfficeOldFailures_Compare = "compare" // the reviewer only looks for new failures
+)
+
 const (
 	OfficeAgentStatus_Offline  = "offline"
 	OfficeAgentStatus_Starting = "starting"
@@ -114,6 +122,7 @@ const (
 	OfficeAction_Resume   = "resume"
 	OfficeAction_Cancel   = "cancel"
 	OfficeAction_Stop     = "stop"     // closes every agent now and keeps the goal where it is
+	OfficeAction_Wait     = "wait"     // gives an agent that takes long more time
 	OfficeAction_Lobby    = "lobby"    // stops, and puts the goal away so that the office is free
 	OfficeAction_SetLimit = "setlimit" // only changes the cost limit or how many agents work at once
 )
@@ -132,6 +141,7 @@ type WshRpcOfficeInterface interface {
 	OfficeActionCommand(ctx context.Context, data CommandOfficeActionData) (*OfficeRun, error)
 	OfficeGoalsCommand(ctx context.Context, blockId string) ([]*OfficeGoal, error)
 	OfficeOpenGoalCommand(ctx context.Context, data CommandOfficeOpenGoalData) (*OfficeRun, error)
+	OfficeDiagnosticsCommand(ctx context.Context, runId string) (string, error)
 	OfficeDiffCommand(ctx context.Context, runId string) (string, error)
 	OfficeToolCommand(ctx context.Context, data CommandOfficeToolData) (string, error)
 	OfficeHookCommand(ctx context.Context, data CommandOfficeHookData) (string, error)
@@ -146,25 +156,27 @@ type CommandOfficeSaveTeamData struct {
 }
 
 type OfficeProjectInfo struct {
-	IsRepo   bool             `json:"isrepo"`
-	Root     string           `json:"root,omitempty"`
-	Branch   string           `json:"branch,omitempty"`
-	Dirty    bool             `json:"dirty,omitempty"`
-	TestCmd  string           `json:"testcmd,omitempty"`
-	SetupCmd string           `json:"setupcmd,omitempty"`
-	Rules    string           `json:"rules,omitempty"` // what the user wants every team to know about this project
-	Engines  map[string]bool  `json:"engines,omitempty"`
-	Team     []*OfficeAgent   `json:"team"` // everyone, also who is out of the team
-	Profiles []*OfficeProfile `json:"profiles"`
+	IsRepo   bool                      `json:"isrepo"`
+	Root     string                    `json:"root,omitempty"`
+	Branch   string                    `json:"branch,omitempty"`
+	Dirty    bool                      `json:"dirty,omitempty"`
+	TestCmd  string                    `json:"testcmd,omitempty"`
+	SetupCmd string                    `json:"setupcmd,omitempty"`
+	Rules    string                    `json:"rules,omitempty"` // what the user wants every team to know about this project
+	Engines  map[string]bool           `json:"engines,omitempty"`
+	Programs map[string]*OfficeProgram `json:"programs,omitempty"` // the installed ones
+	Team     []*OfficeAgent            `json:"team"`               // everyone, also who is out of the team
+	Profiles []*OfficeProfile          `json:"profiles"`
 	// what to suggest for the user's own agents, by program
 	CustomModels map[string]*OfficeModelChoice `json:"custommodels,omitempty"`
 	// the user's last choice. Autonomous mode isn't here on purpose: it is chosen again for each goal.
-	CostLimit  float64 `json:"costlimit"`
-	MaxActive  int     `json:"maxactive"` // 0 for automatic
-	Fallback   string  `json:"fallback,omitempty"`
-	OwnTeam    bool    `json:"ownteam,omitempty"` // the user picks the team instead of the main agent
-	AutoActive int     `json:"autoactive"`        // what automatic means on this computer
-	Error      string  `json:"error,omitempty"`
+	CostLimit   float64 `json:"costlimit"`
+	MaxActive   int     `json:"maxactive"` // 0 for automatic
+	Fallback    string  `json:"fallback,omitempty"`
+	OldFailures string  `json:"oldfailures,omitempty"`
+	OwnTeam     bool    `json:"ownteam,omitempty"` // the user picks the team instead of the main agent
+	AutoActive  int     `json:"autoactive"`        // what automatic means on this computer
+	Error       string  `json:"error,omitempty"`
 }
 
 type OfficeModelChoice struct {
@@ -181,6 +193,7 @@ type OfficeGoal struct {
 	HasQuestion bool    `json:"hasquestion,omitempty"`
 	CostUsd     float64 `json:"costusd"`
 	UpdatedTs   int64   `json:"updatedts"`
+	Error       string  `json:"error,omitempty"` // why it can't be opened
 }
 
 type CommandOfficeOpenGoalData struct {
@@ -204,6 +217,13 @@ type OfficeEngineModels struct {
 	Error        string         `json:"error,omitempty"`
 }
 
+// OfficeProgram is one of the command line programs that the agents run in.
+type OfficeProgram struct {
+	Version string `json:"version,omitempty"`
+	Tested  string `json:"tested"`          // the last version that the office was tested with
+	Newer   bool   `json:"newer,omitempty"` // than the tested one
+}
+
 type OfficeModels struct {
 	UpdatedTs int64                          `json:"updatedts,omitempty"`
 	Engines   map[string]*OfficeEngineModels `json:"engines"`
@@ -225,6 +245,8 @@ type CommandOfficeStartData struct {
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
 	MaxActive  int     `json:"maxactive,omitempty"` // agents working at once, 0 for automatic
 	Fallback   string  `json:"fallback,omitempty"`  // a program or OfficeFallback_*
+	// OfficeOldFailures_*
+	OldFailures string `json:"oldfailures,omitempty"`
 }
 
 type CommandOfficeActionData struct {
@@ -344,6 +366,8 @@ type OfficeTurn struct {
 	Waiting bool   `json:"waiting,omitempty"` // for a free place, because too many are working
 	Problem string `json:"problem,omitempty"` // why this agent stopped, empty while it works
 	Reason  string `json:"reason,omitempty"`  // what the leader was called for
+	SinceMs int64  `json:"sincems,omitempty"` // activems when it started, or when its work last moved
+	Waits   int    `json:"waits,omitempty"`   // how often the user gave it more time
 }
 
 // OfficeSuggestion is the team that the main agent thinks the goal needs, besides the ones who are always there.
@@ -454,6 +478,12 @@ type OfficeQuestion struct {
 	Text    string `json:"text"`
 }
 
+// OfficeConcern is something the user should look at while the work goes on.
+type OfficeConcern struct {
+	AgentId string `json:"agentid"`
+	Text    string `json:"text"`
+}
+
 type OfficeLogEntry struct {
 	Ts   int64  `json:"ts"`
 	From string `json:"from"` // agent id, "office" or "user"
@@ -466,6 +496,7 @@ type OfficeLogEntry struct {
 }
 
 type OfficeRun struct {
+	Version     int                 `json:"version,omitempty"` // of this format
 	RunId       string              `json:"runid"`
 	BlockId     string              `json:"blockid"`
 	TabId       string              `json:"tabid"`
@@ -513,6 +544,11 @@ type OfficeRun struct {
 	Tests       []*OfficeTestResult `json:"tests,omitempty"`
 	Reviews     []*OfficeReview     `json:"reviews,omitempty"`
 	Questions   []*OfficeQuestion   `json:"questions,omitempty"`
+	Concern     *OfficeConcern      `json:"concern,omitempty"`
+	Generated   []string            `json:"generated,omitempty"` // left out of the work, because a command created them
+	OldFailures string              `json:"oldfailures,omitempty"`
+	Retests     int                 `json:"retests,omitempty"` // in a row, because files changed after the tests
+	AsItIs      bool                `json:"asitis,omitempty"`  // the user accepted it although something was wrong
 	Findings    []*OfficeFinding    `json:"findings,omitempty"`
 	DiffStat    string              `json:"diffstat,omitempty"`
 	Commit      string              `json:"commit,omitempty"`

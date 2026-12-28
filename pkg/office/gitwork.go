@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shirou/gopsutil/v4/process"
 	"github.com/spdan93/nyxterm/pkg/wavebase"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
@@ -84,6 +85,22 @@ func (tb *tailBuffer) text() string {
 	return tailText(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")), maxOutputTail)
 }
 
+// runOwned notes the command while it runs, so that nothing of it survives a crash of the app.
+func runOwned(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	owner := fmt.Sprintf("command %d", cmd.Process.Pid)
+	if startTs, err := (&process.Process{Pid: int32(cmd.Process.Pid)}).CreateTime(); err == nil {
+		procBook.setOwned(owner, map[int32]int64{int32(cmd.Process.Pid): startTs})
+		defer procBook.setOwned(owner, nil)
+	}
+	return cmd.Wait()
+}
+
+// An interactive shell without a terminal says this before anything else, which looks like the reason of a failure.
+var shellNoiseRe = regexp.MustCompile(`(?m)^bash: (cannot set terminal process group .*|no job control in this shell)\r?\n`)
+
 func runUserCommand(ctx context.Context, dir string, cmdStr string, timeout time.Duration) *wshrpc.OfficeTestResult {
 	ctx, cancelFn := context.WithTimeout(ctx, timeout)
 	defer cancelFn()
@@ -96,14 +113,14 @@ func runUserCommand(ctx context.Context, dir string, cmdStr string, timeout time
 	cmd.WaitDelay = killWaitDelay
 	setupProcessGroup(cmd)
 	startTs := time.Now()
-	err := cmd.Run()
+	err := runOwned(cmd)
 	rtn := &wshrpc.OfficeTestResult{Passed: err == nil, DurationMs: time.Since(startTs).Milliseconds(), Output: output.text()}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		rtn.Output += fmt.Sprintf("\n[stopped after %s]", timeout)
 	} else if err != nil {
 		rtn.Output += fmt.Sprintf("\n[%v]", err)
 	}
-	rtn.Output = strings.TrimSpace(rtn.Output)
+	rtn.Output = strings.TrimSpace(shellNoiseRe.ReplaceAllString(rtn.Output, ""))
 	return rtn
 }
 
@@ -147,11 +164,11 @@ func prepareWorktree(ctx context.Context, run *wshrpc.OfficeRun) (bool, error) {
 		if curBranch == run.Branch {
 			return false, nil
 		}
-		status, err := gitLine(ctx, run.Worktree, "status", "--porcelain")
+		isDirty, err := hasUnsavedWork(ctx, run, curBranch)
 		if err != nil {
 			return false, err
 		}
-		if status != "" {
+		if isDirty {
 			return false, fmt.Errorf("the office folder %s has uncommitted changes from an earlier run on branch %s; commit or discard them there first", run.Worktree, curBranch)
 		}
 		_, err = runGit(ctx, run.Worktree, append([]string{"checkout"}, branchArgs...)...)
@@ -169,6 +186,23 @@ func prepareWorktree(ctx context.Context, run *wshrpc.OfficeRun) (bool, error) {
 	}
 	_, err := runGit(ctx, run.Dir, addArgs...)
 	return true, err
+}
+
+// hasUnsavedWork looks for changes that switching to another branch could lose. What commands created for the goal of
+// that branch isn't work.
+func hasUnsavedWork(ctx context.Context, run *wshrpc.OfficeRun, curBranch string) (bool, error) {
+	changed, err := gitLine(ctx, run.Worktree, "status", "--porcelain", "--untracked-files=no")
+	if err != nil || changed != "" {
+		return changed != "", err
+	}
+	owner := &wshrpc.OfficeRun{Worktree: run.Worktree}
+	for _, rs := range mgr.allRuns() {
+		if other := rs.snapshot(); strings.HasPrefix(curBranch, other.Branch) && other.Dir == run.Dir {
+			owner.Generated = append(owner.Generated, other.Generated...)
+		}
+	}
+	names, err := listNewFiles(ctx, owner)
+	return len(names) > 0, err
 }
 
 // claimWorktree gives the project's folder to this run. Unfinished files of another goal are first saved as a
@@ -233,7 +267,7 @@ func commitUnfinished(ctx context.Context, run *wshrpc.OfficeRun) (string, error
 func snapshotTree(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
 	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
 	defer cancelFn()
-	if _, err := runGit(ctx, run.Worktree, "add", "-A"); err != nil {
+	if err := stageWork(ctx, run); err != nil {
 		return "", err
 	}
 	return gitLine(ctx, run.Worktree, "write-tree")
@@ -268,14 +302,14 @@ func fullDiff(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
 func commitWork(ctx context.Context, run *wshrpc.OfficeRun, message string, skipHooks bool) (string, error) {
 	ctx, cancelFn := context.WithTimeout(ctx, commitTimeout)
 	defer cancelFn()
-	if _, err := runGit(ctx, run.Worktree, "add", "-A"); err != nil {
+	if err := stageWork(ctx, run); err != nil {
 		return "", err
 	}
-	status, err := gitLine(ctx, run.Worktree, "status", "--porcelain")
+	staged, err := gitLine(ctx, run.Worktree, "diff", "--cached", "--name-only", "--no-ext-diff")
 	if err != nil {
 		return "", err
 	}
-	if status != "" {
+	if staged != "" {
 		args := []string{"commit", "-q", "-m", message}
 		if skipHooks {
 			args = append(args, "--no-verify")

@@ -275,7 +275,7 @@ func findBackendFiles(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.O
 			continue
 		}
 		for _, name := range strings.Split(out, "\n") {
-			if backendFileRe.MatchString(name) && !frontendPathRe.MatchString(name) {
+			if !isGenerated(run, name) && backendFileRe.MatchString(name) && !frontendPathRe.MatchString(name) {
 				rtn = append(rtn, name)
 			}
 		}
@@ -283,7 +283,7 @@ func findBackendFiles(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.O
 	return rtn
 }
 
-func (rs *runState) submitWork(run *wshrpc.OfficeRun, agentId string, summary string) (string, effect, error) {
+func (rs *runState) submitWork(run *wshrpc.OfficeRun, agentId string, summary string, keep []string) (string, effect, error) {
 	agent, part := getAgent(run, agentId), getPart(run, agentId)
 	if part != nil && agent.Role == wshrpc.OfficeRole_Designer {
 		if files := findBackendFiles(context.Background(), run, part); len(files) > 0 {
@@ -300,6 +300,7 @@ func (rs *runState) submitWork(run *wshrpc.OfficeRun, agentId string, summary st
 			conflict.Solved = true
 		}
 	}
+	keepFiles(run, keep)
 	addLog(run, agentId, "", summary)
 	addLog(run, fromOffice, "", fmt.Sprintf("%s finished and reported to the team.", agent.Name))
 	switch {
@@ -417,7 +418,10 @@ func mergeCopy(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.OfficePa
 		runGit(ctx, run.Worktree, "merge", "--abort")
 		return nil, mergeErr
 	}
-	for _, args := range [][]string{{"add", "-A"}, {"merge", "--quit"}, {"reset", "--soft", run.BaseCommit}} {
+	if err := stageWork(ctx, run); err != nil {
+		return nil, err
+	}
+	for _, args := range [][]string{{"merge", "--quit"}, {"reset", "--soft", run.BaseCommit}} {
 		if _, err := runGit(ctx, run.Worktree, args...); err != nil {
 			return nil, err
 		}
@@ -479,6 +483,11 @@ func saveCopies(ctx context.Context, run *wshrpc.OfficeRun) (map[string]string, 
 
 // upgradeRun reads a goal that an older version saved.
 func upgradeRun(run *wshrpc.OfficeRun) {
+	if run.Version < 2 && run.OldFailures == wshrpc.OfficeOldFailures_Ask {
+		// the work of these could only be delivered once every test passed
+		run.OldFailures = wshrpc.OfficeOldFailures_Fix
+	}
+	run.Version = runVersion
 	for _, agent := range slices.Concat(run.Team, run.Bench) {
 		// from when the default of the program was allowed
 		fillModel(agent)

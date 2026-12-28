@@ -75,6 +75,13 @@ type usageReader struct {
 	// Claude Code writes one line per part of an answer, all with the same id and with the usage so far
 	messages map[string]claudeUsage
 	total    codexUsage
+	failure  *turnFailure
+}
+
+// turnFailure is why the last turn of a Codex conversation ended without an answer.
+type turnFailure struct {
+	ts   int64 // ms
+	text string
 }
 
 type claudeUsage struct {
@@ -172,11 +179,15 @@ func (ur *usageReader) readClaudeLine(line []byte) {
 
 func (ur *usageReader) readCodexLine(line []byte) {
 	var entry struct {
-		Type    string `json:"type"`
-		Payload struct {
+		Type      string    `json:"type"`
+		Timestamp time.Time `json:"timestamp"`
+		Payload   struct {
 			Type  string `json:"type"`
 			Model string `json:"model"`
-			Info  *struct {
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+			Info *struct {
 				Total codexUsage `json:"total_token_usage"`
 				Last  codexUsage `json:"last_token_usage"`
 			} `json:"info"`
@@ -191,6 +202,12 @@ func (ur *usageReader) readCodexLine(line []byte) {
 	}
 	if entry.Type == "turn_context" && entry.Payload.Model != "" {
 		ur.model = entry.Payload.Model
+	}
+	if entry.Type == "event_msg" && entry.Payload.Type == "task_started" {
+		ur.failure = nil
+	}
+	if entry.Type == "event_msg" && entry.Payload.Type == "task_complete" && entry.Payload.Error != nil {
+		ur.failure = &turnFailure{ts: entry.Timestamp.UnixMilli(), text: unwrapError(entry.Payload.Error.Message)}
 	}
 	if entry.Type != "event_msg" || entry.Payload.Type != "token_count" {
 		return
@@ -501,6 +518,7 @@ func (rs *runState) setProcs(agentId string, blockId string, procs map[int32]int
 		rt.procs = make(map[int32]int64)
 	}
 	maps.Copy(rt.procs, procs)
+	procBook.setOwned(blockId, rt.procs)
 }
 
 func (rs *runState) tickMeter(now time.Time) {

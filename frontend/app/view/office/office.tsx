@@ -35,6 +35,7 @@ import {
     getModelErrors,
     getModelLabel,
     getMonitorInfo,
+    getNewerPrograms,
     getRequestAction,
     getSpeakerName,
     getStageStep,
@@ -152,8 +153,13 @@ const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
                     <li key={goal.runid} className="flex items-center gap-3 rounded border border-border px-3 py-2">
                         <div className="min-w-0 flex-1">
                             <div className="truncate text-sm" title={goal.goal}>
-                                {goal.goal}
+                                {isBlank(goal.goal) ? t("A saved goal") : goal.goal}
                             </div>
+                            {!isBlank(goal.error) && (
+                                <div className="text-xs break-words text-warning select-text">
+                                    {tMessage(goal.error)} {goal.dir}
+                                </div>
+                            )}
                             <div className="truncate text-xs text-muted" title={goal.dir}>
                                 <span className={cn(!isGoalFinished(goal) && "text-warning")}>
                                     {getGoalState(goal)}
@@ -162,14 +168,16 @@ const SavedGoals = ({ model }: { model: OfficeViewModel }) => {
                                 {formatAgo(goal.updatedts)}
                             </div>
                         </div>
-                        <button
-                            type="button"
-                            className={cn(PlainButton, "shrink-0")}
-                            disabled={busy}
-                            onClick={() => model.openGoal(goal.runid)}
-                        >
-                            {t("Open")}
-                        </button>
+                        {isBlank(goal.error) && (
+                            <button
+                                type="button"
+                                className={cn(PlainButton, "shrink-0")}
+                                disabled={busy}
+                                onClick={() => model.openGoal(goal.runid)}
+                            >
+                                {t("Open")}
+                            </button>
+                        )}
                     </li>
                 ))}
             </ul>
@@ -280,6 +288,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
     const run = jotai.useAtomValue(model.runAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
     const error = jotai.useAtomValue(model.errorAtom);
+    const newer = getNewerPrograms(info);
     const ready = info != null && isBlank(info.error) && !isBlank(form.goal);
     return (
         <form
@@ -318,10 +327,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                 </div>
             )}
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
-                <Field
-                    label={t("Test command")}
-                    hint={t("NyxTerm runs it after each round. The work only moves on when it passes.")}
-                >
+                <Field label={t("Test command")} hint={t("NyxTerm runs it before the work and after each round.")}>
                     <input
                         className={cn(InputClass, "font-mono")}
                         placeholder="npm test"
@@ -352,6 +358,34 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                 />
             </Field>
             <TeamSection model={model} />
+            {!isBlank(newer) && (
+                <div className="text-xs text-warning">
+                    {t(
+                        "{0} is newer than the version the office was tested with. It should work, but the office may not recognize an error or a login screen.",
+                        newer
+                    )}
+                </div>
+            )}
+            {!isBlank(form.testcmd) && (
+                <div className="max-w-80">
+                    <Field
+                        label={t("When the tests already fail before the work")}
+                        hint={t(
+                            "In autonomous mode nobody asks: the reviewer compares the failures from before and after."
+                        )}
+                    >
+                        <select
+                            className={cn(InputClass, "cursor-pointer")}
+                            value={form.oldfailures}
+                            onChange={(e) => model.updateForm({ oldfailures: e.target.value })}
+                        >
+                            <option value="">{t("Ask me")}</option>
+                            <option value="compare">{t("Go on and compare before and after")}</option>
+                            <option value="fix">{t("Fix them as part of the goal")}</option>
+                        </select>
+                    </Field>
+                </div>
+            )}
             <label className="flex cursor-pointer items-start gap-2 text-sm">
                 <input
                     type="checkbox"
@@ -977,6 +1011,13 @@ type AskProps = {
 };
 
 function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
+    if (run.stage === "baseline") {
+        return {
+            text: `${t("The tests of this project already fail, before the team changed anything. The team can work on your goal and only answer for new failures, or fix these too, which takes longer.")}\n\n${run.tests?.[0]?.output ?? ""}`,
+            main: { label: "Go on and compare", action: "approve" },
+            other: { label: "Fix them too", action: "reject" },
+        };
+    }
     if (run.stage === "hiring") {
         const hire = getHire(run);
         const tasks = hire.tasks.map((number) => `${number}. ${run.plan?.tasks?.[number - 1] ?? ""}`).join("\n");
@@ -1054,6 +1095,15 @@ function getAsks(run: OfficeRun): AskProps[] {
     if (canResume(run)) {
         asks.push(getResumeAsk(run, getStoppedTurn(run).problem));
     }
+    if (run.concern != null && isBlank(run.interrupted)) {
+        asks.push({
+            key: `concern:${run.concern.agentid}`,
+            agentId: run.concern.agentid,
+            text: `${tMessage(run.concern.text)} ${t("It can be a hard task, or it can be going around in circles. The work goes on while you decide.")}`,
+            main: { label: "Give it more time", action: "wait" },
+            other: { label: "Stop everything", action: "stop" },
+        });
+    }
     const stageAsk = getStageAsk(run);
     return stageAsk == null ? asks : [...asks, { ...stageAsk, key: run.stage }];
 }
@@ -1092,6 +1142,24 @@ const SuggestedAgent = ({
         </span>
     </label>
 );
+
+const Diagnostics = ({ model }: { model: OfficeViewModel }) => {
+    const path = jotai.useAtomValue(model.diagnosticsAtom);
+    const busy = jotai.useAtomValue(model.busyAtom);
+    if (!isBlank(path)) {
+        return <div className="text-xs break-all text-secondary select-text">{t("Saved in {0}", path)}</div>;
+    }
+    return (
+        <button
+            className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
+            disabled={busy}
+            title={t("Versions, times and what the office noted. Without your goal, your code or passwords.")}
+            onClick={() => model.saveDiagnostics()}
+        >
+            {t("Save a file about this problem")}
+        </button>
+    );
+};
 
 const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; ask: AskProps }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
@@ -1176,6 +1244,14 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     )}
                 </button>
             )}
+            {ask.main?.action === "wait" && (
+                <button
+                    className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
+                    onClick={() => model.openTerminal(ask.agentId)}
+                >
+                    {t("Open the terminal of {0}", getMember(run, ask.agentId).name)}
+                </button>
+            )}
             {stoppedAgent != null && (
                 <>
                     <button
@@ -1184,6 +1260,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     >
                         {t("Open the terminal of {0}", stoppedAgent.name)}
                     </button>
+                    <Diagnostics model={model} />
                     <Field
                         label={t("Program")}
                         hint={

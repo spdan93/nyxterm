@@ -231,7 +231,7 @@ func (rs *runState) enterBlocked(run *wshrpc.OfficeRun, reason string, feedback 
 	rs.setStage(run, wshrpc.OfficeStage_Blocked)
 	run.Blocked = reason
 	run.Feedback = feedback
-	testsFailed := run.TestCmd != "" && (len(run.Tests) == 0 || !run.Tests[len(run.Tests)-1].Passed)
+	testsFailed := run.TestCmd != "" && !comparesFailures(run) && (len(run.Tests) == 0 || !run.Tests[len(run.Tests)-1].Passed)
 	run.CanAccept = run.DiffStat != "" && !testsFailed
 	addLog(run, fromOffice, logBad, reason+" I stopped here so you can decide.")
 	return nil

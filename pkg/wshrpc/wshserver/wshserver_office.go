@@ -42,6 +42,10 @@ func (ws *WshServer) OfficeOpenGoalCommand(ctx context.Context, data wshrpc.Comm
 	return office.OpenGoal(data)
 }
 
+func (ws *WshServer) OfficeDiagnosticsCommand(ctx context.Context, runId string) (string, error) {
+	return office.SaveDiagnostics(ctx, runId)
+}
+
 func (ws *WshServer) OfficeDiffCommand(ctx context.Context, runId string) (string, error) {
 	return office.GetDiff(ctx, runId)
 }

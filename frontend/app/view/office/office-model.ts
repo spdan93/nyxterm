@@ -38,6 +38,7 @@ export type OfficeForm = {
     costlimit: number;
     maxactive: number;
     fallback: string;
+    oldfailures: string;
 };
 
 export class OfficeViewModel implements ViewModel {
@@ -72,6 +73,7 @@ export class OfficeViewModel implements ViewModel {
         costlimit: 0,
         maxactive: 0,
         fallback: "",
+        oldfailures: "",
     });
     infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
     editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
@@ -82,6 +84,7 @@ export class OfficeViewModel implements ViewModel {
     messageAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     selectedAtom: jotai.PrimitiveAtom<string> = jotai.atom("planner");
     busyAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
+    diagnosticsAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     errorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     diffAtom: jotai.PrimitiveAtom<string> = jotai.atom(null) as jotai.PrimitiveAtom<string>;
     modelsAtom: jotai.PrimitiveAtom<OfficeModels> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeModels>;
@@ -287,6 +290,7 @@ export class OfficeViewModel implements ViewModel {
             costlimit: form.team.length > 0 ? form.costlimit : info.costlimit,
             maxactive: form.team.length > 0 ? form.maxactive : info.maxactive,
             fallback: form.team.length > 0 ? form.fallback : (info.fallback ?? ""),
+            oldfailures: form.team.length > 0 ? form.oldfailures : (info.oldfailures ?? ""),
             testcmd: this.editedCmds.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
             setupcmd: this.editedCmds.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
             rules: this.editedCmds.has("rules") ? form.rules : (info.rules ?? ""),
@@ -398,6 +402,19 @@ export class OfficeViewModel implements ViewModel {
             cancelLabel: t("Cancel"),
             onOk: () => this.act("cancel"),
         });
+    }
+
+    // The path stays on screen, so the user can find the file.
+    saveDiagnostics() {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                const run = globalStore.get(this.runAtom);
+                const path = await RpcApi.OfficeDiagnosticsCommand(TabRpcClient, run.runid, {
+                    timeout: SlowRpcTimeoutMs,
+                });
+                globalStore.set(this.diagnosticsAtom, path);
+            })
+        );
     }
 
     loadDiff() {

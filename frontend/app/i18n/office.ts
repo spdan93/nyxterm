@@ -255,10 +255,6 @@ export const OfficeTexts: Texts = {
         es: "Este proyecto tiene cambios sin commit. El equipo parte del último commit y no los verá.",
     },
     "Test command": { pt: "Comando de teste", es: "Comando de pruebas" },
-    "NyxTerm runs it after each round. The work only moves on when it passes.": {
-        pt: "O NyxTerm roda depois de cada rodada. O trabalho só avança quando passa.",
-        es: "NyxTerm lo ejecuta después de cada ronda. El trabajo solo avanza cuando pasa.",
-    },
     "Setup command": { pt: "Comando de preparação", es: "Comando de preparación" },
     "Runs once in the team's separate copy of the project.": {
         pt: "Roda uma vez na cópia separada do projeto que a equipe usa.",
@@ -646,4 +642,53 @@ export const OfficeTexts: Texts = {
     "Who took part": { pt: "Quem participou", es: "Quiénes participaron" },
     Branch: { pt: "Branch", es: "Rama" },
     "Criteria met": { pt: "Critérios atendidos", es: "Criterios cumplidos" },
+    "A saved goal": { pt: "Um objetivo salvo", es: "Un objetivo guardado" },
+    "Can't be opened": { pt: "Não pode ser aberto", es: "No se puede abrir" },
+    "NyxTerm runs it before the work and after each round.": {
+        pt: "O NyxTerm roda antes do trabalho e depois de cada rodada.",
+        es: "NyxTerm lo ejecuta antes del trabajo y después de cada ronda.",
+    },
+    "{0} is newer than the version the office was tested with. It should work, but the office may not recognize an error or a login screen.":
+        {
+            pt: "{0} é mais novo que a versão com que o Office foi testado. Deve funcionar, mas o Office pode não reconhecer um erro ou uma tela de login.",
+            es: "{0} es más nuevo que la versión con la que se probó la Office. Debería funcionar, pero la Office puede no reconocer un error o una pantalla de inicio de sesión.",
+        },
+    "When the tests already fail before the work": {
+        pt: "Quando os testes já falham antes do trabalho",
+        es: "Cuando las pruebas ya fallan antes del trabajo",
+    },
+    "In autonomous mode nobody asks: the reviewer compares the failures from before and after.": {
+        pt: "No modo autônomo ninguém pergunta: a revisão compara as falhas de antes e de depois.",
+        es: "En modo autónomo nadie pregunta: la revisión compara los fallos de antes y de después.",
+    },
+    "Ask me": { pt: "Perguntar para mim", es: "Preguntarme" },
+    "Go on and compare before and after": {
+        pt: "Seguir e comparar antes e depois",
+        es: "Seguir y comparar antes y después",
+    },
+    "Fix them as part of the goal": {
+        pt: "Corrigir como parte do objetivo",
+        es: "Arreglarlas como parte del objetivo",
+    },
+    "The tests of this project already fail, before the team changed anything. The team can work on your goal and only answer for new failures, or fix these too, which takes longer.":
+        {
+            pt: "Os testes deste projeto já falham, antes de a equipe mudar qualquer coisa. A equipe pode trabalhar no seu objetivo e responder só por falhas novas, ou corrigir estas também, o que demora mais.",
+            es: "Las pruebas de este proyecto ya fallan, antes de que el equipo cambie nada. El equipo puede trabajar en tu objetivo y responder solo por fallos nuevos, o arreglar también estos, lo que lleva más tiempo.",
+        },
+    "Go on and compare": { pt: "Seguir e comparar", es: "Seguir y comparar" },
+    "Fix them too": { pt: "Corrigir também", es: "Arreglarlas también" },
+    "It can be a hard task, or it can be going around in circles. The work goes on while you decide.": {
+        pt: "Pode ser uma tarefa difícil, ou pode estar andando em círculos. O trabalho continua enquanto você decide.",
+        es: "Puede ser una tarea difícil, o puede estar dando vueltas. El trabajo sigue mientras decides.",
+    },
+    "Give it more time": { pt: "Dar mais tempo", es: "Dar más tiempo" },
+    "Saved in {0}": { pt: "Salvo em {0}", es: "Guardado en {0}" },
+    "Versions, times and what the office noted. Without your goal, your code or passwords.": {
+        pt: "Versões, tempos e o que o Office anotou. Sem o seu objetivo, o seu código ou senhas.",
+        es: "Versiones, tiempos y lo que anotó la Office. Sin tu objetivo, tu código ni contraseñas.",
+    },
+    "Save a file about this problem": {
+        pt: "Salvar um arquivo sobre este problema",
+        es: "Guardar un archivo sobre este problema",
+    },
 };

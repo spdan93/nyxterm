@@ -36,6 +36,8 @@ func makeTestRepo(t *testing.T) string {
 	os.RemoveAll(getOfficeDir())
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"}, {"config", "user.name", "Dev"}, {"config", "user.email", "dev@example.com"},
+		// Git cleans up in the background after a merge, while the folder is being removed
+		{"config", "maintenance.auto", "false"}, {"config", "gc.auto", "0"},
 		{"commit", "-q", "--allow-empty", "-m", "start"},
 	} {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)

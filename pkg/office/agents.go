@@ -452,7 +452,7 @@ func (rs *runState) notifyAgent(run *wshrpc.OfficeRun, agentId string, prompt st
 	if !rt.launched {
 		rs.launches++
 		launchId := rs.launches
-		*rt = agentRuntime{launched: true, launchId: launchId, turnSeq: turnSeq, launchTs: time.Now().UnixMilli(), resumed: hasConversation(agent)}
+		*rt = agentRuntime{launched: true, launchId: launchId, turnSeq: turnSeq, launchTs: time.Now().UnixMilli(), turnTs: rt.turnTs, resumed: hasConversation(agent)}
 		agent.Status = wshrpc.OfficeAgentStatus_Starting
 		agent.Says = ""
 		return func(epoch int) {
@@ -639,9 +639,7 @@ func (rs *runState) agentStopped(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgen
 		return rs.skipReport(run)
 	}
 	if rt.nudges >= maxNudges {
-		agent.Status = wshrpc.OfficeAgentStatus_NeedsYou
-		addLog(run, fromOffice, logBad, fmt.Sprintf("%s stopped without finishing. Open the terminal to see why.", agent.Name))
-		return nil
+		return rs.agentFailed(run, agent.Id, fmt.Sprintf("%s stopped without finishing. Open the terminal to see why.", agent.Name))
 	}
 	rt.nudges++
 	rt.idle = false
@@ -682,7 +680,10 @@ func (rs *runState) agentGone(agentId string, blockId string, blockDeleted bool)
 		if !rs.agents[agentId].launched {
 			agent.Status = wshrpc.OfficeAgentStatus_Offline
 		}
-		return joinEffects(func(epoch int) { killProcs(rt.procs) }, eff), nil
+		return joinEffects(func(epoch int) {
+			killProcs(rt.procs)
+			procBook.setOwned(blockId, nil)
+		}, eff), nil
 	})
 }
 
@@ -707,6 +708,7 @@ func closeTerminal(blockId string, procs map[int32]int64) {
 	maps.Copy(all, procs)
 	blockcontroller.DestroyBlockController(blockId)
 	killProcs(all)
+	procBook.setOwned(blockId, nil)
 }
 
 // stopAgent closes the agent's program to free memory. Its terminal stays, with everything it printed.

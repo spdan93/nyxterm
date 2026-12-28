@@ -578,6 +578,12 @@ func OfficeActionCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeActionData,
 	return resp, err
 }
 
+// command "officediagnostics", wshserver.OfficeDiagnosticsCommand
+func OfficeDiagnosticsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "officediagnostics", data, opts)
+	return resp, err
+}
+
 // command "officediff", wshserver.OfficeDiffCommand
 func OfficeDiffCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (string, error) {
 	resp, err := sendRpcRequestCallHelper[string](w, "officediff", data, opts)

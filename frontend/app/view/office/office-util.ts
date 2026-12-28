@@ -154,7 +154,11 @@ export function isPlanLimit(text: string): boolean {
 export type StageStep = { key: string; label: string; stages: string[] };
 
 export const StageSteps: StageStep[] = [
-    { key: "plan", label: "Plan", stages: ["preparing", "choosing", "teamapproval", "planning", "planapproval"] },
+    {
+        key: "plan",
+        label: "Plan",
+        stages: ["preparing", "baseline", "choosing", "teamapproval", "planning", "planapproval"],
+    },
     { key: "build", label: "Build", stages: ["hiring", "building", "merging"] },
     { key: "test", label: "Test", stages: ["testing"] },
     { key: "review", label: "Review", stages: ["reviewing"] },
@@ -295,7 +299,9 @@ const GoalStateLabels: Record<string, string> = {
     planapproval: "Plan waiting for you",
     delivery: "Work waiting for you",
     blocked: "Waiting for your decision",
+    baseline: "Waiting for your decision",
     teamapproval: "Team waiting for your ok",
+    unreadable: "Can't be opened",
     hiring: "Third developer waiting for your ok",
     done: "Delivered",
     cancelled: "Ended",
@@ -488,6 +494,8 @@ export function getHeadline(run: OfficeRun): string {
     switch (run.stage) {
         case "preparing":
             return t("Preparing a separate copy of the project");
+        case "baseline":
+            return t("The team needs your decision");
         case "choosing":
             return describe("The planner", "is looking at who the goal needs");
         case "teamapproval":
@@ -571,6 +579,14 @@ export function getRequestAction(run: OfficeRun, index: number): RequestAction {
             };
     }
     return null;
+}
+
+// Programs that are newer than what the office was tested with, which can change how it reads them.
+export function getNewerPrograms(info: OfficeProjectInfo): string {
+    return Object.entries(info?.programs ?? {})
+        .filter(([, program]) => program.newer)
+        .map(([key, program]) => `${EngineLabels[key] ?? key} ${program.version}`)
+        .join(", ");
 }
 
 export function shellQuote(text: string): string {

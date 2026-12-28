@@ -35,6 +35,8 @@ const (
 	maxGoalLen    = 20000
 	maxLogEntries = 300
 	maxDoneGoals  = 5
+	// Raise it when a goal saved by the new version can't be read by the old one, and teach upgradeRun the difference.
+	runVersion    = 2
 	runFileName   = "run.json"
 	prefsFileName = "prefs.json"
 	fromOffice    = "office"
@@ -51,11 +53,14 @@ type agentRuntime struct {
 	seen     bool // the agent reported in since it was launched
 	nudges   int
 	turnSeq  int
-	launchId int // tells apart the terminals an agent had
-	blockId  string
-	again    bool // its next turn is one that was cut short
-	relaunch bool // resuming needs a new terminal, because this one stopped reacting
+	// what the files of the work looked like at the last check
+	workPrint string
+	launchId  int // tells apart the terminals an agent had
+	blockId   string
+	again     bool // its next turn is one that was cut short
+	relaunch  bool // resuming needs a new terminal, because this one stopped reacting
 
+	turnTs       int64 // ms, when the current turn was handed over
 	outputStart  int64 // where the current turn starts in the terminal's output, or -1 for "from now on"
 	outputTs     int64
 	quietChecks  int
@@ -87,6 +92,10 @@ type runState struct {
 	// terminals that are being closed
 	closing sync.WaitGroup
 
+	printTs time.Time
+	// the file on disk is of an older version, and is kept the first time the new one is written
+	isOldFile bool
+
 	meterLock  sync.Mutex
 	readers    map[string]*usageReader // by file
 	meterTs    time.Time
@@ -98,7 +107,10 @@ type manager struct {
 	// held while deciding who may work in a project's folder, so two goals can't both take it
 	startLock sync.Mutex
 	runs      map[string]*runState
+	broken    []*wshrpc.OfficeGoal // saved goals that can't be read
 }
+
+const stageUnreadable = "unreadable"
 
 var mgr = &manager{runs: make(map[string]*runState)}
 
@@ -111,6 +123,7 @@ func getRunDir(runId string) string {
 }
 
 func Init() {
+	endLeftovers()
 	mgr.loadRuns()
 	rpcClient := wshclient.GetBareRpcClient()
 	rpcClient.EventListener.On(wps.Event_BlockClose, handleBlockClose)
@@ -128,14 +141,19 @@ func (m *manager) loadRuns() {
 	for _, fileName := range files {
 		data, err := os.ReadFile(fileName)
 		if err != nil {
-			log.Printf("[office] error reading %s: %v\n", fileName, err)
+			m.addBroken_nolock(fileName, "", err.Error())
 			continue
 		}
 		var run wshrpc.OfficeRun
 		if err := json.Unmarshal(data, &run); err != nil || run.RunId == "" {
-			log.Printf("[office] skipping invalid run file %s: %v\n", fileName, err)
+			m.addBroken_nolock(fileName, "", "This saved goal is damaged and can't be read.")
 			continue
 		}
+		if run.Version > runVersion {
+			m.addBroken_nolock(fileName, run.Goal, "This goal was saved by a newer version of NyxTerm. Update the app to open it.")
+			continue
+		}
+		isOldFile := run.Version < runVersion
 		if run.MaxActive == 0 {
 			run.MaxActive = autoActive()
 		}
@@ -144,10 +162,27 @@ func (m *manager) loadRuns() {
 		}
 		upgradeRun(&run)
 		rs := makeRunState(&run)
+		rs.isOldFile = isOldFile
 		rs.markRestarted()
 		rs.needKey = getNeedKey(rs.run)
 		m.runs[run.RunId] = rs
 	}
+}
+
+// addBroken_nolock keeps the goal in the list, so the user knows that it exists and where its file is.
+func (m *manager) addBroken_nolock(fileName string, goal string, reason string) {
+	log.Printf("[office] can't read %s: %s\n", fileName, reason)
+	item := &wshrpc.OfficeGoal{RunId: filepath.Base(filepath.Dir(fileName)), Goal: firstLine(goal, 200), Dir: fileName, Stage: stageUnreadable, Error: reason}
+	if finfo, err := os.Stat(fileName); err == nil {
+		item.UpdatedTs = finfo.ModTime().UnixMilli()
+	}
+	m.broken = append(m.broken, item)
+}
+
+func (m *manager) listBroken() []*wshrpc.OfficeGoal {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	return slices.Clone(m.broken)
 }
 
 func makeRunState(run *wshrpc.OfficeRun) *runState {
@@ -322,6 +357,11 @@ func (rs *runState) saveAndPublish_nolock() {
 	if err == nil {
 		err = os.MkdirAll(getRunDir(clone.RunId), 0700)
 	}
+	if err == nil && rs.isOldFile {
+		if err = keepOldFile(clone.RunId); err == nil {
+			rs.isOldFile = false
+		}
+	}
 	if err == nil {
 		err = fileutil.AtomicWriteFile(filepath.Join(getRunDir(clone.RunId), runFileName), data, 0600)
 	}
@@ -333,6 +373,18 @@ func (rs *runState) saveAndPublish_nolock() {
 		Scopes: []string{waveobj.MakeORef(waveobj.OType_Block, clone.BlockId).String()},
 		Data:   clone,
 	})
+}
+
+// keepOldFile copies a goal as the older version saved it, for the user who goes back to that version.
+func keepOldFile(runId string) error {
+	data, err := os.ReadFile(filepath.Join(getRunDir(runId), runFileName))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fileutil.AtomicWriteFile(filepath.Join(getRunDir(runId), "run.before-v2.json"), data, 0600)
 }
 
 func (rs *runState) lockedUpdate(epoch int, fn func(run *wshrpc.OfficeRun) (effect, error)) (effect, int, error) {
@@ -408,10 +460,11 @@ func firstLine(text string, maxLen int) string {
 }
 
 type officePrefs struct {
-	CostLimit float64 `json:"costlimit"`
-	MaxActive int     `json:"maxactive"`
-	Fallback  string  `json:"fallback,omitempty"`
-	OwnTeam   bool    `json:"ownteam,omitempty"`
+	CostLimit   float64 `json:"costlimit"`
+	MaxActive   int     `json:"maxactive"`
+	Fallback    string  `json:"fallback,omitempty"`
+	OldFailures string  `json:"oldfailures,omitempty"`
+	OwnTeam     bool    `json:"ownteam,omitempty"`
 }
 
 func loadPrefs() officePrefs {
@@ -480,6 +533,8 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 		rtn.SetupCmd = *project.SetupCmd
 	}
 	rtn.Engines = findEngines(ctx)
+	rtn.Programs = GetPrograms(ctx)
+	rtn.OldFailures = prefs.OldFailures
 	if prefs.Fallback == wshrpc.OfficeFallback_Ask || rtn.Engines[prefs.Fallback] {
 		rtn.Fallback = prefs.Fallback
 	}
@@ -496,6 +551,9 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	}
 	if len(goal) > maxGoalLen {
 		return nil, fmt.Errorf("the goal is too long")
+	}
+	if !slices.Contains([]string{wshrpc.OfficeOldFailures_Ask, wshrpc.OfficeOldFailures_Fix, wshrpc.OfficeOldFailures_Compare}, data.OldFailures) {
+		return nil, fmt.Errorf("unknown choice %q for tests that already fail", data.OldFailures)
 	}
 	if data.CostLimit < 0 {
 		return nil, fmt.Errorf("the cost limit can't be negative")
@@ -547,7 +605,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	runId := uuid.NewString()
 	now := time.Now().UnixMilli()
 	run := &wshrpc.OfficeRun{
-		RunId: runId, BlockId: data.BlockId, TabId: data.TabId,
+		Version: runVersion, RunId: runId, BlockId: data.BlockId, TabId: data.TabId, OldFailures: data.OldFailures,
 		Dir: info.Root, SubDir: strings.TrimSuffix(subDir, "/"), Goal: goal, Rules: project.Rules,
 		TestCmd: strings.TrimSpace(data.TestCmd), SetupCmd: strings.TrimSpace(data.SetupCmd),
 		Attempt: 1, MaxAttempts: maxAttempts,
@@ -563,7 +621,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		return nil, err
 	}
 	saveRoster(roster)
-	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback, OwnTeam: !data.SuggestTeam})
+	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback, OldFailures: data.OldFailures, OwnTeam: !data.SuggestTeam})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}
@@ -586,7 +644,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 // ListGoals returns the goals that can be opened in an office: everything unfinished that was put away, and the
 // last ones that ended.
 func ListGoals(blockId string) []*wshrpc.OfficeGoal {
-	rtn := []*wshrpc.OfficeGoal{}
+	rtn := append([]*wshrpc.OfficeGoal{}, mgr.listBroken()...)
 	var runs []*wshrpc.OfficeRun
 	for _, rs := range mgr.allRuns() {
 		if run := rs.snapshot(); run.Parked || run.BlockId == blockId {

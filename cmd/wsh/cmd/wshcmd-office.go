@@ -31,7 +31,7 @@ var officeFlagRole string
 var officeFlagLead bool
 var officeFlagEdit bool
 
-var officeOptionalProps = []string{"issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open"}
+var officeOptionalProps = []string{"keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -183,8 +183,10 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 	}
 	switch {
 	case canEdit:
-		tools = append(tools, makeOfficeTool("submit_work", "Report that your work is ready to be joined, tested and reviewed.", false,
-			map[string]any{"summary": str("In short English: what you changed and where, what you checked, and what you could not do")}))
+		tools = append(tools, makeOfficeTool("submit_work", "Report that your work is ready to be joined, tested and reviewed.", false, map[string]any{
+			"summary": str("In short English: what you changed and where, what you checked, and what you could not do"),
+			"keep":    list("Only when your task lists files left out of the delivery: the ones that belong to your work"),
+		}))
 	case isMain:
 		planProps := map[string]any{
 			"summary":  str("What will be done and why, what is left out, and any risk"),

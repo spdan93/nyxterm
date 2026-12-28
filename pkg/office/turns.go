@@ -156,6 +156,7 @@ func (rs *runState) startWaiting(run *wshrpc.OfficeRun) effect {
 			continue
 		}
 		turn.Waiting = false
+		turn.SinceMs = run.ActiveMs
 		rt := rs.agents[turn.AgentId]
 		rt.nudges = 0
 		prompt := turnPrompt

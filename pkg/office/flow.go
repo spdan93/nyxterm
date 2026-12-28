@@ -36,6 +36,7 @@ func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
 	run.Questions = nil
 	run.StageMs = run.ActiveMs
 	run.Checked = false
+	run.Concern = nil
 	// the leader can still be busy with a call
 	run.Turns = slices.DeleteFunc(run.Turns, func(turn *wshrpc.OfficeTurn) bool { return turn.Task == wshrpc.OfficeTask_Stage })
 }
@@ -67,6 +68,26 @@ func (rs *runState) enterPreparing(run *wshrpc.OfficeRun) effect {
 	return rs.prepare
 }
 
+// tidyStart leaves the copy as the project is in Git, whatever the setup and the first tests did to it.
+func (rs *runState) tidyStart(ctx context.Context) error {
+	run := rs.snapshot()
+	packages, err := findPackageDirs(ctx, run)
+	if err != nil {
+		return err
+	}
+	run.Generated = packages
+	added, changed, err := leaveOut(ctx, run, true)
+	if err != nil {
+		return err
+	}
+	return rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.Generated = packages
+		addGenerated(run, added)
+		logRestored(run, changed)
+		return nil, nil
+	})
+}
+
 func (rs *runState) prepare(epoch int) {
 	run := rs.snapshot()
 	ctx := rs.getStageCtx()
@@ -85,8 +106,16 @@ func (rs *runState) prepare(epoch int) {
 	if run.TestCmd != "" {
 		baseline = runUserCommand(ctx, workDir(run), run.TestCmd, testTimeout)
 	}
+	if !rs.isCurrent(epoch) {
+		return
+	}
+	if err := rs.tidyStart(ctx); err != nil {
+		rs.interrupt(epoch, fmt.Sprintf("Couldn't read the changes: %v", err))
+		return
+	}
 	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.Tests = nil
+		run.Feedback = ""
 		if baseline == nil {
 			addLog(run, fromOffice, logBad, "There is no test command, so only the reviewer will check this work.")
 		} else {
@@ -94,12 +123,39 @@ func (rs *runState) prepare(epoch int) {
 			if baseline.Passed {
 				addLog(run, fromOffice, logGood, "The tests pass before any change.")
 			} else {
-				addLog(run, fromOffice, logBad, "The tests already fail before any change. The work can only be delivered once they pass.")
+				return rs.enterBaseline(run), nil
 			}
 		}
-		run.Feedback = ""
 		return rs.enterStart(run), nil
 	})
+}
+
+// enterBaseline is about tests that failed before the team touched anything. Without an answer the team would spend its
+// rounds on a problem that isn't part of the goal.
+func (rs *runState) enterBaseline(run *wshrpc.OfficeRun) effect {
+	if run.OldFailures == wshrpc.OfficeOldFailures_Ask && run.Autonomous {
+		run.OldFailures = wshrpc.OfficeOldFailures_Compare
+	}
+	switch run.OldFailures {
+	case wshrpc.OfficeOldFailures_Fix:
+		addLog(run, fromOffice, logBad, "The tests already fail before any change, so fixing them is part of this goal.")
+		return rs.enterStart(run)
+	case wshrpc.OfficeOldFailures_Compare:
+		addLog(run, fromOffice, logBad, "The tests already fail before any change, so the reviewer compares the failures from before and after.")
+		return rs.enterStart(run)
+	}
+	rs.setStage(run, wshrpc.OfficeStage_Baseline)
+	addLog(run, fromOffice, logBad, "The tests already fail before any change. You decide what to do about them.")
+	return nil
+}
+
+func hadOldFailures(run *wshrpc.OfficeRun) bool {
+	return len(run.Tests) > 0 && run.Tests[0].Attempt == 0 && !run.Tests[0].Passed
+}
+
+// comparesFailures says if the work can go on with failing tests, because they failed before it too.
+func comparesFailures(run *wshrpc.OfficeRun) bool {
+	return run.OldFailures == wshrpc.OfficeOldFailures_Compare && hadOldFailures(run)
 }
 
 func (rs *runState) enterPlanning(run *wshrpc.OfficeRun, feedback string) effect {
@@ -112,6 +168,8 @@ func (rs *runState) enterBuilding(run *wshrpc.OfficeRun, feedback string) effect
 	rs.setStage(run, wshrpc.OfficeStage_Building)
 	run.Feedback = feedback
 	run.Report = nil
+	run.Retests = 0
+	run.AsItIs = false
 	agents := []*wshrpc.OfficeAgent{getTechLead(run)}
 	for _, part := range run.Parts {
 		if part.State == wshrpc.OfficePart_Accepted && part.Summary == "" {
@@ -149,11 +207,14 @@ func (rs *runState) runTests(epoch int) {
 	run := rs.snapshot()
 	ctx := rs.getStageCtx()
 	var result *wshrpc.OfficeTestResult
-	if run.TestCmd != "" {
+	var added, changed []string
+	// before the tests, so that what they write isn't taken for the team's work
+	tree, err := snapshotTree(ctx, run)
+	if err == nil && run.TestCmd != "" {
 		result = runUserCommand(ctx, workDir(run), run.TestCmd, testTimeout)
 		result.Attempt = run.Attempt
+		added, changed, err = leaveOut(context.Background(), run, true)
 	}
-	tree, err := snapshotTree(ctx, run)
 	var stat string
 	if err == nil {
 		stat, err = diffStat(ctx, run, tree)
@@ -167,16 +228,23 @@ func (rs *runState) runTests(epoch int) {
 		return
 	}
 	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+		addGenerated(run, added)
+		logRestored(run, changed)
 		run.TestedTree = tree
 		run.DiffStat = stat
 		run.Findings = findings
 		if result != nil {
 			run.Tests = append(run.Tests, result)
-			if !result.Passed {
+			switch {
+			case !result.Passed && comparesFailures(run):
+				addLog(run, fromOffice, logBad, "The tests fail, as they did before the work. The reviewer compares the failures.")
+			case !result.Passed:
 				addLog(run, fromOffice, logBad, fmt.Sprintf("Tests failed (round %d of %d).", run.Attempt, run.MaxAttempts))
 				return rs.enterCorrection(run, "The tests still fail", fmt.Sprintf("The test command `%s` failed. End of its output:\n\n%s", run.TestCmd, result.Output)), nil
 			}
-			addLog(run, fromOffice, logGood, "Tests passed.")
+			if result.Passed {
+				addLog(run, fromOffice, logGood, "Tests passed.")
+			}
 		}
 		if stat == "" {
 			return rs.enterCorrection(run, "Nothing was changed", "There are no changes in the project folder. Make sure you edit the files in your current folder."), nil
@@ -186,7 +254,7 @@ func (rs *runState) runTests(epoch int) {
 }
 
 func (rs *runState) finishReview(epoch int, review *wshrpc.OfficeReview) {
-	tree, err := snapshotTree(context.Background(), rs.snapshot())
+	tree, err := rs.settleTree(context.Background())
 	if err != nil {
 		rs.interrupt(epoch, fmt.Sprintf("Couldn't read the changes: %v", err))
 		return
@@ -206,8 +274,7 @@ func (rs *runState) applyReview(run *wshrpc.OfficeRun, review *wshrpc.OfficeRevi
 		return rs.enterCorrection(run, objection, formatReview(review))
 	}
 	if tree != run.TestedTree {
-		addLog(run, fromOffice, logBad, "Files changed after the tests, so I'm running them again.")
-		return rs.enterTesting(run)
+		return rs.retest(run, "Files changed after the tests, so I'm running them again.")
 	}
 	return rs.enterChecks(run)
 }
@@ -221,13 +288,12 @@ func formatReview(review *wshrpc.OfficeReview) string {
 }
 
 func (rs *runState) deliver(epoch int) {
-	run := rs.snapshot()
 	ctx := context.Background()
-	tree, err := snapshotTree(ctx, run)
-	if err == nil && tree != run.TestedTree {
+	tree, err := rs.settleTree(ctx)
+	run := rs.snapshot()
+	if err == nil && tree != run.TestedTree && !run.AsItIs {
 		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
-			addLog(run, fromOffice, logBad, "Files changed after the tests, so I'm testing and reviewing again before delivering.")
-			return rs.enterTesting(run), nil
+			return rs.retest(run, "Files changed after the tests, so I'm testing and reviewing again before delivering."), nil
 		})
 		return
 	}
@@ -427,6 +493,12 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 			rs.joinTeam(run, run.Plan.Coordinator)
 		}
 		return rs.enterAdvising(run, wshrpc.OfficeMoment_AfterPlan, specialistsFor(run, wshrpc.OfficeMoment_AfterPlan)), nil
+	case run.Stage == wshrpc.OfficeStage_Baseline && (action == wshrpc.OfficeAction_Approve || action == wshrpc.OfficeAction_Reject):
+		run.OldFailures = wshrpc.OfficeOldFailures_Compare
+		if action == wshrpc.OfficeAction_Reject {
+			run.OldFailures = wshrpc.OfficeOldFailures_Fix
+		}
+		return rs.enterBaseline(run), nil
 	case run.Stage == wshrpc.OfficeStage_TeamApproval && (action == wshrpc.OfficeAction_Approve || action == wshrpc.OfficeAction_Reject):
 		return rs.decideTeam(run, action == wshrpc.OfficeAction_Approve, data.Agents, text), nil
 	case run.Stage == wshrpc.OfficeStage_Hiring && (action == wshrpc.OfficeAction_Approve || action == wshrpc.OfficeAction_Reject):
@@ -459,7 +531,11 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Accept && run.Stage == wshrpc.OfficeStage_Blocked && run.CanAccept:
 		addLog(run, fromUser, logGood, "Accept the work as it is.")
 		overruleObjections(run)
+		run.AsItIs = true
 		return rs.enterReporting(run), nil
+	case action == wshrpc.OfficeAction_Wait && run.Concern != nil:
+		rs.waitLonger(run)
+		return nil, nil
 	case action == wshrpc.OfficeAction_Answer && len(run.Questions) > 0 && run.Interrupted == "":
 		question := run.Questions[0]
 		if data.AgentId != "" {
@@ -491,7 +567,7 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
-	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit}, data.Action)
+	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait}, data.Action)
 	if usesFolder {
 		if err := mgr.checkFree(rs.snapshot()); err != nil {
 			return nil, err
@@ -558,6 +634,7 @@ type toolArgs struct {
 	Issues   []string              `json:"issues"`
 	Question string                `json:"question"`
 	Skip     []string              `json:"skip"`
+	Keep     []string              `json:"keep"`
 	Decision string                `json:"decision"`
 	Verdict  string                `json:"verdict"`
 	Notes    []string              `json:"notes"`
@@ -746,7 +823,7 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 		rs.setStage(run, wshrpc.OfficeStage_PlanApproval)
 		return "Plan received. The user will review it." + endTurnNote, nil, nil
 	case tool == Tool_SubmitWork && (run.Stage == wshrpc.OfficeStage_Building || run.Stage == wshrpc.OfficeStage_Merging):
-		return rs.submitWork(run, agentId, args.Summary)
+		return rs.submitWork(run, agentId, args.Summary, args.Keep)
 	case tool == Tool_SubmitReview && run.Stage == wshrpc.OfficeStage_Reviewing:
 		if args.Approved == nil {
 			return "", nil, fmt.Errorf("approved is required")

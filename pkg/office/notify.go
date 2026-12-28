@@ -25,11 +25,14 @@ const (
 	notify_Delivery = "delivery"
 	notify_Blocked  = "blocked"
 	notify_Stopped  = "stopped"
+	notify_Slow     = "slow"
+	notify_Tests    = "tests"
 
 	maxNotifyGoalLen = 80
 )
 
 var notifyByStage = map[string]string{
+	wshrpc.OfficeStage_Baseline:     notify_Tests,
 	wshrpc.OfficeStage_TeamApproval: notify_Team,
 	wshrpc.OfficeStage_PlanApproval: notify_Plan,
 	wshrpc.OfficeStage_Hiring:       notify_Hire,
@@ -47,6 +50,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Delivery: "The work and its report are ready for you",
 		notify_Blocked:  "The team is stuck and needs your decision",
 		notify_Stopped:  "The work stopped and needs you",
+		notify_Slow:     "Somebody is taking long. Have a look",
+		notify_Tests:    "The tests already fail, and you decide what to do",
 	},
 	"pt": {
 		notify_Question: "A equipe tem uma pergunta para você",
@@ -56,6 +61,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Delivery: "O trabalho e o relatório estão prontos para você",
 		notify_Blocked:  "A equipe travou e precisa da sua decisão",
 		notify_Stopped:  "O trabalho parou e precisa de você",
+		notify_Slow:     "Alguém está demorando. Dê uma olhada",
+		notify_Tests:    "Os testes já falham, e você decide o que fazer",
 	},
 	"es": {
 		notify_Question: "El equipo tiene una pregunta para ti",
@@ -65,6 +72,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Delivery: "El trabajo y su informe están listos para ti",
 		notify_Blocked:  "El equipo está atascado y necesita tu decisión",
 		notify_Stopped:  "El trabajo se detuvo y te necesita",
+		notify_Slow:     "Alguien está tardando. Echa un vistazo",
+		notify_Tests:    "Las pruebas ya fallan, y tú decides qué hacer",
 	},
 }
 
@@ -82,6 +91,9 @@ func getNeed(run *wshrpc.OfficeRun) (string, string) {
 	}
 	if agent := stoppedAgent(run); agent != nil {
 		return notify_Stopped, agent.Id
+	}
+	if run.Concern != nil {
+		return notify_Slow, run.Concern.AgentId + run.Concern.Text
 	}
 	return notifyByStage[run.Stage], ""
 }

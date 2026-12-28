@@ -329,6 +329,10 @@ func makeChangeSections(run *wshrpc.OfficeRun) []string {
 			tests = fmt.Sprintf("The office ran `%s` and it failed.", run.TestCmd)
 		}
 	}
+	if last := len(run.Tests) - 1; last > 0 && comparesFailures(run) && !run.Tests[last].Passed {
+		tests = fmt.Sprintf("`%s` already failed before the work, and still fails. The user accepts the old failures and no new one. Compare the ends of both outputs, run it again if they aren't enough, and object to every failure that wasn't there before.\n\nBefore the work:\n%s\n\nNow:\n%s",
+			run.TestCmd, run.Tests[0].Output, run.Tests[last].Output)
+	}
 	return append([]string{"# What the developers reported\n" + run.WorkSummary, "# Tests\n" + tests,
 		fmt.Sprintf("# The change\nEvery change is staged. See it with:\ngit diff --cached %s\n\n%s", run.BaseCommit, run.DiffStat)},
 		makeFindingsSection(run)...)
@@ -450,7 +454,11 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		do = "Keep the intention of both sides, remove every mark and check that the result works. Then call submit_work and say how you solved it."
 	case agent.Role == wshrpc.OfficeRole_Planner:
 		if len(run.Tests) > 0 && !run.Tests[0].Passed {
-			sections = append(sections, fmt.Sprintf("# Tests before any change\n`%s` already fails. End of its output:\n%s", run.TestCmd, run.Tests[0].Output))
+			rule := "Making them pass is part of this goal."
+			if comparesFailures(run) {
+				rule = "The user doesn't want that fixed in this goal, so leave it out of the plan."
+			}
+			sections = append(sections, fmt.Sprintf("# Tests before any change\n`%s` already fails. %s End of its output:\n%s", run.TestCmd, rule, run.Tests[0].Output))
 		}
 		sections = append(sections, "# This goal's team\n"+makeTeamList(run, agent)+"\n\n"+bulletList(makeCoverRules(run, agent)))
 		sections = append(sections, makeSkipList(run)...)
@@ -459,7 +467,11 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	case canEdit(run, agent):
 		if run.TestCmd != "" {
 			sections = append(sections, fmt.Sprintf("# Tests\nThe office will run `%s`. You can run it too.", run.TestCmd))
+			if comparesFailures(run) {
+				sections = append(sections, "It already failed before your work. Leave those failures alone and don't add new ones. End of the output from before:\n"+run.Tests[0].Output)
+			}
 		}
+		sections = append(sections, makeGeneratedSection(run)...)
 		do = "Do the work, then call submit_work."
 	case agent.Role == wshrpc.OfficeRole_Reviewer:
 		sections = append(sections, makeChangeSections(run)...)

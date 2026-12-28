@@ -582,6 +582,12 @@ export class RpcApiType {
         return client.wshRpcCall("officeaction", data, opts);
     }
 
+    // command "officediagnostics" [call]
+    OfficeDiagnosticsCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officediagnostics", data, opts);
+        return client.wshRpcCall("officediagnostics", data, opts);
+    }
+
     // command "officediff" [call]
     OfficeDiffCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<string> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officediff", data, opts);

@@ -403,6 +403,7 @@ declare global {
         costlimit?: number;
         maxactive?: number;
         fallback?: string;
+        oldfailures?: string;
     };
 
     // wshrpc.CommandOfficeToolData
@@ -1261,6 +1262,12 @@ declare global {
         evidence: string;
     };
 
+    // wshrpc.OfficeConcern
+    type OfficeConcern = {
+        agentid: string;
+        text: string;
+    };
+
     // wshrpc.OfficeEngineModels
     type OfficeEngineModels = {
         version?: string;
@@ -1285,6 +1292,7 @@ declare global {
         hasquestion?: boolean;
         costusd: number;
         updatedts: number;
+        error?: string;
     };
 
     // wshrpc.OfficeHire
@@ -1411,6 +1419,13 @@ declare global {
         models?: {[key: string]: OfficeModelChoice};
     };
 
+    // wshrpc.OfficeProgram
+    type OfficeProgram = {
+        version?: string;
+        tested: string;
+        newer?: boolean;
+    };
+
     // wshrpc.OfficeProjectInfo
     type OfficeProjectInfo = {
         isrepo: boolean;
@@ -1421,12 +1436,14 @@ declare global {
         setupcmd?: string;
         rules?: string;
         engines?: {[key: string]: boolean};
+        programs?: {[key: string]: OfficeProgram};
         team: OfficeAgent[];
         profiles: OfficeProfile[];
         custommodels?: {[key: string]: OfficeModelChoice};
         costlimit: number;
         maxactive: number;
         fallback?: string;
+        oldfailures?: string;
         ownteam?: boolean;
         autoactive: number;
         error?: string;
@@ -1459,6 +1476,7 @@ declare global {
 
     // wshrpc.OfficeRun
     type OfficeRun = {
+        version?: number;
         runid: string;
         blockid: string;
         tabid: string;
@@ -1506,6 +1524,11 @@ declare global {
         tests?: OfficeTestResult[];
         reviews?: OfficeReview[];
         questions?: OfficeQuestion[];
+        concern?: OfficeConcern;
+        generated?: string[];
+        oldfailures?: string;
+        retests?: number;
+        asitis?: boolean;
         findings?: OfficeFinding[];
         diffstat?: string;
         commit?: string;
@@ -1542,6 +1565,8 @@ declare global {
         waiting?: boolean;
         problem?: string;
         reason?: string;
+        sincems?: number;
+        waits?: number;
     };
 
     // wshrpc.OfficeUsage

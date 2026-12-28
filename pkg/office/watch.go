@@ -39,6 +39,7 @@ func watchAgents() {
 				}
 				rs.updateMeter(procs)
 				rs.checkProgress()
+				rs.checkConcern(time.Now())
 			}
 			for _, blockId := range rs.watchedBlocks() {
 				rs.checkStalled(blockId, getOutputState(blockId))
@@ -78,7 +79,8 @@ func readOutput(blockId string, start int64) string {
 	return string(data)
 }
 
-// Codex has no hook for a turn that fails. It prints the error in red after this mark, and then waits for the user.
+// Codex has no hook for a turn that fails. It writes the error in the file of the conversation. The terminal is for
+// versions that don't, and for errors that come before there is a conversation: it is printed in red after this mark.
 var codexErrorRe = regexp.MustCompile(`\x1b\[(?:38;5;1|31)[;\d]*m■ `)
 var cursorMoveRe = regexp.MustCompile(`\x1b\[[\d;]*H`)
 var escapeRe = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[\d;?<>= ]*[A-Za-z]|\x1b.`)
@@ -98,7 +100,11 @@ func findCodexError(output string) string {
 		}
 		lines = append(lines, line)
 	}
-	text = strings.Join(lines, " ")
+	return unwrapError(strings.Join(lines, " "))
+}
+
+// unwrapError takes the message out of an answer that Codex passes on as it came.
+func unwrapError(text string) string {
 	if m := errorMessageRe.FindStringSubmatch(text); m != nil {
 		var message string
 		if json.Unmarshal([]byte(m[1]), &message) == nil {
@@ -106,6 +112,32 @@ func findCodexError(output string) string {
 		}
 	}
 	return text
+}
+
+// getWrittenFailure returns why the current turn of a Codex agent failed, or an empty string.
+func (rs *runState) getWrittenFailure(blockId string) string {
+	transcript, turnTs := rs.getCodexTurn(blockId)
+	if transcript == "" {
+		return ""
+	}
+	rs.meterLock.Lock()
+	defer rs.meterLock.Unlock()
+	reader := rs.readers[transcript]
+	if reader == nil || reader.failure == nil || reader.failure.ts < turnTs {
+		return ""
+	}
+	return reader.failure.text
+}
+
+func (rs *runState) getCodexTurn(blockId string) (string, int64) {
+	rs.lock.Lock()
+	defer rs.lock.Unlock()
+	for _, agent := range rs.run.Team {
+		if agent.BlockId == blockId && agent.Engine == wshrpc.OfficeEngine_Codex {
+			return agent.Transcript, rs.agents[agent.Id].turnTs
+		}
+	}
+	return "", 0
 }
 
 func (rs *runState) isWatched_nolock(turn *wshrpc.OfficeTurn) bool {
@@ -200,6 +232,9 @@ func (rs *runState) checkStalled(blockId string, output outputState) {
 	if start := rs.getErrorStart(blockId, output); start >= 0 {
 		reason = findCodexError(readOutput(blockId, start))
 	}
+	if written := rs.getWrittenFailure(blockId); written != "" {
+		reason, stalled = written, false
+	}
 	if reason == "" {
 		return
 	}
@@ -267,8 +302,8 @@ func (rs *runState) checkStart(blockId string, output outputState) {
 	}
 	text := readOutput(blockId, 0)
 	needsLogin := showsLogin(text)
-	reason := ""
-	if isQuiet {
+	reason := rs.getWrittenFailure(blockId)
+	if isQuiet && reason == "" {
 		reason = findCodexError(text)
 	}
 	if !needsLogin && reason == "" {
@@ -295,6 +330,7 @@ func (rs *runState) resetWatch(agentId string) {
 	rt.quietChecks = 0
 	rt.noTaskChecks = 0
 	rt.gotTask = false
+	rt.turnTs = time.Now().UnixMilli()
 }
 
 func failureReason(agent *wshrpc.OfficeAgent, text string) string {

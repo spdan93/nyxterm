@@ -15,10 +15,6 @@ export const OfficeServerTexts: Texts = {
         pt: "Os testes passam antes de qualquer mudança.",
         es: "Las pruebas pasan antes de cualquier cambio.",
     },
-    "The tests already fail before any change. The work can only be delivered once they pass.": {
-        pt: "Os testes já falham antes de qualquer mudança. O trabalho só pode ser entregue quando eles passarem.",
-        es: "Las pruebas ya fallan antes de cualquier cambio. El trabajo solo se puede entregar cuando pasen.",
-    },
     "Tests failed (round {0} of {1}).": {
         pt: "Os testes falharam (rodada {0} de {1}).",
         es: "Las pruebas fallaron (ronda {0} de {1}).",
@@ -563,5 +559,50 @@ export const OfficeServerTexts: Texts = {
     "Touches the backend, changes the project's visual identity without you asking, or approves their own work": {
         pt: "Mexe no backend, muda a identidade visual do projeto sem você pedir ou aprova o próprio trabalho",
         es: "Toca el backend, cambia la identidad visual del proyecto sin que lo pidas o aprueba su propio trabajo",
+    },
+    "The tests already fail before any change, so fixing them is part of this goal.": {
+        pt: "Os testes já falham antes de qualquer mudança, então corrigi-los faz parte deste objetivo.",
+        es: "Las pruebas ya fallan antes de cualquier cambio, así que arreglarlas es parte de este objetivo.",
+    },
+    "The tests already fail before any change, so the reviewer compares the failures from before and after.": {
+        pt: "Os testes já falham antes de qualquer mudança, então a revisão compara as falhas de antes e de depois.",
+        es: "Las pruebas ya fallan antes de cualquier cambio, así que la revisión compara los fallos de antes y de después.",
+    },
+    "The tests already fail before any change. You decide what to do about them.": {
+        pt: "Os testes já falham antes de qualquer mudança. Você decide o que fazer com eles.",
+        es: "Las pruebas ya fallan antes de cualquier cambio. Tú decides qué hacer con ellas.",
+    },
+    "The tests fail, as they did before the work. The reviewer compares the failures.": {
+        pt: "Os testes falham, como já falhavam antes do trabalho. A revisão compara as falhas.",
+        es: "Las pruebas fallan, igual que antes del trabajo. La revisión compara los fallos.",
+    },
+    "Left out of the delivery, because a command created it: {0}.": {
+        pt: "Ficou fora da entrega, porque um comando criou: {0}.",
+        es: "Quedó fuera de la entrega, porque lo creó un comando: {0}.",
+    },
+    "A command changed files of the project, so I put them back as they were: {0}.": {
+        pt: "Um comando mudou arquivos do projeto, então eu os deixei como estavam: {0}.",
+        es: "Un comando cambió archivos del proyecto, así que los dejé como estaban: {0}.",
+    },
+    "Files still change after the tests, after {0} new runs.": {
+        pt: "Arquivos continuam mudando depois dos testes, mesmo com {0} novas execuções.",
+        es: "Los archivos siguen cambiando después de las pruebas, tras {0} nuevas ejecuciones.",
+    },
+    "{0} has been on the same task for {1} minutes.": {
+        pt: "{0} está na mesma tarefa há {1} minutos.",
+        es: "{0} lleva {1} minutos en la misma tarea.",
+    },
+    "{0} has been working for {1} minutes without changing any file.": {
+        pt: "{0} está trabalhando há {1} minutos sem mudar nenhum arquivo.",
+        es: "{0} lleva {1} minutos trabajando sin cambiar ningún archivo.",
+    },
+    "Give {0} more time.": { pt: "Dê mais tempo a {0}.", es: "Dale más tiempo a {0}." },
+    "This saved goal is damaged and can't be read.": {
+        pt: "Este objetivo salvo está danificado e não pode ser lido.",
+        es: "Este objetivo guardado está dañado y no se puede leer.",
+    },
+    "This goal was saved by a newer version of NyxTerm. Update the app to open it.": {
+        pt: "Este objetivo foi salvo por uma versão mais nova do NyxTerm. Atualize o app para abrir.",
+        es: "Este objetivo lo guardó una versión más nueva de NyxTerm. Actualiza la app para abrirlo.",
     },
 };
