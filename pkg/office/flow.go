@@ -21,6 +21,8 @@ const (
 	setupTimeout = 20 * time.Minute
 )
 
+var autonomousPause = 3 * time.Second
+
 func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
 	rs.epoch++
 	if rs.stageCancel != nil {
@@ -135,7 +137,9 @@ func (rs *runState) prepare(epoch int) {
 			addLog(run, fromOffice, logBad, fmt.Sprintf("These submodules are empty in the team's copy, because your folder doesn't have them either: %s.", shortList(missing)))
 		}
 		if baseline == nil {
-			addLog(run, fromOffice, "", "There is no test command yet. The plan can bring one, and without it only the reviewer checks this work.")
+			if isSoftware(run) {
+				addLog(run, fromOffice, "", "There is no test command yet. The plan can bring one, and without it only the reviewer checks this work.")
+			}
 		} else {
 			run.Tests = []*wshrpc.OfficeTestResult{baseline}
 			if baseline.Passed {
@@ -179,7 +183,7 @@ func comparesFailures(run *wshrpc.OfficeRun) bool {
 func (rs *runState) enterPlanning(run *wshrpc.OfficeRun, feedback string) effect {
 	rs.setStage(run, wshrpc.OfficeStage_Planning)
 	run.Feedback = feedback
-	return rs.giveTurns(run, getAgentByRole(run, wshrpc.OfficeRole_Planner))
+	return rs.giveTurns(run, getMain(run))
 }
 
 func (rs *runState) enterBuilding(run *wshrpc.OfficeRun, feedback string) effect {
@@ -203,9 +207,14 @@ func (rs *runState) enterTesting(run *wshrpc.OfficeRun) effect {
 }
 
 func (rs *runState) enterReviewing(run *wshrpc.OfficeRun) effect {
-	rs.setStage(run, wshrpc.OfficeStage_Reviewing)
 	run.Feedback = ""
-	return rs.giveTurns(run, getAgentByRole(run, wshrpc.OfficeRole_Reviewer))
+	reviewer := getReviewer(run)
+	if reviewer == nil {
+		addLog(run, fromOffice, "", "Nobody in this team checks the result, so the last look is yours.")
+		return rs.enterChecks(run)
+	}
+	rs.setStage(run, wshrpc.OfficeStage_Reviewing)
+	return rs.giveTurns(run, reviewer)
 }
 
 // enterCorrection sends the work back to the builder, or stops and calls the user when the rounds are used up.
@@ -515,6 +524,37 @@ func (rs *runState) enterAgain(run *wshrpc.OfficeRun) (effect, error) {
 	return nil, fmt.Errorf("can't resume from %s", run.Stage)
 }
 
+// enterPlanApproval stops for the user, who only isn't asked in autonomous mode. A plan with a new command for the tests
+// always waits, because the office runs it outside of any sandbox.
+func (rs *runState) enterPlanApproval(run *wshrpc.OfficeRun) effect {
+	rs.setStage(run, wshrpc.OfficeStage_PlanApproval)
+	if !run.Autonomous || run.Plan.TestCmd != "" || run.Plan.SetupCmd != "" {
+		return nil
+	}
+	return func(epoch int) {
+		// the main agent still has to receive the answer to its plan before its program can be closed
+		time.Sleep(autonomousPause)
+		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+			addLog(run, fromOffice, "", "Autonomous mode: the work starts without waiting for you to approve the plan.")
+			return rs.leavePlan(run, nil), nil
+		})
+	}
+}
+
+func (rs *runState) leavePlan(run *wshrpc.OfficeRun, newAgents []string) effect {
+	run.Attempt = 1
+	if main := getMain(run); getTurn(run, main.Id) == nil {
+		// on its own, because the rest may still fail to start
+		runEffect(rs.stopAgent(run, main.Id), rs.epoch)
+	}
+	rs.bringNewAgents(run, newAgents)
+	run.LeadId = getTechLead(run).Id
+	if run.Plan.Coordinator != "" {
+		rs.joinTeam(run, run.Plan.Coordinator)
+	}
+	return rs.enterAdvising(run, wshrpc.OfficeMoment_AfterPlan, specialistsFor(run, wshrpc.OfficeMoment_AfterPlan))
+}
+
 func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeActionData) (effect, error) {
 	action, model := data.Action, data.Model
 	text := strings.TrimSpace(data.Text)
@@ -546,17 +586,17 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		return rs.resume(run, data.Engine, model)
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
 		addLog(run, fromUser, logGood, "Plan approved.")
-		run.Attempt = 1
-		if getTurn(run, wshrpc.OfficeRole_Planner) == nil {
-			// on its own, because the rest may still fail to start
-			runEffect(rs.stopAgent(run, wshrpc.OfficeRole_Planner), rs.epoch)
-		}
 		run.Feedback = text
 		takePlanCommands(run, data)
-		if run.Plan.Coordinator != "" {
-			rs.joinTeam(run, run.Plan.Coordinator)
+		return rs.leavePlan(run, data.Agents), nil
+	case action == wshrpc.OfficeAction_Dismiss && !isFinishedStage(run.Stage):
+		return rs.dismissAgent(run, data.AgentId)
+	case action == wshrpc.OfficeAction_Keep:
+		agent := getAgent(run, data.AgentId)
+		if agent == nil || !agent.Temporary {
+			return nil, fmt.Errorf("this agent is already in the office")
 		}
-		return rs.enterAdvising(run, wshrpc.OfficeMoment_AfterPlan, specialistsFor(run, wshrpc.OfficeMoment_AfterPlan)), nil
+		return nil, keepAgent(run, agent, wshrpc.OfficePresence_Needed)
 	case run.Stage == wshrpc.OfficeStage_Baseline && (action == wshrpc.OfficeAction_Approve || action == wshrpc.OfficeAction_Reject):
 		run.OldFailures = wshrpc.OfficeOldFailures_Compare
 		if action == wshrpc.OfficeAction_Reject {
@@ -600,6 +640,8 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Wait && run.Concern != nil:
 		rs.waitLonger(run)
 		return nil, nil
+	case (action == wshrpc.OfficeAction_Allow || action == wshrpc.OfficeAction_Deny) && getQuestion(run, data.AgentId) == nil && findMember(run, data.AgentId) != nil:
+		return rs.answerNewAgent(run, data.AgentId, action == wshrpc.OfficeAction_Allow)
 	case (action == wshrpc.OfficeAction_Allow || action == wshrpc.OfficeAction_Deny) && run.Interrupted == "":
 		return rs.answerCommand(run, data.AgentId, action == wshrpc.OfficeAction_Allow)
 	case action == wshrpc.OfficeAction_Answer && len(run.Questions) > 0 && run.Interrupted == "":
@@ -633,7 +675,7 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
-	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait, wshrpc.OfficeAction_Bring}, data.Action) && data.AskId == ""
+	usesFolder := !slices.Contains([]string{wshrpc.OfficeAction_Cancel, wshrpc.OfficeAction_Stop, wshrpc.OfficeAction_Lobby, wshrpc.OfficeAction_SetLimit, wshrpc.OfficeAction_Wait, wshrpc.OfficeAction_Bring, wshrpc.OfficeAction_Keep}, data.Action) && data.AskId == ""
 	if usesFolder {
 		if err := mgr.checkFree(rs.snapshot()); err != nil {
 			return nil, err
@@ -670,7 +712,7 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 		return nil, err
 	}
 	if data.Model != nil && data.Engine == "" && stopped != nil && canUseModel(stopped.Engine, *data.Model) {
-		saveAgentModel(stopped.Id, stopped.Engine, resolveModel(stopped.Engine, *data.Model))
+		saveAgentModel(rs.snapshot(), stopped.Id, stopped.Engine, resolveModel(stopped.Engine, *data.Model))
 	}
 	return rs.snapshot(), nil
 }
@@ -690,6 +732,7 @@ const (
 	Tool_CheckCommand  = "check_command"
 	Tool_StopCommand   = "stop_command"
 	Tool_ChangeEnv     = "change_env"
+	Tool_CreateAgent   = "create_agent"
 )
 
 var checkResults = []string{wshrpc.OfficeCheck_Met, wshrpc.OfficeCheck_NotMet, wshrpc.OfficeCheck_Unsure}
@@ -731,6 +774,15 @@ type toolArgs struct {
 	File   string                 `json:"file"`
 	Set    []*wshrpc.OfficeEnvVar `json:"set"`
 	Remove []string               `json:"remove"`
+	// for a new agent
+	Name         string   `json:"name"`
+	Title        string   `json:"title"`
+	Duty         string   `json:"duty"`
+	Moments      []string `json:"moments"`
+	Instructions string   `json:"instructions"`
+	Size         string   `json:"size"`
+	Tools        []string `json:"tools"`
+	TaskNumbers  []int    `json:"tasknumbers"`
 }
 
 func cleanList(items []string) []string {
@@ -743,11 +795,17 @@ func cleanList(items []string) []string {
 	return rtn
 }
 
+// canSkip is about the default specialists.
+func canSkip(agent *wshrpc.OfficeAgent) bool {
+	item := getProfile(agent.Role)
+	return item != nil && !item.info.Core
+}
+
 // findSkipped keeps the ids that the planner may leave out. An agent that the user made is always called.
 func findSkipped(run *wshrpc.OfficeRun, ids []string) []string {
 	var rtn []string
 	for _, agent := range run.Team {
-		if slices.Contains(ids, agent.Id) && !isCore(agent.Role) && agent.Role != wshrpc.OfficeRole_Custom {
+		if slices.Contains(ids, agent.Id) && canSkip(agent) {
 			rtn = append(rtn, agent.Id)
 		}
 	}
@@ -845,6 +903,9 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 	if tool == Tool_ChangeEnv {
 		return rs.askEnv(run, agentId, args)
 	}
+	if tool == Tool_CreateAgent {
+		return rs.createAgent(run, agentId, args)
+	}
 	if tool == Tool_AskUser && turn.Task == wshrpc.OfficeTask_Chat {
 		return "", nil, fmt.Errorf("the user is in the chat, so ask with reply_user")
 	}
@@ -906,7 +967,10 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 		if cto := getAgentByRole(run, wshrpc.OfficeRole_Cto); cto != nil && plan.Decision != "" && !wasHeard(run, wshrpc.OfficeMoment_Decision) {
 			return "Plan received. The CTO looks at the decision first." + endTurnNote, rs.enterAdvising(run, wshrpc.OfficeMoment_Decision, []string{cto.Id}), nil
 		}
-		rs.setStage(run, wshrpc.OfficeStage_PlanApproval)
+		eff := rs.enterPlanApproval(run)
+		if eff != nil {
+			return "Plan received. The work starts now." + endTurnNote, eff, nil
+		}
 		return "Plan received. The user will review it." + endTurnNote, nil, nil
 	case tool == Tool_SubmitWork && (run.Stage == wshrpc.OfficeStage_Building || run.Stage == wshrpc.OfficeStage_Merging):
 		return rs.submitWork(run, agentId, args.Summary, args.Keep)

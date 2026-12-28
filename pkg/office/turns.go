@@ -158,6 +158,11 @@ func (rs *runState) startWaiting(run *wshrpc.OfficeRun) effect {
 		turn.Waiting = false
 		turn.SinceMs = run.ActiveMs
 		rt := rs.agents[turn.AgentId]
+		if agent := getAgent(run, turn.AgentId); rt.launchId != 0 && rt.launched && rt.canEdit != canEdit(run, agent) {
+			// what it may do is decided when its program starts, and the conversation goes on in the new one
+			runEffect(rs.stopAgent(run, agent.Id), rs.epoch)
+			rt = rs.agents[turn.AgentId]
+		}
 		rt.nudges = 0
 		prompt := turnPrompt
 		if rt.again {
@@ -272,22 +277,11 @@ func keepsOpen(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
 	switch {
 	case hasOpenCopy(run, agent.Id):
 		return getPart(run, agent.Id).Summary == ""
-	case agent.Role == wshrpc.OfficeRole_Planner:
-		return run.Plan == nil || run.Moment == wshrpc.OfficeMoment_Decision ||
+	case isMain(run, agent.Id):
+		return canEdit(run, agent) || run.Plan == nil || run.Moment == wshrpc.OfficeMoment_Decision ||
 			slices.Contains([]string{wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_PlanApproval, wshrpc.OfficeStage_Reporting, wshrpc.OfficeStage_Delivery}, run.Stage)
 	}
-	return isTechLead(run, agent.Id) || agent.Role == wshrpc.OfficeRole_Reviewer
-}
-
-// getMain is the agent who answers to the user: suggests the team, writes the plan and the report, and stays for
-// questions. Nobody else speaks with the user.
-func getMain(run *wshrpc.OfficeRun) *wshrpc.OfficeAgent {
-	return getAgentByRole(run, wshrpc.OfficeRole_Planner)
-}
-
-func isMain(run *wshrpc.OfficeRun, agentId string) bool {
-	agent := getMain(run)
-	return agent != nil && agent.Id == agentId
+	return isTechLead(run, agent.Id) || isReviewer(run, agent.Id)
 }
 
 // getCoordinator is who follows the work from inside, and is only called when something happens.
@@ -338,6 +332,9 @@ func (rs *runState) checkProgress() {
 // that are ready, and the coordinator with everything else.
 func findReader(run *wshrpc.OfficeRun, fromId string, agentId string) *wshrpc.OfficeAgent {
 	to := getAgent(run, agentId)
+	if to != nil && to.Dismissed {
+		return getTechLead(run)
+	}
 	if to == nil || getTurn(run, agentId) != nil || isTechLead(run, agentId) {
 		return to
 	}

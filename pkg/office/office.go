@@ -58,6 +58,7 @@ type agentRuntime struct {
 	launchId  int // tells apart the terminals an agent had
 	blockId   string
 	again     bool // its next turn is one that was cut short
+	canEdit   bool // what its program was started with
 	relaunch  bool // resuming needs a new terminal, because this one stopped reacting
 
 	turnTs       int64 // ms, when the current turn was handed over
@@ -438,7 +439,7 @@ func getAgent(run *wshrpc.OfficeRun, agentId string) *wshrpc.OfficeAgent {
 
 func getAgentByRole(run *wshrpc.OfficeRun, role string) *wshrpc.OfficeAgent {
 	for _, agent := range run.Team {
-		if agent.Role == role {
+		if agent.Role == role && !agent.Dismissed {
 			return agent
 		}
 	}
@@ -470,7 +471,7 @@ type officePrefs struct {
 	MaxActive   int     `json:"maxactive"`
 	Fallback    string  `json:"fallback,omitempty"`
 	OldFailures string  `json:"oldfailures,omitempty"`
-	OwnTeam     bool    `json:"ownteam,omitempty"`
+	OwnTeam     bool    `json:"ownteam,omitempty"` // only read to take over the team of an older version
 }
 
 func loadPrefs() officePrefs {
@@ -505,8 +506,8 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	prefs := loadPrefs()
-	rtn := &wshrpc.OfficeProjectInfo{Team: loadRoster(), Profiles: listProfiles(), CustomModels: suggestModels(wshrpc.OfficeRole_Custom), CostLimit: prefs.CostLimit,
-		MaxActive: prefs.MaxActive, OwnTeam: prefs.OwnTeam, AutoActive: autoActive()}
+	rtn := &wshrpc.OfficeProjectInfo{Offices: loadSetups(), OfficeId: softwareId, Tools: listExtraTools(), Profiles: listProfiles(), CustomModels: suggestModels(wshrpc.OfficeRole_Custom), CostLimit: prefs.CostLimit,
+		MaxActive: prefs.MaxActive, AutoActive: autoActive()}
 	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
 	defer cancelFn()
 	project, err := findProject(ctx, dir)
@@ -524,6 +525,9 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	rtn.TestCmd, rtn.SetupCmd = guessCommands(project.dir)
 	saved := loadProject(rtn.Root)
 	rtn.Rules = saved.Rules
+	if findSetup(rtn.Offices, saved.OfficeId) != nil {
+		rtn.OfficeId = saved.OfficeId
+	}
 	if saved.TestCmd != nil {
 		rtn.TestCmd = *saved.TestCmd
 	}
@@ -560,11 +564,11 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err != nil {
 		return nil, err
 	}
-	roster, err := cleanRoster(data.Team)
+	setup, err := cleanSetup(data.Office)
 	if err != nil {
 		return nil, err
 	}
-	team, err := pickTeam(roster, data.SuggestTeam)
+	team, err := pickTeam(setup.Team)
 	if err != nil {
 		return nil, err
 	}
@@ -603,6 +607,8 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err != nil {
 		return nil, err
 	}
+	office := *setup
+	office.Team = nil
 	runId := uuid.NewString()
 	now := time.Now().UnixMilli()
 	run := &wshrpc.OfficeRun{
@@ -612,7 +618,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Worktree: worktreePath(info.Root), Branch: fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch,
-		Team:       team, Bench: makeBench(roster, info.Engines, data.SuggestTeam), SuggestTeam: data.SuggestTeam, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
+		Team:       team, Bench: makeBench(setup.Team, info.Engines), Office: &office, Autonomous: data.Autonomous, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
@@ -621,8 +627,10 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err != nil {
 		return nil, err
 	}
-	saveRoster(roster)
-	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback, OldFailures: data.OldFailures, OwnTeam: !data.SuggestTeam})
+	if _, err := SaveSetup(setup); err != nil {
+		log.Printf("[office] error saving the office: %v\n", err)
+	}
+	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback, OldFailures: data.OldFailures})
 	if oldRun != nil {
 		removeAgentBlocks(oldRun)
 	}

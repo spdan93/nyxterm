@@ -47,11 +47,6 @@ const MomentSteps: Record<string, string> = {
     direction: "build",
 };
 
-// The ones who are always there.
-export function isCore(agent: OfficeAgent): boolean {
-    return agent.role in RoleTitles;
-}
-
 // Developers who only come when the plan has a part for them.
 export function isOnCall(agent: OfficeAgent): boolean {
     return agent.role === "developer" || agent.role === "thirddev";
@@ -78,6 +73,32 @@ export const TeamPresets: TeamPreset[] = [
     },
 ];
 
+export const PresenceLabels: Record<string, string> = {
+    always: "Always",
+    needed: "If needed",
+    never: "Out",
+};
+
+export function getPresence(agent: OfficeAgent): string {
+    return agent.presence ?? "always";
+}
+
+export function hasDuty(agent: OfficeAgent, duty: string): boolean {
+    if (agent.role === "builder" || agent.role === "designer" || isOnCall(agent)) {
+        return duty === "make";
+    }
+    if (agent.role === "reviewer") {
+        return duty === "check";
+    }
+    return agent.duties?.includes(duty) ?? false;
+}
+
+// The duties that nobody in the office has fall back to the main agent and to the user.
+export function getMissingDuties(office: OfficeSetup): string[] {
+    const team = office.team.filter((agent) => getPresence(agent) !== "never");
+    return ["make", "check"].filter((duty) => !team.some((agent) => hasDuty(agent, duty)));
+}
+
 export function getAgentTitle(agent: OfficeAgent): string {
     return t(isBlank(agent.title) ? (RoleTitles[agent.role] ?? agent.role) : agent.title);
 }
@@ -88,19 +109,33 @@ export function getAgentLook(agent: OfficeAgent): string {
 
 // How many times agents are called in a goal where nothing has to be corrected.
 export function countTurns(team: OfficeAgent[], profiles: OfficeProfile[]): number {
-    return team
-        .filter((agent) => !agent.out)
-        .reduce((sum, agent) => {
-            const profile = profiles?.find((item) => item.role === agent.role);
-            return sum + (profile?.turns ?? agent.moments?.length ?? 0);
-        }, 0);
+    return team.reduce((sum, agent) => {
+        const profile = profiles?.find((item) => item.role === agent.role);
+        return sum + (profile?.turns ?? (agent.moments?.length ?? 0) + (agent.duties?.length ?? 0));
+    }, 0);
 }
 
-export function matchesPreset(team: OfficeAgent[], preset: TeamPreset): boolean {
-    return team.every((agent) => {
-        const isFixed = isCore(agent) || isOnCall(agent);
-        return isFixed || !agent.out === preset.roles.includes(agent.role);
+function isChosenByPreset(office: OfficeSetup, agent: OfficeAgent): boolean {
+    const isFixed = ["planner", "builder", "reviewer"].includes(agent.role);
+    return agent.id !== office.coreid && !isFixed && !isOnCall(agent);
+}
+
+// Without a preset, the main agent decides about everyone.
+export function applyPreset(office: OfficeSetup, preset: TeamPreset): OfficeAgent[] {
+    return office.team.map((agent) => {
+        if (!isChosenByPreset(office, agent)) {
+            return agent;
+        }
+        return {
+            ...agent,
+            presence: preset == null ? "needed" : preset.roles.includes(agent.role) ? "always" : "never",
+        };
     });
+}
+
+export function matchesPreset(office: OfficeSetup, preset: TeamPreset): boolean {
+    const team = applyPreset(office, preset);
+    return office.team.every((agent, idx) => getPresence(agent) === getPresence(team[idx]));
 }
 
 export const EngineLabels: Record<string, string> = {
@@ -323,6 +358,9 @@ export function getStatusLabel(run: OfficeRun, agent: OfficeAgent): string {
     if (hasQuestion(run, agent)) {
         return t(StatusLabels.needsyou);
     }
+    if (agent.dismissed) {
+        return t("Left");
+    }
     if (isBlank(run.interrupted) && getTurn(run, agent.id)?.waiting) {
         return t("Waiting for a place");
     }
@@ -337,7 +375,7 @@ export function getAgentPose(run: OfficeRun, agent: OfficeAgent): ScenePose {
         return "needsyou";
     }
     const isCoordinator = agent.id === getCoordinator(run)?.id;
-    if (agent.role === "planner" && MainAgentStages.includes(run.stage) && getTurn(run, agent.id) == null) {
+    if (isMainAgent(run, agent) && MainAgentStages.includes(run.stage) && getTurn(run, agent.id) == null) {
         return "board";
     }
     const turn = getTurn(run, agent.id);
@@ -356,7 +394,40 @@ export function getAgentPose(run: OfficeRun, agent: OfficeAgent): ScenePose {
 
 // The only one who speaks with the user.
 export function getMainAgent(run: OfficeRun): OfficeAgent {
-    return run.team.find((agent) => agent.role === "planner");
+    const coreId = run.office?.coreid ?? "planner";
+    return run.team.find((agent) => agent.id === coreId);
+}
+
+// Who produces the work and answers for the result.
+export function getLead(run: OfficeRun): OfficeAgent {
+    const members = [...run.team, ...(run.bench ?? []).filter((agent) => agent.temporary && !agent.asked)].filter(
+        (agent) => !agent.dismissed
+    );
+    const main = getMainAgent(run);
+    return (
+        members.find((agent) => agent.id === run.leadid) ??
+        members.find((agent) => agent.role === "builder") ??
+        (main != null && hasDuty(main, "make") ? main : null) ??
+        members.find((agent) => agent.role === "custom" && agent !== main && hasDuty(agent, "make")) ??
+        main
+    );
+}
+
+function isReviewer(run: OfficeRun, agent: OfficeAgent): boolean {
+    return hasDuty(agent, "check") && agent.id !== getLead(run)?.id;
+}
+
+function isMainAgent(run: OfficeRun, agent: OfficeAgent): boolean {
+    return agent.id === getMainAgent(run)?.id;
+}
+
+export function getPresent(run: OfficeRun): OfficeAgent[] {
+    return run.team.filter((agent) => !agent.dismissed);
+}
+
+// The ones that the main agent created and the user didn't keep yet.
+export function getNewAgents(run: OfficeRun): OfficeAgent[] {
+    return run.team.filter((agent) => agent.temporary && !agent.dismissed);
 }
 
 function getCoordinator(run: OfficeRun): OfficeAgent {
@@ -373,7 +444,16 @@ function hasOpenPart(run: OfficeRun, agent: OfficeAgent): boolean {
 }
 
 export function getAgentScreen(run: OfficeRun, agent: OfficeAgent): ScreenKind {
-    return hasOpenPart(run, agent) ? "code" : getScreenKind(agent.role);
+    if (hasOpenPart(run, agent)) {
+        return "code";
+    }
+    if (agent.role !== "custom") {
+        return getScreenKind(agent.role);
+    }
+    if (isMainAgent(run, agent)) {
+        return getScreenKind("planner");
+    }
+    return getScreenKind(hasDuty(agent, "make") ? "builder" : isReviewer(run, agent) ? "reviewer" : agent.role);
 }
 
 export function getHire(run: OfficeRun): OfficePart {
@@ -393,9 +473,9 @@ export function getMonitorInfo(run: OfficeRun, agent: OfficeAgent): MonitorInfo 
     const files = run.diffstat?.match(/(\d+) files? changed/)?.[1];
     const opinion = run.opinions?.findLast((item) => item.agentid === agent.id);
     let lines = [opinion?.summary, ...(opinion?.issues ?? []), ...(opinion?.notes ?? [])];
-    if (agent.role === "planner") {
+    if (isMainAgent(run, agent)) {
         lines = [run.plan?.summary, ...(run.plan?.tasks ?? [])];
-    } else if (agent.role === "reviewer") {
+    } else if (isReviewer(run, agent)) {
         const review = run.reviews?.at(-1);
         lines = [review?.summary, ...(review?.issues ?? []), ...(run.plan?.criteria ?? [])];
     }
@@ -428,22 +508,22 @@ export function getAgentBubble(run: OfficeRun, agent: OfficeAgent): { text: stri
     if (isAnswering(run, agent)) {
         return { text: t("Answering you") };
     }
-    if (agent.role === "planner" && run.stage === "planapproval") {
+    if (isMainAgent(run, agent) && run.stage === "planapproval") {
         return { text: t("The plan is ready"), ask: true };
     }
-    if (agent.role === "planner" && run.stage === "teamapproval") {
+    if (isMainAgent(run, agent) && run.stage === "teamapproval") {
         return { text: t("I suggest a team"), ask: true };
     }
-    if (agent.role === "planner" && run.stage === "delivery") {
+    if (isMainAgent(run, agent) && run.stage === "delivery") {
         return { text: t("The report is ready"), ask: true };
     }
-    if (agent.role === "planner" && run.stage === "done") {
+    if (isMainAgent(run, agent) && run.stage === "done") {
         return { text: t("Any questions? I'm here") };
     }
-    if (agent.role === "planner" && run.stage === "hiring") {
+    if (isMainAgent(run, agent) && run.stage === "hiring") {
         return { text: t("Can we bring one more developer?"), ask: true };
     }
-    if (agent.role === "reviewer" && run.stage === "delivery" && run.reviews?.at(-1)?.approved) {
+    if (isReviewer(run, agent) && run.stage === "delivery" && run.reviews?.at(-1)?.approved) {
         return { text: t("Checked and approved") };
     }
     return null;

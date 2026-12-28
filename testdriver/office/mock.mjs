@@ -28,9 +28,31 @@ function getAttempt(program, last, isStart) {
   return attempt;
 }
 
-function decide(last, dir, program) {
+// Whoever the main agent of an empty office creates before the plan.
+let newAgents = [];
+const Team = [
+  { name: "Ana", title: "Maker", duty: "make", reason: "Writes the files.", instructions: "Write small files." },
+  { name: "Bruno", title: "Checker", duty: "check", reason: "Looks at them.", instructions: "Run every file." },
+];
+
+function buildTeam(last, tools) {
+  if (/Study the project and call submit_plan/.test(last)) {
+    const name = tools?.find((item) => /^mcp__say.*__say$/.test(item.name))?.name;
+    return { tool: name ?? "missing", isFullName: true, input: {} };
+  }
+  if (newAgents.length > 0 && /TOOL-WORKS|is ready, with the id/.test(last)) {
+    return { tool: "create_agent", input: newAgents.shift() };
+  }
+  return null;
+}
+
+function decide(last, dir, program, tools) {
   if (/get_task tool|stopped without/.test(last)) {
     return { tool: "get_task", input: {} };
+  }
+  const step = newAgents.length > 0 ? buildTeam(last, tools) : null;
+  if (step != null) {
+    return step;
   }
   const isStart = /Do the work, then call submit_work|Review the change, then call submit_review/.test(last);
   const attempt = getAttempt(program, last, isStart);
@@ -47,7 +69,7 @@ function decide(last, dir, program) {
   // only asked for in a project without a test command
   const commands = /has no test command/.test(last) ? { testcmd: "npm test", setupcmd: "npm install" } : {};
   const plan = { summary: "Add sum.js.", tasks: ["Create sum.js"], criteria: ["sum(2, 2) returns 4"], ...commands };
-  if (/The user sees your request/.test(last)) {
+  if (/The user sees your request|is ready, with the id/.test(last)) {
     return { tool: "submit_plan", input: plan };
   }
   if (/Then call suggest_team/.test(last)) {
@@ -92,9 +114,9 @@ function answerClaude(body, id, send) {
   const last = JSON.stringify(results.at(-1)?.content ?? content);
   const dir = JSON.stringify([body.system, body.messages]).match(/working directory: (.+?)(?:(?<!\\)\\n|")/i)?.[1];
   const isAgent = body.tools?.some((item) => item.name === "mcp__office__get_task");
-  const step = isAgent ? decide(last, dir && JSON.parse(`"${dir}"`), "claude") : { text: "ok" };
+  const step = isAgent ? decide(last, dir && JSON.parse(`"${dir}"`), "claude", body.tools) : { text: "ok" };
   console.log("claude", last.slice(0, 160), "=>", JSON.stringify(step).slice(0, 160));
-  const name = /^[A-Z]/.test(step.tool) ? step.tool : `mcp__office__${step.tool}`;
+  const name = /^[A-Z]/.test(step.tool) || step.isFullName ? step.tool : `mcp__office__${step.tool}`;
   const block = step.tool ? { type: "tool_use", id: `toolu_${id}`, name, input: {} } : { type: "text", text: "" };
   const delta = step.tool
     ? { type: "input_json_delta", partial_json: JSON.stringify(step.input) }
@@ -132,9 +154,10 @@ function answerCodex(body, id, send) {
 }
 
 // onText gets everything that a model would see.
-export function startMock(port, isCodexUnpaid, attempts, onText) {
+export function startMock(port, isCodexUnpaid, attempts, needsTeam, onText) {
   let count = 0;
   Object.assign(Attempts, attempts);
+  newAgents = needsTeam ? [...Team] : [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) {

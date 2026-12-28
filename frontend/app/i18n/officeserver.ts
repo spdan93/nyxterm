@@ -740,4 +740,71 @@ export const OfficeServerTexts: Texts = {
         es: "{0} tiene trabajo que aún no tienes",
     },
     "{0} is in use": { pt: "{0} está em uso", es: "{0} está en uso" },
+    "the office needs a name": { pt: "o escritório precisa de um nome", es: "la oficina necesita un nombre" },
+    "the description of the office is too long": {
+        pt: "a descrição do escritório está longa demais",
+        es: "la descripción de la oficina es demasiado larga",
+    },
+    "the office needs a main agent, who answers to you": {
+        pt: "o escritório precisa de um agente principal, que responde a você",
+        es: "la oficina necesita un agente principal, que te responde a ti",
+    },
+    "this office was deleted": { pt: "este escritório foi excluído", es: "esta oficina fue eliminada" },
+    "you can have up to {0} offices": {
+        pt: "você pode ter até {0} escritórios",
+        es: "puedes tener hasta {0} oficinas",
+    },
+    "the software office comes with the app and can't be deleted": {
+        pt: "o escritório de software vem com o aplicativo e não pode ser excluído",
+        es: "la oficina de software viene con la aplicación y no se puede eliminar",
+    },
+    "the tool needs a name": { pt: "a ferramenta precisa de um nome", es: "la herramienta necesita un nombre" },
+    "write the command of the tool in one line": {
+        pt: "escreva o comando da ferramenta em uma linha",
+        es: "escribe el comando de la herramienta en una línea",
+    },
+    "the address of the tool must start with http:// or https://": {
+        pt: "o endereço da ferramenta precisa começar com http:// ou https://",
+        es: "la dirección de la herramienta debe empezar con http:// o https://",
+    },
+    "{0} can't be the name of a password": {
+        pt: "{0} não pode ser o nome de uma senha",
+        es: "{0} no puede ser el nombre de una contraseña",
+    },
+    "a tool can have up to {0} passwords": {
+        pt: "uma ferramenta pode ter até {0} senhas",
+        es: "una herramienta puede tener hasta {0} contraseñas",
+    },
+    "you can have up to {0} extra tools": {
+        pt: "você pode ter até {0} ferramentas extras",
+        es: "puedes tener hasta {0} herramientas extra",
+    },
+    "the value of {0} can't be used": {
+        pt: "o valor de {0} não pode ser usado",
+        es: "el valor de {0} no se puede usar",
+    },
+    "couldn't keep {0}: {1}": { pt: "não foi possível guardar {0}: {1}", es: "no se pudo guardar {0}: {1}" },
+    "only an agent that was created during the goal can be sent away": {
+        pt: "só um agente criado durante o objetivo pode ser dispensado",
+        es: "solo se puede retirar a un agente creado durante el objetivo",
+    },
+    "this agent is already in the office": {
+        pt: "este agente já está no escritório",
+        es: "este agente ya está en la oficina",
+    },
+    "Nobody in this team checks the result, so the last look is yours.": {
+        pt: "Ninguém desta equipe confere o resultado, então a última olhada é sua.",
+        es: "Nadie de este equipo revisa el resultado, así que la última mirada es tuya.",
+    },
+    "Autonomous mode: the work starts without waiting for you to approve the plan.": {
+        pt: "Modo autônomo: o trabalho começa sem esperar você aprovar o plano.",
+        es: "Modo autónomo: el trabajo empieza sin esperar a que apruebes el plan.",
+    },
+    "{0} created {1}, {2}: {3}": { pt: "{0} criou {1}, {2}: {3}", es: "{0} creó a {1}, {2}: {3}" },
+    "{0} couldn't be kept in the office: {1}": {
+        pt: "não foi possível manter {0} no escritório: {1}",
+        es: "no se pudo conservar a {0} en la oficina: {1}",
+    },
+    "Go on without {0}.": { pt: "Sigam sem {0}.", es: "Sigan sin {0}." },
+    "{0} can come.": { pt: "{0} pode vir.", es: "{0} puede venir." },
 };

@@ -70,13 +70,13 @@ func setEngine(agent *wshrpc.OfficeAgent, to string) {
 }
 
 func isSameCompany(run *wshrpc.OfficeRun) bool {
-	reviewer, lead := getAgentByRole(run, wshrpc.OfficeRole_Reviewer), getTechLead(run)
+	reviewer, lead := getReviewer(run), getTechLead(run)
 	return reviewer != nil && lead != nil && reviewer.Engine == lead.Engine
 }
 
 // logSameCompany says when a change of program took away what a review by another company gives.
 func logSameCompany(run *wshrpc.OfficeRun, before bool) {
-	reviewer, lead := getAgentByRole(run, wshrpc.OfficeRole_Reviewer), getTechLead(run)
+	reviewer, lead := getReviewer(run), getTechLead(run)
 	if before || !isSameCompany(run) || (reviewer.SwitchedFrom == "" && lead.SwitchedFrom == "") {
 		return
 	}

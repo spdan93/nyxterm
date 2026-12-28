@@ -112,12 +112,24 @@ func jsonStr(val any) string {
 }
 
 func makeMcpArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
-	args := []string{"office", "mcp", "--role", agent.Role}
+	args := []string{"office", "mcp"}
+	if isMain(run, agent.Id) {
+		args = append(args, "--main")
+		if getSetup(run).NewAgents != wshrpc.OfficeNewAgents_Never {
+			args = append(args, "--create")
+		}
+	}
 	if isCoordinator(run, agent.Id) {
 		args = append(args, "--lead")
 	}
 	if canEdit(run, agent) {
 		args = append(args, "--edit")
+	}
+	if isReviewer(run, agent.Id) {
+		args = append(args, "--review")
+	}
+	if isSpecialist := len(agentMoments(agent)) > 0 || len(args) == 2; isSpecialist && !isMain(run, agent.Id) {
+		args = append(args, "--advise")
 	}
 	return args
 }
@@ -145,11 +157,18 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	if sandbox := makeClaudeSandbox(run); sandbox != nil {
 		settings["sandbox"] = sandbox
 	}
-	mcp := map[string]any{"mcpServers": map[string]any{"office": map[string]any{
+	servers := map[string]any{"office": map[string]any{
 		"type": "stdio", "command": getWshPath(), "args": makeMcpArgs(run, agent),
 		// the first message must wait for these tools, or the agent looks for a tool that isn't there yet
 		"alwaysLoad": true,
-	}}}
+	}}
+	allowed := []string{"mcp__office__*"}
+	for _, tool := range agentTools(agent) {
+		// otherwise Claude Code leaves them for its own tool search, which isn't among the tools of the agents
+		servers[tool.Id] = map[string]any{"type": "stdio", "command": getWshPath(), "args": makeExtraToolArgs(tool), "alwaysLoad": true}
+		allowed = append(allowed, fmt.Sprintf("mcp__%s__*", tool.Id))
+	}
+	mcp := map[string]any{"mcpServers": servers}
 	files := map[string]string{
 		"settings.json": jsonStr(settings),
 		"mcp.json":      jsonStr(mcp),
@@ -167,7 +186,6 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		}
 		return []string{"--permission-mode", mode}
 	}
-	allowed := []string{"mcp__office__*"}
 	args := []string{"claude",
 		"--settings", filepath.Join(agentDir, "settings.json"),
 		"--mcp-config", filepath.Join(agentDir, "mcp.json"), "--strict-mcp-config",
@@ -253,6 +271,12 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 		"-c", `mcp_servers.office.default_tools_approval_mode="approve"`,
 		"-c", "notify="+jsonStr([]string{getWshPath(), "office", "hook", Hook_Stop}),
 	)
+	for _, tool := range agentTools(agent) {
+		key := "mcp_servers." + tool.Id
+		args = append(args, "-c", key+".command="+jsonStr(getWshPath()), "-c", key+".args="+jsonStr(makeExtraToolArgs(tool)),
+			"-c", key+`.env_vars=["NYXTERM_JWT","NYXTERM_BLOCKID"]`, "-c", key+`.default_tools_approval_mode="approve"`,
+			"-c", fmt.Sprintf("%s.tool_timeout_sec=%d", key, int(extraToolTimeout.Seconds())))
+	}
 	helpers := 1
 	if isTechLead(run, agent.Id) {
 		helpers = maxHelpers
@@ -455,7 +479,7 @@ func (rs *runState) notifyAgent(run *wshrpc.OfficeRun, agentId string, prompt st
 	if !rt.launched {
 		rs.launches++
 		launchId := rs.launches
-		*rt = agentRuntime{launched: true, launchId: launchId, turnSeq: turnSeq, launchTs: time.Now().UnixMilli(), turnTs: rt.turnTs, resumed: hasConversation(agent)}
+		*rt = agentRuntime{launched: true, launchId: launchId, canEdit: canEdit(run, agent), turnSeq: turnSeq, launchTs: time.Now().UnixMilli(), turnTs: rt.turnTs, resumed: hasConversation(agent)}
 		agent.Status = wshrpc.OfficeAgentStatus_Starting
 		agent.Says = ""
 		return func(epoch int) {
@@ -668,6 +692,7 @@ func (rs *runState) agentGone(agentId string, blockId string, blockDeleted bool)
 		if !rs.agents[agentId].launched || rs.agents[agentId].blockId != blockId {
 			return nil, nil
 		}
+		closeAgentTools(blockId)
 		rt := *rs.agents[agentId]
 		rs.resetAgent(agentId)
 		agent.MemoryBytes = 0
@@ -727,6 +752,7 @@ func (rs *runState) stopAgent(run *wshrpc.OfficeRun, agentId string) effect {
 	rs.closing.Add(1)
 	return func(epoch int) {
 		defer rs.closing.Done()
+		closeAgentTools(blockId)
 		if blockId != "" {
 			closeTerminal(blockId, procs)
 		}

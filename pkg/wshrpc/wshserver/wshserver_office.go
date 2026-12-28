@@ -22,8 +22,24 @@ func (ws *WshServer) OfficeModelsCommand(ctx context.Context, refresh bool) (*ws
 	return office.GetModels(ctx, refresh)
 }
 
-func (ws *WshServer) OfficeSaveTeamCommand(ctx context.Context, data wshrpc.CommandOfficeSaveTeamData) ([]*wshrpc.OfficeAgent, error) {
-	return office.SaveTeam(data.Team)
+func (ws *WshServer) OfficeSaveSetupCommand(ctx context.Context, data wshrpc.CommandOfficeSaveSetupData) (*wshrpc.OfficeSetup, error) {
+	return office.SaveSetup(data.Office)
+}
+
+func (ws *WshServer) OfficeDeleteSetupCommand(ctx context.Context, officeId string) error {
+	return office.DeleteSetup(officeId)
+}
+
+func (ws *WshServer) OfficeSaveExtraToolCommand(ctx context.Context, data wshrpc.CommandOfficeSaveExtraToolData) ([]*wshrpc.OfficeExtraTool, error) {
+	return office.SaveExtraTool(data)
+}
+
+func (ws *WshServer) OfficeDeleteExtraToolCommand(ctx context.Context, toolId string) ([]*wshrpc.OfficeExtraTool, error) {
+	return office.DeleteExtraTool(toolId), nil
+}
+
+func (ws *WshServer) OfficeExtraToolCommand(ctx context.Context, data wshrpc.CommandOfficeExtraToolData) (string, error) {
+	return office.CallExtraTool(ctx, data)
 }
 
 func (ws *WshServer) OfficeStartCommand(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.OfficeRun, error) {

@@ -291,22 +291,22 @@ func TestTheTeamFileKeepsOnlyTheModelsThatTheUserPicked(t *testing.T) {
 	roster := defaultRoster()
 	picked := roster[1]
 	picked.Model, picked.Effort = "sonnet", "low"
-	if _, err := SaveTeam(roster); err != nil {
+	if _, err := SaveSetup(&wshrpc.OfficeSetup{Id: softwareId, Name: "Software", CoreId: "planner", Team: roster}); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(getOfficeDir(), teamFileName))
+	data, err := os.ReadFile(filepath.Join(getOfficeDir(), setupsFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var saved []*wshrpc.OfficeAgent
+	var saved []*wshrpc.OfficeSetup
 	if err := json.Unmarshal(data, &saved); err != nil {
 		t.Fatal(err)
 	}
-	for i, agent := range saved {
+	for i, agent := range saved[0].Team {
 		if agent.Id != picked.Id && agent.Model+agent.Effort != "" {
 			t.Fatalf("saved a suggestion: %+v", agent)
 		}
-		loaded := loadRoster()[i]
+		loaded := loadSetups()[0].Team[i]
 		if loaded.Model != roster[i].Model || loaded.Effort != roster[i].Effort {
 			t.Fatalf("got %+v, want %+v", loaded, roster[i])
 		}

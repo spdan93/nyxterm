@@ -18,16 +18,7 @@ const (
 	answerPrompt = "The user answered your question. Call the office get_task tool and continue."
 )
 
-var submitToolByRole = map[string]string{
-	wshrpc.OfficeRole_Planner:  Tool_SubmitPlan,
-	wshrpc.OfficeRole_Builder:  Tool_SubmitWork,
-	wshrpc.OfficeRole_Reviewer: Tool_SubmitReview,
-}
-
 func submitTool(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
-	if canEdit(run, agent) {
-		return Tool_SubmitWork
-	}
 	switch run.Stage {
 	case wshrpc.OfficeStage_Choosing:
 		return Tool_SuggestTeam
@@ -36,8 +27,13 @@ func submitTool(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	case wshrpc.OfficeStage_Advising:
 		return Tool_SubmitOpinion
 	}
-	if tool := submitToolByRole[agent.Role]; tool != "" {
-		return tool
+	switch {
+	case canEdit(run, agent):
+		return Tool_SubmitWork
+	case run.Stage == wshrpc.OfficeStage_Reviewing || agent.Role == wshrpc.OfficeRole_Reviewer:
+		return Tool_SubmitReview
+	case isMain(run, agent.Id):
+		return Tool_SubmitPlan
 	}
 	return Tool_SubmitOpinion
 }
@@ -52,7 +48,7 @@ func nudgePrompt(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, gotTask bool)
 	return fmt.Sprintf("You stopped without reporting to the office. If you are done, call %s. If you need the user, call ask_user. Otherwise keep going.", submitTool(run, agent))
 }
 
-const commonRules = `You are %s, the %s of a small software team working inside NyxTerm. The NyxTerm office gives you one task at a time and passes your results on.
+const commonRules = `You are %s, the %s of a small %s inside NyxTerm. The NyxTerm office gives you one task at a time and passes your results on.
 
 How the office works:
 - Get your task with the office get_task tool, and report with the tool that the task names. Work that isn't reported there doesn't count.
@@ -69,11 +65,51 @@ How the office works:
 const teammateRules = `
 - Only %s speaks with the user. What you hand in goes to your teammates. The exceptions are ask_user, the document and the evidence of a criterion, which are in the language of the user's goal.`
 
-const adviserRules = `The office calls you as a specialist. You never edit files: what you hand in goes to your teammates, and the developer applies it.
+const adviserRules = `The office calls you as a specialist. You never edit files: what you hand in goes to your teammates, and whoever does the work applies it.
 - Be brief. Read only the code your subject needs, and don't do a teammate's part.
 - The summary is your conclusion in one sentence. Notes are what a teammate needs to do their part: one fact, decision or constraint each, naming the file.
 - If the goal doesn't touch your subject, answer right away with verdict "nothing".
 - Use verdict "block" only for something on your subject that would hurt if it was delivered, with evidence and a fix. You can hold the same work back once. If you still disagree after the correction, someone else decides.`
+
+// The rules of the agents in an office that isn't about software, and of the user's own agents who do more than advise.
+const coreRules = `You run this office and answer to the user for all of its work.
+- You are the only one who speaks with the user: in the language of their goal, in plain words, without the names of tools or files they didn't mention. Tell what failed as clearly as what worked.
+- Read what the project already has about the goal before you plan: instructions, briefings, earlier work, references. Never invent facts, numbers or data about people.
+- Say who the goal is for and how to tell that it worked. Tell what the goal says apart from what you assume, and put the assumptions in the summary. Ask the user only when two readings lead to different work and the project doesn't answer it.
+- Make the plan as small as the goal allows: 1 to 7 tasks, in order, naming the files that each one creates or changes. Every result is a file in this folder.
+- Each acceptance criterion checks one thing and says how somebody else can check it: a command and what it answers, or a file and what must be in it. "Good text" isn't one. When only a person can judge something, such as taste, say so in the criterion.
+- Say in the summary what you will leave out and any risk the user should know.
+- You decide order, cuts and who takes part. Only the user can make the goal bigger or spend money.`
+
+const makerRules = `You produce the approved plan and answer for the result.
+- Follow the plan. If it is wrong, do the closest thing that meets the acceptance criteria and say so when you report.
+- Before you create something new, look for similar work here and follow its format, voice and conventions.
+- Apply what the specialists hand you as they wrote it.
+- Every fact, number, quote and name needs a source in the project or one that you looked up. Say in your report where each came from, and never invent one.
+- Put the results where the plan says, in formats that the user can open. Never write a password or key into a file.
+- Before you report, check the acceptance criteria yourself and read everything once more as the person it is for. Take out leftovers and anything the goal didn't ask for.
+- When work comes back, deal with every point. If you think one is wrong, say why, with evidence.
+- Report what you made and where, what you checked and how, and anything you could not do.`
+
+const makerPartRules = `
+- When you only have some of the tasks, you work on your own copy of the project. Stay out of the files of the others: the office joins the copies afterwards.
+- Do the work yourself, without subagents.`
+
+const checkerRules = `Your job is to check the result of others. You never edit files.
+- Judge the result itself, and not what its author says about it.
+- Take the acceptance criteria one by one and try to show that each isn't met. The evidence is what you opened, ran, counted or compared, and what it showed. When there is nothing to run, quote the place in the file.
+- When only a person can judge a criterion, or it can't be checked here, answer "unsure" and say what the user should look at. Never guess.
+- Then look for what usually goes wrong: facts without a source, numbers that don't match, promises that nobody can keep, missing parts, broken links, files that don't open, and things that the goal didn't ask for.
+- Confirm a problem before you list it, and name the file and the place. If you can't, it isn't an issue.
+- Matters of taste are not a reason to reject. A small remark fits in one sentence of the summary.
+- After a correction, check your earlier issues first and then what changed since.
+- Each issue says the file, the place, what is wrong and what would fix it.`
+
+const createRules = `
+- For something that nobody here can do, or for work that really gets faster or cheaper with someone else, choose in this order: do it yourself, call someone who is already in the office, and only then create an agent with create_agent. Each one costs the user tokens, so most goals need none.`
+
+const helperRules = `
+- Subagents are only for you, and only when strictly necessary: work that would fill your context and that nobody else can take. They are never a way to go faster.`
 
 func agentTitle(agent *wshrpc.OfficeAgent) string {
 	if agent.Title != "" {
@@ -92,8 +128,9 @@ func hasRole(run *wshrpc.OfficeRun, role string) bool {
 // makeCoverRules gives the work of a missing specialist to the ones who are there.
 func makeCoverRules(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	var rtn []string
-	switch agent.Role {
-	case wshrpc.OfficeRole_Planner:
+	switch {
+	case !isSoftware(run):
+	case isMain(run, agent.Id):
 		if !hasRole(run, wshrpc.OfficeRole_Designer) {
 			rtn = append(rtn, "There is no designer. If the goal has a screen, describe it in the plan, with its empty and error states.")
 		}
@@ -105,33 +142,51 @@ func makeCoverRules(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 		if coordinator := getCoordinator(run); coordinator.Id != agent.Id {
 			rtn = append(rtn, fmt.Sprintf("%s splits the work after the user approves the plan, so leave out who does what.", coordinator.Name))
 		}
-	case wshrpc.OfficeRole_Builder:
+	case agent.Role == wshrpc.OfficeRole_Builder:
 		if !hasRole(run, wshrpc.OfficeRole_Architect) {
 			rtn = append(rtn, "There is no architect, so the design is yours. Say what you decided when you report.")
 		}
 	}
-	if canEdit(run, agent) {
-		coordinator := getCoordinator(run)
+	if isMain(run, agent.Id) {
+		if getReviewer(run) == nil {
+			rtn = append(rtn, "Nobody here checks the result, so the user does. Write criteria that they can check by themselves in a minute each.")
+		}
+		if isTechLead(run, agent.Id) {
+			rtn = append(rtn, "You also produce the work yourself after the plan, except for what you put in \"parts\".")
+		}
+	}
+	if coordinator := getCoordinator(run); canEdit(run, agent) && coordinator.Id != agent.Id {
 		rtn = append(rtn, fmt.Sprintf("send_note reaches a teammate while they work: whoever uses something that you change, or %s (id %s) when the plan leaves you in doubt. "+
 			"One fact each, and never to report progress.", coordinator.Name, coordinator.Id))
 	}
 	return rtn
 }
 
+func makeLeadRule(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
+	lead := getTechLead(run)
+	if lead.Id == agent.Id {
+		return "Whoever produces alone also decides the how, so keep the plan short."
+	}
+	return fmt.Sprintf("%s (id %s) leads the work after the plan is approved.", lead.Name, lead.Id)
+}
+
 func makeTeamList(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	var items []string
 	for _, member := range run.Team {
-		if member.Id != agent.Id {
+		if member.Id != agent.Id && !member.Dismissed {
 			items = append(items, fmt.Sprintf("%s, %s (id %s)", member.Name, agentTitle(member), member.Id))
 		}
+	}
+	if len(items) == 0 {
+		return "You are the only one here for now."
 	}
 	return "Your teammates:\n" + bulletList(items)
 }
 
 func makeRoleRules(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	item := getProfile(agent.Role)
-	if item == nil {
-		return adviserRules + "\n\n" + fmt.Sprintf(customRules, agentTitle(agent))
+	if item == nil || isMain(run, agent.Id) {
+		return makeDutyRules(run, agent)
 	}
 	text := item.rules
 	if agent.Role == wshrpc.OfficeRole_Designer && canEdit(run, agent) {
@@ -147,14 +202,63 @@ func makeRoleRules(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	return adviserRules + "\n\n" + text
 }
 
+// makeDutyRules is for the main agent and the ones made by the user, who can have more than one duty.
+func makeDutyRules(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
+	maker, checker := makerRules, checkerRules
+	if isSoftware(run) {
+		maker, checker = "You build what the approved plan gives you.\n"+codingRules, getProfile(wshrpc.OfficeRole_Reviewer).rules
+	}
+	var sections []string
+	if isMain(run, agent.Id) {
+		text := coreRules
+		if isSoftware(run) {
+			text = getProfile(wshrpc.OfficeRole_Planner).rules
+		}
+		if canEdit(run, agent) {
+			text += "\n- Now you produce the work that you planned."
+		} else {
+			text += "\n- You can't edit files now."
+		}
+		if getSetup(run).NewAgents != wshrpc.OfficeNewAgents_Never {
+			text += createRules
+		}
+		sections = append(sections, text)
+	}
+	if canEdit(run, agent) {
+		if isTechLead(run, agent.Id) {
+			maker += helperRules
+		} else {
+			maker += makerPartRules
+		}
+		if cover := makeCoverRules(run, agent); len(cover) > 0 {
+			maker += "\n" + bulletList(cover)
+		}
+		return strings.Join(append(sections, maker), "\n\n")
+	}
+	if isReviewer(run, agent.Id) {
+		sections = append(sections, checker)
+	}
+	if len(sections) == 0 || (len(agent.Moments) > 0 && !isMain(run, agent.Id)) {
+		sections = append(sections, adviserRules, fmt.Sprintf(customRules, agentTitle(agent)))
+	}
+	return strings.Join(sections, "\n\n")
+}
+
 func makeSystemPrompt(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	envOwner := "you, with change_env,"
 	if main := getMain(run); main != nil && main.Id != agent.Id {
 		envOwner = main.Name
 	}
-	text := fmt.Sprintf(commonRules, agent.Name, agentTitle(agent), envOwner)
+	kind := "software team working"
+	if !isSoftware(run) {
+		kind = "team working"
+	}
+	text := fmt.Sprintf(commonRules, agent.Name, agentTitle(agent), kind, envOwner)
 	if main := getMain(run); main != nil && main.Id != agent.Id {
 		text += fmt.Sprintf(teammateRules, main.Name)
+	}
+	if about := getSetup(run).About; about != "" {
+		text += "\n\nWhat this office is for, in the user's words:\n" + about
 	}
 	text += "\n\n" + makeRoleRules(run, agent)
 	if !isMain(run, agent.Id) {
@@ -181,15 +285,15 @@ func numberedList(items []string) string {
 const directionTask = "The work came back more than once and this is the last round. Find out why it keeps coming back, and say in the notes what the developer should do differently, in a few lines. Use verdict \"ok\"."
 
 const partsTask = `# Who does what
-%s, the tech lead, does every task that you don't give to someone else. These can take some of them at the same time, each on a separate copy of the project, and the office joins the parts:
+%s does every task that you don't give to someone else. These can take some of them at the same time, each on a separate copy of the project, and the office joins the parts:
 %s
 %d agents can work at once on this computer, and whoever is left over waits in line.
-- Give a task away only if it touches other files, doesn't wait for another part and saves more time than the extra tokens cost. A small goal stays with the tech lead.
+- Give a task away only if it touches other files, doesn't wait for another part and saves more time than the extra tokens cost. A small goal stays with one person.
 - The backend and the screen of the same feature can go side by side when the task fixes what goes between them, such as a route and its fields.
 - Put it in "parts" of %s, and why, in one sentence in the language of the goal, in "partsreason". Leave both out when nobody else is needed.`
 
 const managerTask = `
-- Set "callmanager" only when %d or more build at the same time, counting the tech lead. Then %s follows the work from inside. With fewer, you coordinate.`
+- Set "callmanager" only when %d or more build at the same time, counting whoever leads. Then %s follows the work from inside. With fewer, you coordinate.`
 
 var partHints = map[string]string{
 	wshrpc.OfficeRole_Developer: "any code",
@@ -203,7 +307,11 @@ func makePartsTask(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	}
 	var items []string
 	for _, worker := range partWorkers(run) {
-		items = append(items, fmt.Sprintf("%s: %s, %s", worker.Id, worker.Name, partHints[worker.Role]))
+		hint := partHints[worker.Role]
+		if hint == "" {
+			hint = agentTitle(worker)
+		}
+		items = append(items, fmt.Sprintf("%s: %s, %s", worker.Id, worker.Name, hint))
 	}
 	text := fmt.Sprintf(partsTask, getTechLead(run).Name, bulletList(items), run.MaxActive, submitTool(run, agent))
 	if manager := findManager(run); manager != nil && isMain(run, agent.Id) {
@@ -219,10 +327,23 @@ func makePartsTask(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	return []string{text}
 }
 
-const chooseTask = `Look at the goal and only as much of the project as you need, and decide who it needs. You, the tech lead and the reviewer are always there, and more developers or a project manager come later if the plan has work for them.
+const chooseTask = `Look at the goal and only as much of the project as you need, and decide who it needs. You, %s are always there, and whoever only builds parts can come later, if the plan has work for them.
 - Everyone you call costs the user tokens and time at each moment they take part. Most goals need nobody else.
 - Call someone for a risk or a subject that this goal really has, not because it could be useful.
 Then call suggest_team with their ids, or an empty list, and the reason in one or two sentences for the user, in the language of the goal.`
+
+func makeChooseTask(run *wshrpc.OfficeRun) string {
+	var names []string
+	for _, agent := range run.Team {
+		if !isMain(run, agent.Id) {
+			names = append(names, fmt.Sprintf("%s (%s)", agent.Name, agentTitle(agent)))
+		}
+	}
+	if len(names) == 0 {
+		return strings.Replace(chooseTask, "You, %s are always there", "Only you are always there", 1)
+	}
+	return fmt.Sprintf(chooseTask, strings.Join(names, ", "))
+}
 
 func makeBenchList(run *wshrpc.OfficeRun) string {
 	var items []string
@@ -236,6 +357,8 @@ func makeBenchList(run *wshrpc.OfficeRun) string {
 	}
 	return "# Who can be called\n" + bulletList(items)
 }
+
+const mainTasks = "main"
 
 // What each specialist has to hand in, by moment.
 var roleTasks = map[string]map[string]string{
@@ -259,7 +382,7 @@ var roleTasks = map[string]map[string]string{
 		wshrpc.OfficeMoment_BeforePlan: "List what the plan has to foresee so that this works in use: installation, configuration, existing data, monitoring, cost and a way back.",
 		wshrpc.OfficeMoment_Delivery:   "Write in the document the steps to put this into use and to go back. Block only if it can't be put into use safely.",
 	},
-	wshrpc.OfficeRole_Planner: {
+	mainTasks: {
 		wshrpc.OfficeMoment_Direction: directionTask,
 		wshrpc.OfficeMoment_Stuck: "The work is stuck and the user has to decide. In the summary, in the language of the goal and in plain words, say what is stuck, " +
 			"up to three options with what each one costs, and the one you recommend. Use verdict \"ok\".",
@@ -287,11 +410,11 @@ func reachesAgent(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, opinion *wsh
 	}
 	beforeWork := opinion.Moment == wshrpc.OfficeMoment_BeforePlan || opinion.Moment == wshrpc.OfficeMoment_Decision
 	switch {
-	case agent.Role == wshrpc.OfficeRole_Planner:
-		return beforeWork && run.Stage != wshrpc.OfficeStage_Reporting
 	case canEdit(run, agent):
 		return beforeWork || opinion.Moment == wshrpc.OfficeMoment_AfterPlan
-	case agent.Role == wshrpc.OfficeRole_Reviewer:
+	case isMain(run, agent.Id) && run.Stage != wshrpc.OfficeStage_Reviewing:
+		return beforeWork && run.Stage != wshrpc.OfficeStage_Reporting
+	case isReviewer(run, agent.Id) && run.Stage != wshrpc.OfficeStage_Advising:
 		return opinion.Moment == wshrpc.OfficeMoment_Decision || opinion.Moment == wshrpc.OfficeMoment_Ruling
 	case opinion.Moment == wshrpc.OfficeMoment_Direction:
 		return false
@@ -317,7 +440,7 @@ func makeNotes(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 func makeSkipList(run *wshrpc.OfficeRun) []string {
 	var items []string
 	for _, agent := range run.Team {
-		if !isCore(agent.Role) && agent.Role != wshrpc.OfficeRole_Custom && agent.Role != wshrpc.OfficeRole_Cto && !hasNothingToDo(&wshrpc.OfficeRun{Opinions: run.Opinions}, agent) {
+		if canSkip(agent) && agent.Role != wshrpc.OfficeRole_Cto && !hasNothingToDo(&wshrpc.OfficeRun{Opinions: run.Opinions}, agent) {
 			items = append(items, fmt.Sprintf("%s: %s", agent.Id, getProfile(agent.Role).info.Does))
 		}
 	}
@@ -328,7 +451,7 @@ func makeSkipList(run *wshrpc.OfficeRun) []string {
 }
 
 func makeChangeSections(run *wshrpc.OfficeRun) []string {
-	tests := "There is no test command in this project, so nothing was tested."
+	tests := "There is no command that checks this work, so each criterion needs evidence of its own."
 	if run.TestCmd != "" {
 		tests = fmt.Sprintf("The office ran `%s` and it passed.", run.TestCmd)
 		if len(run.Tests) > 0 && !run.Tests[len(run.Tests)-1].Passed {
@@ -339,7 +462,7 @@ func makeChangeSections(run *wshrpc.OfficeRun) []string {
 		tests = fmt.Sprintf("`%s` already failed before the work, and still fails. The user accepts the old failures and no new one. Compare the ends of both outputs, run it again if they aren't enough, and object to every failure that wasn't there before.\n\nBefore the work:\n%s\n\nNow:\n%s",
 			run.TestCmd, run.Tests[0].Output, run.Tests[last].Output)
 	}
-	return append([]string{"# What the developers reported\n" + run.WorkSummary, "# Tests\n" + tests,
+	return append([]string{"# What was reported about the work\n" + run.WorkSummary, "# Tests\n" + tests,
 		fmt.Sprintf("# The change\nEvery change is staged. See it with:\ngit diff --cached %s\n\n%s", run.BaseCommit, run.DiffStat)},
 		append(makeLargeSection(run), makeFindingsSection(run)...)...)
 }
@@ -440,7 +563,7 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	switch {
 	case run.Stage == wshrpc.OfficeStage_Choosing:
 		sections = append(sections, makeBenchList(run))
-		do = chooseTask
+		do = makeChooseTask(run)
 	case run.Stage == wshrpc.OfficeStage_Reporting:
 		sections = append(sections, makeReportSections(run)...)
 		do = reportTask
@@ -454,14 +577,18 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		if run.Moment == wshrpc.OfficeMoment_AfterPlan {
 			sections = append(sections, makePartsTask(run, agent)...)
 		}
-		do = roleTasks[agent.Role][run.Moment] + " Then call submit_opinion."
+		tasks := roleTasks[agent.Role]
+		if isMain(run, agent.Id) && (run.Moment == wshrpc.OfficeMoment_Direction || run.Moment == wshrpc.OfficeMoment_Stuck) {
+			tasks = roleTasks[mainTasks]
+		}
+		do = tasks[run.Moment] + " Then call submit_opinion."
 	case run.Stage == wshrpc.OfficeStage_Merging:
 		if conflict := getConflict(run); conflict != nil {
 			sections = append(sections, fmt.Sprintf("# Conflict\nThe office joined the part of %s, and these files were also changed by others. They have conflict marks (<<<<<<<, =======, >>>>>>>):\n%s\n\n# What was reported about that part\n%s",
 				getAgent(run, conflict.AgentId).Name, bulletList(conflict.Conflicts), conflict.Summary))
 		}
 		do = "Keep the intention of both sides, remove every mark and check that the result works. Then call submit_work and say how you solved it."
-	case agent.Role == wshrpc.OfficeRole_Planner:
+	case run.Stage == wshrpc.OfficeStage_Planning:
 		if len(run.Tests) > 0 && !run.Tests[0].Passed {
 			rule := "Making them pass is part of this goal."
 			if comparesFailures(run) {
@@ -474,7 +601,7 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 				"and in setupcmd what has to run before it. Both run in the project folder after each round of work, and the user approves them with the plan. "+
 				"Leave them out when a command has nothing to check here.")
 		}
-		sections = append(sections, "# This goal's team\n"+makeTeamList(run, agent)+"\n\n"+bulletList(makeCoverRules(run, agent)))
+		sections = append(sections, "# This goal's team\n"+makeTeamList(run, agent)+"\n\n"+bulletList(append(makeCoverRules(run, agent), makeLeadRule(run, agent))))
 		sections = append(sections, makeSkipList(run)...)
 		sections = append(sections, makePartsTask(run, agent)...)
 		do = "Study the project and call submit_plan."
@@ -490,7 +617,7 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		}
 		sections = append(sections, makeGeneratedSection(run)...)
 		do = "Do the work, then call submit_work."
-	case agent.Role == wshrpc.OfficeRole_Reviewer:
+	case isReviewer(run, agent.Id):
 		sections = append(sections, makeChangeSections(run)...)
 		if len(run.Reviews) > 0 {
 			last := run.Reviews[len(run.Reviews)-1]

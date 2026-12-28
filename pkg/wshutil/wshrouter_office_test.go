@@ -11,14 +11,18 @@ func TestOfficeAgentsOnlyReachTheirOffice(t *testing.T) {
 			t.Errorf("%s is allowed", command)
 		}
 	}
-	if checkOfficeRequest("mine", &RpcMessage{Command: officeToolCommand, Route: ElectronRoute, Data: map[string]any{}}) == nil {
+	if checkOfficeRequest("mine", &RpcMessage{Command: officeCommands[0], Route: ElectronRoute, Data: map[string]any{}}) == nil {
 		t.Error("another route is allowed")
 	}
-	msg := &RpcMessage{Command: officeToolCommand, Route: DefaultRoute, Data: map[string]any{"blockid": "reviewer", "tool": "submit_review"}}
+	msg := &RpcMessage{Command: officeCommands[0], Route: DefaultRoute, Data: map[string]any{"blockid": "reviewer", "tool": "submit_review"}}
 	if err := checkOfficeRequest("mine", msg); err != nil {
 		t.Fatal(err)
 	}
 	if got := msg.Data.(map[string]any)["blockid"]; got != "mine" {
 		t.Errorf("an agent can speak as another one: %v", got)
+	}
+	msg = &RpcMessage{Command: "officeextratool", Route: DefaultRoute, Data: map[string]any{"blockid": "reviewer"}}
+	if err := checkOfficeRequest("mine", msg); err != nil || msg.Data.(map[string]any)["blockid"] != "mine" {
+		t.Errorf("the extra tools don't work for whoever asks: %v, %v", err, msg.Data)
 	}
 }

@@ -588,6 +588,18 @@ export class RpcApiType {
         return client.wshRpcCall("officeclean", data, opts);
     }
 
+    // command "officedeleteextratool" [call]
+    OfficeDeleteExtraToolCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<OfficeExtraTool[]> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officedeleteextratool", data, opts);
+        return client.wshRpcCall("officedeleteextratool", data, opts);
+    }
+
+    // command "officedeletesetup" [call]
+    OfficeDeleteSetupCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<void> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officedeletesetup", data, opts);
+        return client.wshRpcCall("officedeletesetup", data, opts);
+    }
+
     // command "officediagnostics" [call]
     OfficeDiagnosticsCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<string> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officediagnostics", data, opts);
@@ -598,6 +610,12 @@ export class RpcApiType {
     OfficeDiffCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<string> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officediff", data, opts);
         return client.wshRpcCall("officediff", data, opts);
+    }
+
+    // command "officeextratool" [call]
+    OfficeExtraToolCommand(client: WshClient, data: CommandOfficeExtraToolData, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeextratool", data, opts);
+        return client.wshRpcCall("officeextratool", data, opts);
     }
 
     // command "officegetrun" [call]
@@ -636,10 +654,16 @@ export class RpcApiType {
         return client.wshRpcCall("officeprojectinfo", data, opts);
     }
 
-    // command "officesaveteam" [call]
-    OfficeSaveTeamCommand(client: WshClient, data: CommandOfficeSaveTeamData, opts?: RpcOpts): Promise<OfficeAgent[]> {
-        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officesaveteam", data, opts);
-        return client.wshRpcCall("officesaveteam", data, opts);
+    // command "officesaveextratool" [call]
+    OfficeSaveExtraToolCommand(client: WshClient, data: CommandOfficeSaveExtraToolData, opts?: RpcOpts): Promise<OfficeExtraTool[]> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officesaveextratool", data, opts);
+        return client.wshRpcCall("officesaveextratool", data, opts);
+    }
+
+    // command "officesavesetup" [call]
+    OfficeSaveSetupCommand(client: WshClient, data: CommandOfficeSaveSetupData, opts?: RpcOpts): Promise<OfficeSetup> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officesavesetup", data, opts);
+        return client.wshRpcCall("officesavesetup", data, opts);
     }
 
     // command "officestart" [call]

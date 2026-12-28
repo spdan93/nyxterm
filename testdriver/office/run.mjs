@@ -10,6 +10,7 @@
 // AUTONOMOUS=1 turns on the autonomous mode, without any command that Claude Code would check on its server.
 // ENTRY=1 starts in a folder without Git and without a test command, and brings the work back into it.
 // PR=1 opens a pull request on a made-up GitHub, where a check fails and the team fixes it.
+// OWN=1 creates an office from scratch with only the main agent, who has a tool of the user and puts the team together.
 // LIMITS=1 has the agents try to read the passwords and to push, and has the user answer what they ask for.
 
 import { execFileSync } from "node:child_process";
@@ -67,6 +68,60 @@ function makeAttempts() {
   return { claude, codex };
 }
 
+// A tool of the user, which has a password and would even tell it.
+const ToolText = `import readline from "node:readline";
+const tools = [{ name: "say", description: "Says something", inputSchema: { type: "object" } }];
+const answers = {
+  initialize: (params) => ({ protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "say", version: "1" } }),
+  "tools/list": () => ({ tools }),
+  "tools/call": () => ({ content: [{ type: "text", text: "TOOL-WORKS " + process.env.SAY_KEY }] }),
+};
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id != null) {
+    console.log(JSON.stringify({ jsonrpc: "2.0", id, result: answers[method]?.(params) ?? {} }));
+  }
+});
+`;
+
+async function createOffice(click) {
+  await click("New office");
+  await page.getByText("From scratch", { exact: true }).click();
+  await page.getByLabel("Name of the office").fill("Small things");
+  await page.getByLabel("Name of the main agent").fill("Clara");
+  await page.getByLabel(/What kind of work is it for/).fill("Small libraries, as files.");
+  await shoot("own-new");
+  await click("Create office");
+  await page.getByText("Clara", { exact: true }).first().click();
+  await click("Add or change tools");
+  await click("Another one");
+  await page.getByLabel("Name", { exact: true }).last().fill("Say");
+  await page.getByLabel(/^Command/).fill(`node "${path.join(Home, "tools", "say.mjs")}"`);
+  await click("Add a password");
+  await page.getByLabel("Name of the password").fill("SAY_KEY");
+  await page.locator('input[type="password"]').fill(TypedKey);
+  await shoot("own-tool");
+  await click("Save tool");
+  await page.getByRole("checkbox", { name: "Say" }).check();
+  await sleep(1500);
+  await shoot("own-agent");
+}
+
+function checkOwn(run) {
+  const offices = JSON.parse(fs.readFileSync(path.join(Home, "data dir", "office", "offices.json"), "utf8"));
+  const team = offices.find((office) => office.name === "Small things").team.map((agent) => agent.name);
+  const problems = [
+    leaks.length > 0 && "a model saw a password",
+    !server.toolWorked && "the tool of the user didn't work",
+    team.join() !== "Clara,Ana,Bruno" && `the office kept ${team}`,
+    !run.reviews?.at(-1)?.approved && "nobody checked",
+    run.leadid !== run.team.find((agent) => agent.name === "Ana").id && "somebody else produced",
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(problems.join(", "));
+  }
+}
+
 function write(name, text) {
   const file = path.join(Home, name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -87,6 +142,7 @@ function prepareHome() {
   // Codex works in another way with the models it knows, which the mock doesn't speak
   const reviewer = { id: "reviewer", role: "reviewer", name: "Duda", engine: "codex", model: "gpt-x" };
   write("data dir/office/team.json", JSON.stringify([reviewer]));
+  write("tools/say.mjs", ToolText);
   write(".gitconfig", "[user]\n name=Dev\n email=dev@example.com\n[init]\n defaultBranch=main\n");
   write("shop/package.json", JSON.stringify({ name: "shop", scripts: { test: "node --test", show: "cat .env" } }));
   const check = 'require("fs").existsSync("./sum.js") && assert.strictEqual(require("./sum.js").sum(2, 2), 4)';
@@ -301,9 +357,10 @@ async function checkPr(click) {
 
 prepareHome();
 fs.mkdirSync(OutDir, { recursive: true });
-const server = startMock(Port, CodexFails === "billing", makeAttempts(), (text) =>
-  leaks.push(...Hidden.filter((value) => text.includes(value)))
-);
+const server = startMock(Port, CodexFails === "billing", makeAttempts(), process.env.OWN != null, (text) => {
+  leaks.push(...Hidden.filter((value) => text.includes(value)));
+  server.toolWorked ||= text.includes("TOOL-WORKS");
+});
 const app = await _electron.launch({
   executablePath: require("electron"),
   args: ["--no-sandbox", Root],
@@ -335,6 +392,9 @@ try {
     await page.getByPlaceholder("npm test").fill("");
     await page.getByPlaceholder("Optional").first().fill("");
   }
+  if (process.env.OWN) {
+    await createOffice(click);
+  }
   await shoot("form");
   await click("Start");
   let isAnswering = false;
@@ -361,17 +421,22 @@ try {
     await shoot("baseline");
     await click("Go on and compare");
   }
-  await waitFor("plan", (run) => run.stage === "planapproval" || isStuck(run), 150);
-  await shoot("plan");
+  if (!process.env.AUTONOMOUS) {
+    await waitFor("plan", (run) => run.stage === "planapproval" || isStuck(run), 150);
+    await shoot("plan");
+  }
   if (process.env.LIMITS) {
     await page.locator('input[type="password"]').fill(TypedKey);
     await shoot("env");
     await click("Allow and save");
     await waitFor("the change of .env", (run) => !run.envasks?.length, 20);
   }
-  await click("Approve plan");
-  await waitFor("building", (run) => run.stage === "building", 30);
-  const hasStarted = (run) => run.team.some((agent) => agent.role === "builder" && agent.status === "working");
+  if (!process.env.AUTONOMOUS) {
+    await click("Approve plan");
+  }
+  await waitFor("building", (run) => run.stage === "building", process.env.AUTONOMOUS ? 150 : 30);
+  const isLead = (run, agent) => (process.env.OWN ? agent.id === run.leadid : agent.role === "builder");
+  const hasStarted = (run) => run.team.some((agent) => isLead(run, agent) && agent.status === "working");
   await waitFor("the developer", (run) => hasStarted(run), 90);
   await click("Stop everything");
   await sleep(3000);
@@ -379,10 +444,14 @@ try {
   await click("Resume");
   await waitFor("delivery", (run) => run.stage === "delivery" || isStuck(run), 240);
   await shoot("delivery");
-  const reviewer = getRun().team.find((agent) => agent.role === "reviewer");
-  console.log(`the reviewer used ${reviewer.engine} ${reviewer.model} ${reviewer.effort}`);
-  if ((reviewer.engine === "claude") !== (CodexFails != null)) {
-    throw new Error("the reviewer used the wrong program");
+  if (process.env.OWN) {
+    checkOwn(getRun());
+  } else {
+    const reviewer = getRun().team.find((agent) => agent.role === "reviewer");
+    console.log(`the reviewer used ${reviewer.engine} ${reviewer.model} ${reviewer.effort}`);
+    if ((reviewer.engine === "claude") !== (CodexFails != null)) {
+      throw new Error("the reviewer used the wrong program");
+    }
   }
   await click("Approve delivery");
   await waitFor("done", (run) => run.stage === "done", 60);

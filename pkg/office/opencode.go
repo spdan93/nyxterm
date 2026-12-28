@@ -73,6 +73,12 @@ func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentD
 			break
 		}
 	}
+	servers := map[string]any{"office": map[string]any{
+		"type": "local", "command": append([]string{getWshPath()}, makeMcpArgs(run, agent)...), "enabled": true,
+	}}
+	for _, tool := range agentTools(agent) {
+		servers[tool.Id] = map[string]any{"type": "local", "command": append([]string{getWshPath()}, makeExtraToolArgs(tool)...), "enabled": true}
+	}
 	return jsonStr(map[string]any{
 		"autoupdate":    false,
 		"share":         "disabled",
@@ -81,9 +87,7 @@ func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentD
 		"plugin":        []string{pluginUrl.String()},
 		// a title for the conversation would be one more request
 		"agent": map[string]any{"build": build, "title": map[string]any{"disable": true}},
-		"mcp": map[string]any{"office": map[string]any{
-			"type": "local", "command": append([]string{getWshPath()}, makeMcpArgs(run, agent)...), "enabled": true,
-		}},
+		"mcp":   servers,
 	})
 }
 

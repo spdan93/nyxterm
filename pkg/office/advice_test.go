@@ -20,14 +20,19 @@ func makeTeamRun(t *testing.T, roles ...string) *runState {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Preparing)
 	roster := defaultRoster()
 	for _, agent := range roster {
-		agent.Out = !isCore(agent.Role) && !isOnCall(agent.Role) && !slices.Contains(roles, agent.Role)
+		if !isOnCall(agent.Role) && agent.Presence == wshrpc.OfficePresence_Needed {
+			agent.Presence = wshrpc.OfficePresence_Never
+		}
+		if slices.Contains(roles, agent.Role) {
+			agent.Presence = wshrpc.OfficePresence_Always
+		}
 	}
-	team, err := pickTeam(roster, false)
+	team, err := pickTeam(roster)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rs.run.Team = team
-	rs.run.Bench = makeBench(roster, map[string]bool{"claude": true, "codex": true}, false)
+	rs.run.Bench = makeBench(roster, map[string]bool{"claude": true, "codex": true})
 	return makeRunState(rs.run)
 }
 
@@ -280,21 +285,23 @@ func TestRoster(t *testing.T) {
 	old := `[{"id":"planner","role":"planner","name":"Zoe","engine":"codex","persona":"A calm architect who asks \"what\""},
 		{"id":"builder","role":"builder","name":"Beto","engine":"claude","persona":"Mine"},{"id":"reviewer","role":"reviewer","name":"Duda","engine":"codex"}]`
 	os.MkdirAll(getOfficeDir(), 0700)
-	os.WriteFile(filepath.Join(getOfficeDir(), teamFileName), []byte(old), 0600)
-	roster := loadRoster()
+	os.WriteFile(filepath.Join(getOfficeDir(), oldTeamFile), []byte(old), 0600)
+	setup := findSetup(loadSetups(), softwareId)
+	roster := setup.Team
 	if len(roster) != len(currentProfiles()) || roster[0].Name != "Zoe" || roster[0].Engine != "codex" ||
-		roster[0].Persona != profiles[0].info.Persona || roster[1].Persona != "Mine" || roster[3].Out || !roster[5].Out {
+		roster[0].Persona != profiles[0].info.Persona || roster[1].Persona != "Mine" || roster[3].Presence != wshrpc.OfficePresence_Needed || roster[2].Presence != wshrpc.OfficePresence_Always {
 		t.Fatalf("%+v", roster[0])
 	}
 	custom := &wshrpc.OfficeAgent{Id: "custom-1", Role: wshrpc.OfficeRole_Custom, Name: "Leo", Title: "Reports", Engine: "claude",
 		Look: "../x", Moments: []string{wshrpc.OfficeMoment_Review, wshrpc.OfficeMoment_Ruling}}
-	roster[0].Out = true
-	saved, err := SaveTeam(append(roster, custom))
+	roster[0].Presence = wshrpc.OfficePresence_Never
+	setup.Team = append(roster, custom)
+	saved, err := SaveSetup(setup)
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := loadRoster()[len(currentProfiles())]
-	if saved[0].Out || last.Name != "Leo" || last.Look != "" || strings.Join(last.Moments, " ") != wshrpc.OfficeMoment_Review {
+	last := loadSetups()[0].Team[len(currentProfiles())]
+	if saved.Team[0].Presence != wshrpc.OfficePresence_Always || last.Name != "Leo" || last.Look != "" || strings.Join(last.Moments, " ") != wshrpc.OfficeMoment_Review {
 		t.Fatalf("%+v", last)
 	}
 	for _, change := range []func(agent *wshrpc.OfficeAgent){
@@ -306,7 +313,7 @@ func TestRoster(t *testing.T) {
 	} {
 		bad := *custom
 		change(&bad)
-		if _, err := SaveTeam([]*wshrpc.OfficeAgent{&bad}); err == nil {
+		if _, err := SaveSetup(&wshrpc.OfficeSetup{Id: softwareId, Name: "Software", CoreId: "planner", Team: []*wshrpc.OfficeAgent{&bad}}); err == nil {
 			t.Fatalf("accepted: %+v", bad)
 		}
 	}

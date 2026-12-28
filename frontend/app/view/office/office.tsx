@@ -32,12 +32,15 @@ import {
     getGoalState,
     getHeadline,
     getHire,
+    getLead,
     getMainAgent,
     getMember,
     getModelErrors,
     getModelLabel,
     getMonitorInfo,
+    getNewAgents,
     getNewerPrograms,
+    getPresent,
     getRequestAction,
     getSpeakerName,
     getStageStep,
@@ -392,7 +395,7 @@ const GoalForm = ({ model }: { model: OfficeViewModel }) => {
                     {t("Autonomous mode")}
                     <span className={cn("flex text-xs", form.autonomous ? "text-warning" : "text-muted")}>
                         {t(
-                            "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. You still approve the plan and the delivery."
+                            "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. The work starts without waiting for your ok on the plan. You still approve the delivery."
                         )}
                     </span>
                 </span>
@@ -493,7 +496,7 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
     React.useEffect(() => {
         const scene = sceneRef.current;
         scene.setState(
-            run.team.map((agent) => ({
+            getPresent(run).map((agent) => ({
                 id: agent.id,
                 look: getAgentLook(agent),
                 screen: getAgentScreen(run, agent),
@@ -537,7 +540,7 @@ const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun;
                     role="img"
                     aria-label={t("Office with the agents")}
                 />
-                {run.team.map((agent) => {
+                {getPresent(run).map((agent) => {
                     const bubble =
                         getAgentBubble(run, agent) ?? (chat?.id === agent.id ? { text: t(chat.text) } : null);
                     return (
@@ -843,7 +846,7 @@ const PartList = ({ run }: { run: OfficeRun }) => {
     if (parts.length === 0) {
         return null;
     }
-    const lead = run.team.find((agent) => agent.role === "builder");
+    const lead = getLead(run);
     const manager = getMember(run, run.plan.coordinator);
     const taken = parts.flatMap((part) => part.tasks);
     const rest = run.plan.tasks.map((_, idx) => idx + 1).filter((number) => !taken.includes(number));
@@ -1044,6 +1047,7 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
     if (run.stage === "planapproval") {
         return {
             text: run.plan?.summary,
+            agents: (run.bench ?? []).filter((agent) => agent.temporary && !agent.asked).map((agent) => agent.id),
             placeholder: "What should change in the plan?",
             main: { label: "Approve plan", action: "approve" },
             other: { label: "Ask for changes", action: "reject", needsText: true },
@@ -1121,6 +1125,17 @@ function getAsks(run: OfficeRun): AskProps[] {
     if (run.stage !== "cancelled") {
         asks.push(...(run.envasks ?? []).map((env) => getEnvRequest(run, env)));
     }
+    asks.push(
+        ...(run.bench ?? [])
+            .filter((agent) => agent.asked)
+            .map((agent) => ({
+                key: `newagent:${agent.id}`,
+                agentId: agent.id,
+                text: `${t("{0} wants to bring {1}, {2}. The work goes on while you decide.", getMainAgent(run).name, agent.name, getAgentTitle(agent))} ${agent.why}`,
+                main: { label: "Bring them", action: "allow" },
+                other: { label: "Go on without", action: "deny" },
+            }))
+    );
     if (canResume(run)) {
         asks.push(getResumeAsk(run, getStoppedTurn(run).problem));
     }
@@ -1168,9 +1183,39 @@ const SuggestedAgent = ({
         <span className="flex min-w-0 flex-col">
             {agent.name}
             <span className="text-xs text-secondary">{getAgentTitle(agent)}</span>
+            {!isBlank(agent.why) && <span className="text-xs text-muted">{agent.why}</span>}
         </span>
     </label>
 );
+
+// Whoever was created for this goal only stays in the office when the user wants.
+const KeepAgents = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
+    const busy = jotai.useAtomValue(model.busyAtom);
+    const agents = getNewAgents(run);
+    if (agents.length === 0) {
+        return null;
+    }
+    return (
+        <div className="flex flex-col gap-1.5 text-sm">
+            <div className="text-xs text-muted">{t("They came for this goal. Keep who you want in the office:")}</div>
+            {agents.map((agent) => (
+                <div key={agent.id} className="flex items-center gap-2">
+                    <Portrait look={getAgentLook(agent)} className="h-6 w-6" />
+                    <span className="min-w-0 flex-1 truncate" title={agent.why}>
+                        {agent.name} · {getAgentTitle(agent)}
+                    </span>
+                    <button
+                        className={cn(PlainButton, "py-0.5 text-xs")}
+                        disabled={busy}
+                        onClick={() => model.act("keep", { agentid: agent.id })}
+                    >
+                        {t("Keep")}
+                    </button>
+                </div>
+            ))}
+        </div>
+    );
+};
 
 const Diagnostics = ({ model }: { model: OfficeViewModel }) => {
     const path = jotai.useAtomValue(model.diagnosticsAtom);
@@ -1291,8 +1336,9 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 </>
             )}
             {ask.env != null && <EnvFields env={ask.env} values={envValues} onChange={setEnvValues} />}
-            {ask.agents != null && (
-                <ul className="flex flex-col gap-1.5">
+            {ask.agents?.length > 0 && (
+                <ul className="flex flex-col gap-1.5" aria-label={t("Who comes")}>
+                    {ask.key === "planapproval" && <li className="text-xs text-muted">{t("New in the team:")}</li>}
                     {ask.agents.map((id) => (
                         <li key={id}>
                             <SuggestedAgent
@@ -1318,6 +1364,18 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             {ask.key === "delivery" && run.report != null && (
                 <div className="flex max-h-72 shrink-0 flex-col gap-2 overflow-y-auto select-text">
                     <ReportSummary report={run.report} />
+                </div>
+            )}
+            {ask.key === "delivery" && !checks?.length && run.plan?.criteria?.length > 0 && (
+                <div className="flex flex-col gap-1 text-xs">
+                    <div className="text-warning">
+                        {t("Nobody in this office checked it. Please look at each point:")}
+                    </div>
+                    <ul className="list-disc pl-4 text-secondary">
+                        {run.plan.criteria.map((item, idx) => (
+                            <li key={idx}>{item}</li>
+                        ))}
+                    </ul>
                 </div>
             )}
             {ask.key === "delivery" && checks?.length > 0 && (
@@ -1635,6 +1693,7 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                     <AskCard key={`${run.runid}:${ask.key}`} model={model} run={run} ask={ask} />
                 ))}
                 <Delivered model={model} run={run} />
+                {["delivery", "done"].includes(run.stage) && <KeepAgents model={model} run={run} />}
                 {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{tMessage(error)}</div>}
                 <div className="flex items-center gap-2 text-xs text-secondary">
                     <Portrait look={getAgentLook(agent)} className="h-8 w-8" />
@@ -1642,6 +1701,7 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                         <span className="text-sm text-primary">{agent.name}</span> · {getAgentTitle(agent)} ·{" "}
                         {getStatusLabel(run, agent)}
                         <div className="truncate text-muted">{getModelLabel(models, agent)}</div>
+                        {!isBlank(agent.why) && <div className="whitespace-normal text-muted">{agent.why}</div>}
                     </div>
                     {!isBlank(agent.blockid) && (
                         <button
@@ -1649,6 +1709,15 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
                             onClick={() => model.openTerminal(agent.id)}
                         >
                             Terminal
+                        </button>
+                    )}
+                    {!isBlank(agent.why) && !agent.dismissed && !isFinished(run) && (
+                        <button
+                            className="cursor-pointer text-warning hover:underline"
+                            disabled={busy}
+                            onClick={() => model.confirmDismiss(agent)}
+                        >
+                            {t("Send away")}
                         </button>
                     )}
                 </div>

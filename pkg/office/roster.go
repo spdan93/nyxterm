@@ -4,20 +4,15 @@
 package office
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
 const (
-	teamFileName    = "team.json"
 	maxCustomAgents = 20
 	maxTeamSize     = 16
 	maxPersonaLen   = 4000
@@ -267,7 +262,7 @@ var profiles = []*profile{
 	},
 }
 
-const customRules = `The user made you for a subject of your own: %s.
+const customRules = `You were made for a subject of your own: %s.
 - Only have opinions on that subject, and leave everything else to your teammates.
 - Back what you say with something you read or ran in this project, and name the file. Say when something is only a guess.`
 
@@ -284,7 +279,7 @@ var oldPersonaStarts = []string{"A calm architect who asks", "A hands-on develop
 var customIdRe = regexp.MustCompile(`^custom-[a-z0-9-]{1,40}$`)
 var lookRe = regexp.MustCompile(`^[a-z0-9]{1,20}$`)
 
-var rosterLock sync.Mutex
+var presences = []string{wshrpc.OfficePresence_Always, wshrpc.OfficePresence_Needed, wshrpc.OfficePresence_Never}
 
 func getProfile(role string) *profile {
 	for _, item := range profiles {
@@ -310,11 +305,6 @@ func listProfiles() []*wshrpc.OfficeProfile {
 	return rtn
 }
 
-func isCore(role string) bool {
-	item := getProfile(role)
-	return item != nil && item.info.Core
-}
-
 func agentMoments(agent *wshrpc.OfficeAgent) []string {
 	if item := getProfile(agent.Role); item != nil {
 		return item.moments
@@ -332,7 +322,7 @@ func cleanAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
 	}
 	rtn := &wshrpc.OfficeAgent{
 		Id: agent.Role, Role: agent.Role, Name: firstLine(agent.Name, 24), Engine: agent.Engine,
-		Model: resolveModel(agent.Engine, agent.Model), Effort: agent.Effort, Persona: persona, Out: agent.Out, Blocked: agent.Blocked, Skills: agent.Skills,
+		Model: resolveModel(agent.Engine, agent.Model), Effort: agent.Effort, Persona: persona, Presence: agent.Presence, Skills: agent.Skills, Tools: cleanToolIds(agent.Tools),
 		Status: wshrpc.OfficeAgentStatus_Offline,
 	}
 	fillModel(rtn)
@@ -345,8 +335,16 @@ func cleanDefaultAgent(item *profile, agent *wshrpc.OfficeAgent) (*wshrpc.Office
 		return nil, err
 	}
 	rtn.Title = item.info.Title
-	rtn.Out = agent.Out && !item.info.Core
-	rtn.Blocked = agent.Blocked && !item.info.Core
+	if !slices.Contains(presences, rtn.Presence) {
+		rtn.Presence = defaultPresence(item)
+	}
+	if item.info.OnCall && rtn.Presence == wshrpc.OfficePresence_Always {
+		// they have nothing to do until the plan gives them a part
+		rtn.Presence = wshrpc.OfficePresence_Needed
+	}
+	if item.info.Role == wshrpc.OfficeRole_Planner {
+		rtn.Duties = cleanDuties(agent.Duties)
+	}
 	if rtn.Name == "" || rtn.Name == oldNames[item.info.Role] {
 		rtn.Name = item.info.Name
 	}
@@ -378,13 +376,31 @@ func cleanCustomAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
 			rtn.Moments = append(rtn.Moments, moment)
 		}
 	}
-	if len(rtn.Moments) == 0 {
-		return nil, fmt.Errorf("choose when %s takes part", rtn.Name)
+	rtn.Duties = cleanDuties(agent.Duties)
+	if !slices.Contains(presences, rtn.Presence) {
+		rtn.Presence = wshrpc.OfficePresence_Always
 	}
 	return rtn, nil
 }
 
-// cleanRoster returns everyone the office knows: the default profiles in their order, and then the user's own agents.
+func cleanDuties(duties []string) []string {
+	var rtn []string
+	for _, duty := range []string{wshrpc.OfficeDuty_Make, wshrpc.OfficeDuty_Check} {
+		if slices.Contains(duties, duty) {
+			rtn = append(rtn, duty)
+		}
+	}
+	return rtn
+}
+
+func defaultPresence(item *profile) string {
+	if item.info.Core {
+		return wshrpc.OfficePresence_Always
+	}
+	return wshrpc.OfficePresence_Needed
+}
+
+// cleanRoster returns everyone in the software office: the default profiles in their order, and then the user's own agents.
 func cleanRoster(agents []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
 	var rtn []*wshrpc.OfficeAgent
 	for _, item := range currentProfiles() {
@@ -400,6 +416,12 @@ func cleanRoster(agents []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
 		}
 		rtn = append(rtn, agent)
 	}
+	own, err := cleanOwnAgents(agents)
+	return append(rtn, own...), err
+}
+
+func cleanOwnAgents(agents []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
+	var rtn []*wshrpc.OfficeAgent
 	seen := make(map[string]bool)
 	for _, agent := range agents {
 		if agent == nil || agent.Role != wshrpc.OfficeRole_Custom {
@@ -421,84 +443,15 @@ func cleanRoster(agents []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
 	return rtn, nil
 }
 
-// pickTeam leaves out the developers on call. When the main agent suggests the team, only the core starts.
-func pickTeam(roster []*wshrpc.OfficeAgent, suggest bool) ([]*wshrpc.OfficeAgent, error) {
-	var rtn []*wshrpc.OfficeAgent
-	for _, agent := range roster {
-		if isCore(agent.Role) || (!agent.Out && !suggest && !isOnCall(agent.Role)) {
-			member := *agent
-			rtn = append(rtn, &member)
-		}
-	}
-	if len(rtn) > maxTeamSize {
-		return nil, fmt.Errorf("a team can have up to %d agents", maxTeamSize)
-	}
-	return rtn, nil
-}
-
 func defaultAgent(item *profile) *wshrpc.OfficeAgent {
 	engine := item.engine
 	if engine == "" {
 		engine = wshrpc.OfficeEngine_Claude
 	}
-	return &wshrpc.OfficeAgent{Id: item.info.Role, Role: item.info.Role, Name: item.info.Name, Engine: engine, Out: !item.info.Core && !item.info.OnCall}
+	return &wshrpc.OfficeAgent{Id: item.info.Role, Role: item.info.Role, Name: item.info.Name, Engine: engine, Presence: defaultPresence(item)}
 }
 
 func defaultRoster() []*wshrpc.OfficeAgent {
 	rtn, _ := cleanRoster(nil)
 	return rtn
-}
-
-func loadRoster() []*wshrpc.OfficeAgent {
-	data, err := os.ReadFile(filepath.Join(getOfficeDir(), teamFileName))
-	if err != nil {
-		return defaultRoster()
-	}
-	var agents []*wshrpc.OfficeAgent
-	if err := json.Unmarshal(data, &agents); err != nil {
-		return defaultRoster()
-	}
-	roster, err := cleanRoster(agents)
-	if err != nil {
-		return defaultRoster()
-	}
-	return roster
-}
-
-// saveRoster leaves out the personalities, models and efforts that weren't changed, so that they follow the ones of the app.
-func saveRoster(roster []*wshrpc.OfficeAgent) {
-	rosterLock.Lock()
-	defer rosterLock.Unlock()
-	var saved []*wshrpc.OfficeAgent
-	for _, agent := range roster {
-		item := *agent
-		if known := getProfile(agent.Role); known != nil && known.info.Persona == agent.Persona {
-			item.Persona = ""
-		}
-		if choice := suggestModel(agent.Role, agent.Engine); choice.Model == agent.Model && choice.Effort == agent.Effort {
-			item.Model, item.Effort = "", ""
-		}
-		saved = append(saved, &item)
-	}
-	saveOfficeFile(teamFileName, saved)
-}
-
-func saveAgentModel(agentId string, engine string, model string) {
-	roster := loadRoster()
-	for _, agent := range roster {
-		// in this goal it may be using another program than the one that the user chose for it
-		if agent.Id == agentId && agent.Engine == engine {
-			agent.Model = model
-		}
-	}
-	saveRoster(roster)
-}
-
-func SaveTeam(agents []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
-	roster, err := cleanRoster(agents)
-	if err != nil {
-		return nil, err
-	}
-	saveRoster(roster)
-	return roster, nil
 }

@@ -15,15 +15,17 @@ import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import { CustomLooks } from "./characters";
 import { OfficeView } from "./office";
-import { isCore, isOnCall } from "./office-util";
+import { applyPreset, getMainAgent, type TeamPreset } from "./office-util";
 
 const SlowRpcTimeoutMs = 30000;
 const ModelsRpcTimeoutMs = 60000;
 const StorageRpcTimeoutMs = 5 * 60000;
 const ProjectInfoDebounceMs = 400;
-const SaveTeamDebounceMs = 800;
+const SaveOfficeDebounceMs = 800;
 
 export type OfficeTab = "room" | "terminals" | "work";
+
+export type OfficePanel = "" | "new" | "settings";
 
 export type ChatTab = "you" | "team";
 
@@ -33,8 +35,7 @@ export type OfficeForm = {
     testcmd: string;
     setupcmd: string;
     rules: string;
-    team: OfficeAgent[];
-    suggestteam: boolean;
+    office: OfficeSetup;
     autonomous: boolean;
     costlimit: number;
     maxactive: number;
@@ -50,8 +51,10 @@ export class OfficeViewModel implements ViewModel {
     unsubFns: (() => void)[] = [];
     childNodeModels = new Map<string, BlockNodeModel>();
     infoTimer: ReturnType<typeof setTimeout> = null;
-    teamTimer: ReturnType<typeof setTimeout> = null;
+    officeTimer: ReturnType<typeof setTimeout> = null;
     infoSeq = 0;
+    // the project whose last office is on screen
+    officeRoot = "";
     // commands and rules the user typed by hand must survive a refresh of the project's guesses
     editedCmds = new Set<string>();
 
@@ -68,8 +71,7 @@ export class OfficeViewModel implements ViewModel {
         testcmd: "",
         setupcmd: "",
         rules: "",
-        team: [],
-        suggestteam: true,
+        office: null,
         autonomous: false,
         costlimit: 0,
         maxactive: 0,
@@ -77,6 +79,8 @@ export class OfficeViewModel implements ViewModel {
         oldfailures: "",
     });
     infoAtom: jotai.PrimitiveAtom<OfficeProjectInfo> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeProjectInfo>;
+    // what is open under the list of offices
+    officePanelAtom: jotai.PrimitiveAtom<OfficePanel> = jotai.atom<OfficePanel>("");
     editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     goalsAtom: jotai.PrimitiveAtom<OfficeGoal[]> = jotai.atom<OfficeGoal[]>([]);
     meterOpenAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
@@ -180,6 +184,10 @@ export class OfficeViewModel implements ViewModel {
         globalStore.set(this.runAtom, run);
         if (run.parked) {
             fireAndForget(() => this.loadGoals());
+            fireAndForget(() => this.loadProjectInfo());
+        }
+        if (prev?.runid !== run.runid) {
+            globalStore.set(this.selectedAtom, getMainAgent(run)?.id ?? "");
         }
         const turns = run.turns ?? [];
         const isOnTurn = turns.some((turn) => turn.agentid === globalStore.get(this.selectedAtom));
@@ -201,57 +209,145 @@ export class OfficeViewModel implements ViewModel {
         this.updateForm({ [key]: value });
     }
 
-    setTeam(team: OfficeAgent[]) {
-        this.updateForm({ team });
-        clearTimeout(this.teamTimer);
-        this.teamTimer = setTimeout(() => this.saveTeam(), SaveTeamDebounceMs);
+    setOffice(changes: Partial<OfficeSetup>) {
+        const office = { ...globalStore.get(this.formAtom).office, ...changes };
+        this.updateForm({ office });
+        const info = globalStore.get(this.infoAtom);
+        const offices = info.offices.some((item) => item.id === office.id)
+            ? info.offices.map((item) => (item.id === office.id ? office : item))
+            : [...info.offices, office];
+        globalStore.set(this.infoAtom, { ...info, offices });
+        clearTimeout(this.officeTimer);
+        this.officeTimer = setTimeout(() => this.saveOffice(), SaveOfficeDebounceMs);
     }
 
-    // A team that can't be saved yet, such as an agent without a name, is reported when the goal starts.
-    saveTeam() {
-        this.teamTimer = null;
-        const { team } = globalStore.get(this.formAtom);
+    // An office that can't be saved yet, such as one with an agent without a name, is reported when the goal starts.
+    saveOffice() {
+        if (this.officeTimer == null) {
+            return;
+        }
+        clearTimeout(this.officeTimer);
+        this.officeTimer = null;
+        const { office } = globalStore.get(this.formAtom);
         fireAndForget(async () => {
             try {
-                await RpcApi.OfficeSaveTeamCommand(TabRpcClient, { team });
+                await RpcApi.OfficeSaveSetupCommand(TabRpcClient, { office });
             } catch (e) {
-                console.log("office: team not saved:", String(e?.message ?? e));
+                console.log("office: not saved:", String(e?.message ?? e));
             }
         });
     }
 
-    updateAgent(agentId: string, changes: Partial<OfficeAgent>) {
-        const { team } = globalStore.get(this.formAtom);
-        this.setTeam(team.map((agent) => (agent.id === agentId ? { ...agent, ...changes } : agent)));
+    chooseOffice(officeId: string) {
+        this.saveOffice();
+        this.closeEditor();
+        globalStore.set(this.officePanelAtom, "");
+        this.updateForm({ office: globalStore.get(this.infoAtom).offices.find((item) => item.id === officeId) });
     }
 
-    choosePreset(roles: string[]) {
-        const { team } = globalStore.get(this.formAtom);
-        this.setTeam(
-            team.map((agent) =>
-                isCore(agent) ? agent : { ...agent, out: !isOnCall(agent) && !roles.includes(agent.role) }
-            )
-        );
-        this.updateForm({ suggestteam: false });
+    addOffice(office: Omit<OfficeSetup, "id" | "kind">) {
+        this.saveOffice();
+        this.closeEditor();
+        globalStore.set(this.officePanelAtom, "");
+        this.setOffice({ ...office, id: crypto.randomUUID(), kind: "own" });
+    }
+
+    confirmDeleteOffice(office: OfficeSetup) {
+        modalsModel.pushModal("ConfirmModal", {
+            message: t("Delete the office {0} and its agents? Goals that already started keep theirs.", office.name),
+            okLabel: t("Delete"),
+            cancelLabel: t("Cancel"),
+            onOk: () =>
+                fireAndForget(() =>
+                    this.runBusy(async () => {
+                        clearTimeout(this.officeTimer);
+                        this.officeTimer = null;
+                        await RpcApi.OfficeDeleteSetupCommand(TabRpcClient, office.id);
+                        const info = globalStore.get(this.infoAtom);
+                        const offices = info.offices.filter((item) => item.id !== office.id);
+                        globalStore.set(this.infoAtom, { ...info, offices });
+                        this.chooseOffice(offices[0].id);
+                    })
+                ),
+        });
+    }
+
+    updateAgent(agentId: string, changes: Partial<OfficeAgent>) {
+        const { team } = globalStore.get(this.formAtom).office;
+        this.setOffice({ team: team.map((agent) => (agent.id === agentId ? { ...agent, ...changes } : agent)) });
+    }
+
+    choosePreset(preset: TeamPreset) {
+        this.setOffice({ team: applyPreset(globalStore.get(this.formAtom).office, preset) });
+    }
+
+    // Who coordinates decides for everyone, so it starts with the stronger model of the app's own main agent.
+    getMainModels(): { [engine: string]: OfficeModelChoice } {
+        return globalStore.get(this.infoAtom)?.profiles?.find((item) => item.role === "planner")?.models;
+    }
+
+    makeAgent(changes: Partial<OfficeAgent>, index: number): OfficeAgent {
+        const looks = Object.keys(CustomLooks);
+        return {
+            id: `custom-${crypto.randomUUID()}`,
+            role: "custom",
+            name: "",
+            look: looks[index % looks.length],
+            presence: "always",
+            engine: "claude",
+            ...globalStore.get(this.infoAtom)?.custommodels?.claude,
+            ...changes,
+        };
+    }
+
+    // Whoever stops being the main agent goes on taking part, now with an opinion.
+    chooseMainAgent(agentId: string) {
+        const { office } = globalStore.get(this.formAtom);
+        const team = office.team.map((agent) => {
+            const isIdle = agent.role === "custom" && !agent.moments?.length && !agent.duties?.length;
+            if (agent.id === office.coreid && isIdle) {
+                return { ...agent, moments: ["beforeplan"] };
+            }
+            return agent.id === agentId ? { ...agent, presence: "always" } : agent;
+        });
+        this.setOffice({ coreid: agentId, team });
     }
 
     addAgent() {
-        const { team } = globalStore.get(this.formAtom);
-        const id = `custom-${crypto.randomUUID()}`;
-        const looks = Object.keys(CustomLooks);
-        const numCustom = team.filter((agent) => agent.role === "custom").length;
-        const agent: OfficeAgent = {
-            id,
-            role: "custom",
-            name: t("New agent"),
-            title: t("Specialist"),
-            look: looks[numCustom % looks.length],
-            moments: ["review"],
-            engine: "claude",
-            ...globalStore.get(this.infoAtom)?.custommodels?.claude,
-        };
-        this.setTeam([...team, agent]);
-        globalStore.set(this.editedAgentAtom, id);
+        const { team } = globalStore.get(this.formAtom).office;
+        const agent = this.makeAgent(
+            { name: t("New agent"), title: t("Specialist"), moments: ["review"] },
+            team.length
+        );
+        this.setOffice({ team: [...team, agent] });
+        globalStore.set(this.editedAgentAtom, agent.id);
+    }
+
+    setTools(tools: OfficeExtraTool[]) {
+        globalStore.set(this.infoAtom, { ...globalStore.get(this.infoAtom), tools });
+    }
+
+    saveTool(tool: OfficeExtraTool, values: Record<string, string>, onDone: () => void) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                this.setTools(await RpcApi.OfficeSaveExtraToolCommand(TabRpcClient, { tool, values }));
+                onDone();
+            })
+        );
+    }
+
+    confirmDeleteTool(tool: OfficeExtraTool) {
+        modalsModel.pushModal("ConfirmModal", {
+            message: t("Delete the tool {0} and its passwords? No agent can use it anymore.", tool.name),
+            okLabel: t("Delete"),
+            cancelLabel: t("Cancel"),
+            onOk: () =>
+                fireAndForget(() =>
+                    this.runBusy(async () => {
+                        this.setTools(await RpcApi.OfficeDeleteExtraToolCommand(TabRpcClient, tool.id));
+                    })
+                ),
+        });
     }
 
     closeEditor() {
@@ -264,7 +360,8 @@ export class OfficeViewModel implements ViewModel {
             okLabel: t("Delete"),
             cancelLabel: t("Cancel"),
             onOk: () => {
-                this.setTeam(globalStore.get(this.formAtom).team.filter((item) => item.id !== agent.id));
+                const { team } = globalStore.get(this.formAtom).office;
+                this.setOffice({ team: team.filter((item) => item.id !== agent.id) });
                 globalStore.set(this.editedAgentAtom, "");
             },
         });
@@ -286,13 +383,20 @@ export class OfficeViewModel implements ViewModel {
         }
         globalStore.set(this.infoAtom, info);
         const form = globalStore.get(this.formAtom);
+        const isLoaded = form.office != null;
+        const isOtherProject = !isBlank(info.root) && info.root !== this.officeRoot;
+        const officeId = isLoaded && !isOtherProject ? form.office.id : info.officeid;
+        if (isOtherProject) {
+            this.officeRoot = info.root;
+        }
+        // goals can keep new agents in an office, so what is saved is newer unless the user is changing it right now
+        const saved = info.offices.find((item) => item.id === officeId) ?? form.office ?? info.offices[0];
         this.updateForm({
-            team: form.team.length > 0 ? form.team : info.team,
-            suggestteam: form.team.length > 0 ? form.suggestteam : !info.ownteam,
-            costlimit: form.team.length > 0 ? form.costlimit : info.costlimit,
-            maxactive: form.team.length > 0 ? form.maxactive : info.maxactive,
-            fallback: form.team.length > 0 ? form.fallback : (info.fallback ?? ""),
-            oldfailures: form.team.length > 0 ? form.oldfailures : (info.oldfailures ?? ""),
+            office: this.officeTimer != null ? form.office : saved,
+            costlimit: isLoaded ? form.costlimit : info.costlimit,
+            maxactive: isLoaded ? form.maxactive : info.maxactive,
+            fallback: isLoaded ? form.fallback : (info.fallback ?? ""),
+            oldfailures: isLoaded ? form.oldfailures : (info.oldfailures ?? ""),
             testcmd: this.editedCmds.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
             setupcmd: this.editedCmds.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
             rules: this.editedCmds.has("rules") ? form.rules : (info.rules ?? ""),
@@ -318,6 +422,8 @@ export class OfficeViewModel implements ViewModel {
         fireAndForget(() =>
             this.runBusy(async () => {
                 const form = globalStore.get(this.formAtom);
+                clearTimeout(this.officeTimer);
+                this.officeTimer = null;
                 const run = await RpcApi.OfficeStartCommand(
                     TabRpcClient,
                     {
@@ -393,6 +499,18 @@ export class OfficeViewModel implements ViewModel {
                 this.setRun(run);
             })
         );
+    }
+
+    confirmDismiss(agent: OfficeAgent) {
+        modalsModel.pushModal("ConfirmModal", {
+            message: t(
+                "Send {0} away from this goal? What they already did stays, and somebody else goes on.",
+                agent.name
+            ),
+            okLabel: t("Send away"),
+            cancelLabel: t("Cancel"),
+            onOk: () => this.act("dismiss", { agentid: agent.id }),
+        });
     }
 
     confirmCancel() {
@@ -502,9 +620,8 @@ export class OfficeViewModel implements ViewModel {
 
     dispose() {
         clearTimeout(this.infoTimer);
-        if (this.teamTimer != null) {
-            clearTimeout(this.teamTimer);
-            this.saveTeam();
+        if (this.officeTimer != null) {
+            this.saveOffice();
         }
         this.unsubFns.forEach((fn) => fn());
         this.unsubFns = [];

@@ -11,23 +11,37 @@ import (
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
-// Every goal starts with the three who are always there. The others wait on the bench: the main agent suggests who the
-// goal needs and the user decides, or the user picks the team before starting.
+// Every goal starts with the ones who always take part. Those who come when needed wait on the bench: the main agent
+// suggests who the goal needs and the user decides.
 
 func isOnCall(role string) bool {
 	item := getProfile(role)
 	return item != nil && item.info.OnCall
 }
 
-// makeBench returns who can still be called: the developers, and everyone else when the main agent suggests the team.
-func makeBench(roster []*wshrpc.OfficeAgent, engines map[string]bool, suggest bool) []*wshrpc.OfficeAgent {
+// pickTeam returns who is there from the start.
+func pickTeam(roster []*wshrpc.OfficeAgent) ([]*wshrpc.OfficeAgent, error) {
 	var rtn []*wshrpc.OfficeAgent
 	for _, agent := range roster {
-		if isCore(agent.Role) || (suggest && agent.Blocked) || (!suggest && (!isOnCall(agent.Role) || agent.Out)) {
+		if agent.Presence == wshrpc.OfficePresence_Always {
+			member := *agent
+			rtn = append(rtn, &member)
+		}
+	}
+	if len(rtn) > maxTeamSize {
+		return nil, fmt.Errorf("a team can have up to %d agents", maxTeamSize)
+	}
+	return rtn, nil
+}
+
+// makeBench returns who can still be called.
+func makeBench(roster []*wshrpc.OfficeAgent, engines map[string]bool) []*wshrpc.OfficeAgent {
+	var rtn []*wshrpc.OfficeAgent
+	for _, agent := range roster {
+		if agent.Presence != wshrpc.OfficePresence_Needed {
 			continue
 		}
 		member := *agent
-		member.Out = false
 		if !engines[member.Engine] {
 			if to := otherEngine(engines, "", member.Engine); to != "" {
 				setEngine(&member, to)
@@ -65,13 +79,13 @@ func (rs *runState) joinTeam(run *wshrpc.OfficeRun, agentId string) {
 // canSuggest leaves out the ones who only make sense once there is a plan.
 func canSuggest(run *wshrpc.OfficeRun) []*wshrpc.OfficeAgent {
 	return slices.DeleteFunc(slices.Clone(run.Bench), func(agent *wshrpc.OfficeAgent) bool {
-		return isOnCall(agent.Role) || agent.Role == wshrpc.OfficeRole_Manager
+		return isOnCall(agent.Role) || agent.Role == wshrpc.OfficeRole_Manager || agent.Temporary
 	})
 }
 
 // enterStart is where a goal begins, after the project's copy is ready.
 func (rs *runState) enterStart(run *wshrpc.OfficeRun) effect {
-	if run.SuggestTeam && run.Suggestion == nil && len(canSuggest(run)) > 0 {
+	if run.Suggestion == nil && len(canSuggest(run)) > 0 {
 		return rs.enterChoosing(run)
 	}
 	return rs.enterAdvising(run, wshrpc.OfficeMoment_BeforePlan, specialistsFor(run, wshrpc.OfficeMoment_BeforePlan))

@@ -56,6 +56,9 @@ func makeReportSections(run *wshrpc.OfficeRun) []string {
 		}
 		sections = append(sections, "# What the reviewer found\n"+bulletList(items))
 	}
+	if getReviewer(run) == nil {
+		sections = append(sections, "# Nobody checked the criteria\nThe user does. Say so in \"open\", and put in \"try\" how to check each one.")
+	}
 	var opinions, against []string
 	for _, opinion := range cycleOpinions(run) {
 		if opinion.Overruled {

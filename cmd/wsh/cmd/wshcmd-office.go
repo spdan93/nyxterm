@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"slices"
+	"sync"
 
 	"github.com/spdan93/nyxterm/pkg/office/officeguard"
 	"github.com/spdan93/nyxterm/pkg/office/officelaunch"
@@ -22,17 +23,26 @@ import (
 )
 
 const (
+	officeExtraToolTimeoutMs = 10 * 60 * 1000
 	officeMcpDefaultProtocol = "2025-06-18"
 	officeRpcTimeoutMs       = 30000
 	officeMaxMcpLine         = 10 * 1024 * 1024
 	officeStatusTimeoutMs    = 3000
 )
 
-var officeFlagRole string
-var officeFlagLead bool
-var officeFlagEdit bool
+// What an agent may do now, which decides the tools that it sees. One agent can have several of these.
+type officeDuties struct {
+	isMain    bool
+	isLead    bool
+	canEdit   bool
+	canReview bool
+	canCreate bool
+	canAdvise bool
+}
 
-var officeOptionalProps = []string{"testcmd", "setupcmd", "set", "remove", "keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open"}
+var officeFlagDuties officeDuties
+
+var officeOptionalProps = []string{"testcmd", "setupcmd", "set", "remove", "keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open", "moments", "size", "tools", "tasknumbers"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -81,11 +91,23 @@ var officeLaunchCmd = &cobra.Command{
 	RunE:  officeLaunchRun,
 }
 
+var officeToolCmd = &cobra.Command{
+	Use:     "tool [id]",
+	Short:   "MCP server that passes messages on to an extra tool, which the app runs",
+	Args:    cobra.ExactArgs(1),
+	RunE:    officeToolRun,
+	PreRunE: preRunSetupRpcClient,
+}
+
 func init() {
-	officeMcpCmd.Flags().StringVar(&officeFlagRole, "role", "", "the agent's role")
-	officeMcpCmd.Flags().BoolVar(&officeFlagLead, "lead", false, "the agent coordinates the team")
-	officeMcpCmd.Flags().BoolVar(&officeFlagEdit, "edit", false, "the agent has a part of the code to write")
-	officeCmd.AddCommand(officeMcpCmd, officeHookCmd, officeStatusLineCmd, officeLaunchCmd, officeGuardCmd)
+	flags := officeMcpCmd.Flags()
+	flags.BoolVar(&officeFlagDuties.isMain, "main", false, "the agent answers to the user")
+	flags.BoolVar(&officeFlagDuties.isLead, "lead", false, "the agent coordinates the team")
+	flags.BoolVar(&officeFlagDuties.canEdit, "edit", false, "the agent produces some of the work")
+	flags.BoolVar(&officeFlagDuties.canReview, "review", false, "the agent checks the work of others")
+	flags.BoolVar(&officeFlagDuties.canAdvise, "advise", false, "the agent gives opinions")
+	flags.BoolVar(&officeFlagDuties.canCreate, "create", false, "the agent can create others")
+	officeCmd.AddCommand(officeMcpCmd, officeToolCmd, officeHookCmd, officeStatusLineCmd, officeLaunchCmd, officeGuardCmd)
 	rootCmd.AddCommand(officeCmd)
 }
 
@@ -161,7 +183,7 @@ func makeOfficeTool(name string, description string, readOnly bool, props map[st
 	}
 }
 
-func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
+func getOfficeTools(duties officeDuties) []map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	list := func(desc string) map[string]any {
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
@@ -171,7 +193,6 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 		makeOfficeTool("ask_user", "Ask the user a question only they can answer. End your turn after calling it.", false,
 			map[string]any{"question": str("One clear question, with the options you see")}),
 	}
-	isMain := role == wshrpc.OfficeRole_Planner
 	tools = append(tools,
 		makeOfficeTool("run_command", "Run a command of the project as the user would, outside of your sandbox and with the files that have its passwords, such as .env. "+
 			"For the app itself, and for tests or builds that need a database or a password. You get what it prints, with the passwords hidden.", false, map[string]any{
@@ -179,7 +200,7 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 		}),
 		makeOfficeTool("check_command", "See what the command that you started prints. Waits up to 20 seconds for its end.", true, map[string]any{}),
 		makeOfficeTool("stop_command", "Stop the command that you started.", false, map[string]any{}))
-	if isMain {
+	if duties.isMain {
 		tools = append(tools, makeOfficeTool("change_env", "Ask the user for a change in a file with passwords, such as .env. Only when the goal needs it. The user decides, and types what only they know.", false, map[string]any{
 			"file":   str("Path from the main folder of the project"),
 			"reason": str("What it is for, in plain words in the language of the goal"),
@@ -192,7 +213,7 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 		}))
 	}
 	partProps := map[string]any{
-		"parts": map[string]any{"type": "array", "description": "Only when others take tasks from the tech lead", "items": map[string]any{
+		"parts": map[string]any{"type": "array", "description": "Only when others take tasks from whoever leads the work", "items": map[string]any{
 			"type": "object", "required": []string{"agent", "tasks"}, "properties": map[string]any{
 				"agent": str("Their id"),
 				"tasks": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Numbers of the plan's tasks"},
@@ -209,29 +230,44 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 		"document": str("Only for something the user keeps, such as texts, a release note or deploy steps. Under one page"),
 	}
 	opinionTool := func() map[string]any {
-		if isLead && !isMain {
+		if duties.isLead && !duties.isMain {
 			maps.Copy(opinionProps, partProps)
 		}
 		return makeOfficeTool("submit_opinion", "Hand in your part.", false, opinionProps)
 	}
-	if isLead || isMain || canEdit {
+	if duties.isLead || duties.isMain || duties.canEdit {
 		tools = append(tools, makeOfficeTool("send_note", "Send a short note to one teammate. It reaches them while they work.", false, map[string]any{
 			"to": str("The teammate's id"), "text": str("One fact, decision or question, in short English"),
 		}))
 	}
-	if isMain {
+	if duties.isMain {
 		tools = append(tools, makeOfficeTool("reply_user", "Answer what the user wrote to the team in the chat.", false, map[string]any{
 			"text":      str("Your answer, in the user's language"),
 			"needswork": map[string]any{"type": "boolean", "description": "true when the user asks for something that has to be changed or built and nobody is working on it"},
 		}))
 	}
-	switch {
-	case canEdit:
+	if duties.canCreate {
+		tools = append(tools, makeOfficeTool("create_agent", "Bring in a new agent for this goal, when nobody in the office can do something or it really pays off. The user sees who it is and why, and can send them away.", false, map[string]any{
+			"name":         str("A short first name that nobody here has"),
+			"title":        str("What they do, in a few words in the language of the goal"),
+			"reason":       str("Why they are needed, for the user, in one sentence in the language of the goal"),
+			"instructions": str("What they know, what they look at first and how they work. Only what your plan and the office don't already tell them"),
+			"duty": map[string]any{"type": "string", "enum": []string{wshrpc.OfficeDuty_Make, wshrpc.OfficeDuty_Check, "advise"},
+				"description": "make to produce files, check to approve the result of others, advise to give an opinion without editing"},
+			"moments": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{wshrpc.OfficeMoment_BeforePlan, wshrpc.OfficeMoment_Review, wshrpc.OfficeMoment_Delivery}},
+				"description": "Only with the duty advise: when they are called"},
+			"size":        map[string]any{"type": "string", "enum": []string{"small", "strong"}, "description": "The model. strong costs several times more, and is for what really needs it"},
+			"tools":       list("Ids of your own extra tools that they need too"),
+			"tasknumbers": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Only while the work is being done: the plan's tasks that they take over"},
+		}))
+	}
+	if duties.canEdit {
 		tools = append(tools, makeOfficeTool("submit_work", "Report that your work is ready to be joined, tested and reviewed.", false, map[string]any{
 			"summary": str("In short English: what you changed and where, what you checked, and what you could not do"),
 			"keep":    list("Only for files of your work that the office would leave out: the ones your task lists as left out, and results in a place that .gitignore names, such as a rendered video"),
 		}))
-	case isMain:
+	}
+	if duties.isMain {
 		planProps := map[string]any{
 			"summary":  str("What will be done and why, what is left out, and any risk"),
 			"tasks":    list("Tasks in order, each naming the files involved"),
@@ -253,7 +289,8 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 			"decisions": list("Choices the team made that the user may want to know or change, with the reason"),
 			"open":      list("What was left out, couldn't be checked or needs attention"),
 		}), makeOfficeTool("submit_plan", "Hand in the plan for the user to approve.", false, planProps))
-	case role == wshrpc.OfficeRole_Reviewer:
+	}
+	if duties.canReview {
 		tools = append(tools, makeOfficeTool("submit_review", "Hand in your review.", false, map[string]any{
 			"approved": map[string]any{"type": "boolean", "description": "true only if every acceptance criterion is met"},
 			"summary":  str("Your conclusion in one short sentence"),
@@ -267,7 +304,8 @@ func getOfficeTools(role string, isLead bool, canEdit bool) []map[string]any {
 			}},
 			"issues": list("What must be fixed: file, problem and fix. Required when not approved"),
 		}))
-	default:
+	}
+	if duties.canAdvise {
 		tools = append(tools, opinionTool())
 	}
 	return tools
@@ -299,7 +337,7 @@ func handleOfficeMcpRequest(req *mcpRequest) (any, *mcpError) {
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": getOfficeTools(officeFlagRole, officeFlagLead, officeFlagEdit)}, nil
+		return map[string]any{"tools": getOfficeTools(officeFlagDuties)}, nil
 	case "tools/call":
 		return callOfficeTool(req.Params.Name, req.Params.Arguments), nil
 	}
@@ -324,6 +362,49 @@ func officeMcpRun(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	}
+	return scanner.Err()
+}
+
+// officeToolRun answers each request on its own, because a program can send the next one before the last is ready.
+func officeToolRun(cmd *cobra.Command, args []string) error {
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 64*1024), officeMaxMcpLine)
+	var outputLock sync.Mutex
+	var waiting sync.WaitGroup
+	write := func(line string) {
+		outputLock.Lock()
+		defer outputLock.Unlock()
+		fmt.Printf("%s\n", line)
+	}
+	send := func(message string, id json.RawMessage) {
+		answer, err := wshclient.OfficeExtraToolCommand(RpcClient, wshrpc.CommandOfficeExtraToolData{
+			BlockId: os.Getenv("NYXTERM_BLOCKID"), ToolId: args[0], Message: message,
+		}, &wshrpc.RpcOpts{Timeout: officeExtraToolTimeoutMs})
+		if err != nil {
+			data, _ := json.Marshal(mcpResponse{JsonRpc: "2.0", Id: id, Error: &mcpError{Code: -32000, Message: err.Error()}})
+			answer = string(data)
+		}
+		if len(id) > 0 && answer != "" {
+			write(answer)
+		}
+	}
+	for scanner.Scan() {
+		var req mcpRequest
+		if json.Unmarshal(scanner.Bytes(), &req) != nil {
+			continue
+		}
+		message := scanner.Text()
+		if len(req.Id) == 0 || req.Method == "initialize" {
+			send(message, req.Id)
+			continue
+		}
+		waiting.Add(1)
+		go func() {
+			defer waiting.Done()
+			send(message, req.Id)
+		}()
+	}
+	waiting.Wait()
 	return scanner.Err()
 }
 

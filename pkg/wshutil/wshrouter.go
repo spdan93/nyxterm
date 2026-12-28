@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,10 +58,8 @@ type routeInfo struct {
 const LinkKind_Leaf = "leaf"
 const LinkKind_Router = "router"
 
-const (
-	officeToolCommand = "officetool"
-	officeHookCommand = "officehook"
-)
+// The only commands that the agents of an office can send. Each one checks on its own what that agent may do.
+var officeCommands = []string{"officetool", "officehook", "officeextratool"}
 
 type linkMeta struct {
 	linkId        baseds.LinkId
@@ -895,7 +894,7 @@ func checkOfficeRequest(blockId string, msg *RpcMessage) error {
 	if msg.Command == "" {
 		return nil
 	}
-	if msg.Route != DefaultRoute || (msg.Command != officeToolCommand && msg.Command != officeHookCommand) {
+	if msg.Route != DefaultRoute || !slices.Contains(officeCommands, msg.Command) {
 		return fmt.Errorf("the agents of an office can't use %q", msg.Command)
 	}
 	data, ok := msg.Data.(map[string]any)

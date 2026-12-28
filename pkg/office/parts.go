@@ -44,15 +44,6 @@ type partArgs struct {
 	Tasks []int  `json:"tasks"`
 }
 
-func getTechLead(run *wshrpc.OfficeRun) *wshrpc.OfficeAgent {
-	return getAgentByRole(run, wshrpc.OfficeRole_Builder)
-}
-
-func isTechLead(run *wshrpc.OfficeRun, agentId string) bool {
-	lead := getTechLead(run)
-	return lead != nil && lead.Id == agentId
-}
-
 // getPart returns what an agent does, or did, next to the tech lead.
 func getPart(run *wshrpc.OfficeRun, agentId string) *wshrpc.OfficePart {
 	for _, part := range run.Parts {
@@ -80,13 +71,43 @@ func hasOpenCopy(run *wshrpc.OfficeRun, agentId string) bool {
 
 // canEdit is the only place that decides who may change files.
 func canEdit(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
-	return isTechLead(run, agent.Id) || hasOpenCopy(run, agent.Id)
+	if hasOpenCopy(run, agent.Id) {
+		return true
+	}
+	if !isTechLead(run, agent.Id) {
+		return false
+	}
+	// someone who produces and also plans or gives opinions only gets the files when it is time to produce
+	return agent.Role == wshrpc.OfficeRole_Builder || run.Stage == wshrpc.OfficeStage_Building || run.Stage == wshrpc.OfficeStage_Merging
+}
+
+func canTakePart(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
+	if agent.Dismissed || agent.Asked || isTechLead(run, agent.Id) || isMain(run, agent.Id) {
+		return false
+	}
+	if agent.Role == wshrpc.OfficeRole_Custom {
+		return hasDuty(agent, wshrpc.OfficeDuty_Make)
+	}
+	return copySuffixes[agent.Role] != "" && (agent.Role != wshrpc.OfficeRole_ThirdDev || run.MaxActive >= 3)
+}
+
+// findSuffix gives each agent that isn't a default one the first free place after theirs.
+func findSuffix(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
+	if suffix := copySuffixes[agent.Role]; suffix != "" {
+		return suffix
+	}
+	for place := len(copySuffixes) + 2; ; place++ {
+		suffix := fmt.Sprintf("-%d", place)
+		if !slices.ContainsFunc(run.Parts, func(part *wshrpc.OfficePart) bool { return part.Worktree == run.Worktree+suffix }) {
+			return suffix
+		}
+	}
 }
 
 // partWorkers are the ones who could take tasks, also those who weren't called yet.
 func partWorkers(run *wshrpc.OfficeRun) []*wshrpc.OfficeAgent {
 	return slices.DeleteFunc(slices.Concat(run.Team, run.Bench), func(agent *wshrpc.OfficeAgent) bool {
-		return copySuffixes[agent.Role] == "" || (agent.Role == wshrpc.OfficeRole_ThirdDev && run.MaxActive < 3)
+		return !canTakePart(run, agent)
 	})
 }
 
@@ -118,11 +139,11 @@ func askForParts(run *wshrpc.OfficeRun, agentId string, args toolArgs) error {
 	workers := partWorkers(run)
 	owners := make(map[int]string)
 	var parts []*wshrpc.OfficePart
-	var roles []string
+	var roles, seen []string
 	for _, item := range args.Parts {
 		idx := slices.IndexFunc(workers, func(agent *wshrpc.OfficeAgent) bool { return agent.Id == item.Agent })
 		if idx < 0 {
-			return fmt.Errorf("%q can't take a part. The tech lead does what isn't in parts", item.Agent)
+			return fmt.Errorf("%q can't take a part. %s does what isn't in parts", item.Agent, getTechLead(run).Name)
 		}
 		tasks, err := cleanTasks(item.Tasks, len(run.Plan.Tasks))
 		if err != nil {
@@ -134,14 +155,15 @@ func askForParts(run *wshrpc.OfficeRun, agentId string, args toolArgs) error {
 			}
 			owners[task] = item.Agent
 		}
-		if slices.Contains(roles, workers[idx].Role) {
+		if slices.Contains(seen, item.Agent) {
 			return fmt.Errorf("%q is there twice", item.Agent)
 		}
+		seen = append(seen, item.Agent)
 		roles = append(roles, workers[idx].Role)
 		parts = append(parts, &wshrpc.OfficePart{AgentId: item.Agent, AskedBy: agentId, Reason: reason, Tasks: tasks, State: wshrpc.OfficePart_Asked})
 	}
 	if len(owners) == len(run.Plan.Tasks) {
-		return fmt.Errorf("leave at least one task for the tech lead")
+		return fmt.Errorf("leave at least one task for %s", getTechLead(run).Name)
 	}
 	second := slices.IndexFunc(workers, func(agent *wshrpc.OfficeAgent) bool { return agent.Role == wshrpc.OfficeRole_Developer })
 	if second >= 0 && slices.Contains(roles, wshrpc.OfficeRole_ThirdDev) && !slices.Contains(roles, wshrpc.OfficeRole_Developer) {
@@ -172,7 +194,7 @@ func askForManager(run *wshrpc.OfficeRun, wanted bool) error {
 		return nil
 	}
 	if len(run.Parts)+1 < minManagedFronts {
-		return fmt.Errorf("callmanager is only for %d or more people building at the same time, with the tech lead. Coordinate it yourself", minManagedFronts)
+		return fmt.Errorf("callmanager is only for %d or more people building at the same time, with whoever leads the work. Coordinate it yourself", minManagedFronts)
 	}
 	run.Plan.Coordinator = manager.Id
 	return nil
@@ -184,8 +206,9 @@ func (rs *runState) acceptPart(run *wshrpc.OfficeRun, part *wshrpc.OfficePart) {
 	rs.joinTeam(run, part.AgentId)
 	agent := getAgent(run, part.AgentId)
 	part.State = wshrpc.OfficePart_Accepted
-	part.Worktree = run.Worktree + copySuffixes[agent.Role]
-	part.Branch = run.Branch + copySuffixes[agent.Role]
+	suffix := findSuffix(run, agent)
+	part.Worktree = run.Worktree + suffix
+	part.Branch = run.Branch + suffix
 	if rs.agents[agent.Id].launched {
 		runEffect(rs.stopAgent(run, agent.Id), rs.epoch)
 	}

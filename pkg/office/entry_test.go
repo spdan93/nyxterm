@@ -36,7 +36,7 @@ func writeBig(t *testing.T, dir string, name string, mark string) {
 func startIn(t *testing.T, dir string) *runState {
 	t.Helper()
 	ctx := context.Background()
-	team, err := pickTeam(defaultRoster(), false)
+	team, err := pickTeam(defaultRoster())
 	if err != nil {
 		t.Fatal(err)
 	}

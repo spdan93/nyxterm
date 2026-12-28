@@ -258,11 +258,6 @@ export const OfficeTexts: Texts = {
     },
     Optional: { pt: "Opcional", es: "Opcional" },
     "Autonomous mode": { pt: "Modo autônomo", es: "Modo autónomo" },
-    "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. You still approve the plan and the delivery.":
-        {
-            pt: "Só neste objetivo, os agentes rodam comandos sem perguntar. O Claude Code avalia cada um antes de rodar, e o Codex não consegue gravar fora da cópia do projeto. O OpenCode não tem nenhuma das duas proteções. Você continua aprovando o plano e a entrega.",
-            es: "Solo en este objetivo, los agentes ejecutan comandos sin preguntarte. Claude Code revisa cada uno antes de ejecutarlo, y Codex no puede escribir fuera de la copia del proyecto. OpenCode no tiene ninguna de las dos protecciones. Sigues aprobando el plan y la entrega.",
-        },
     "More of them finish sooner and use more memory. The others wait for a free place.": {
         pt: "Com mais agentes, termina antes e usa mais memória. Os outros esperam uma vaga.",
         es: "Con más agentes se termina antes y se usa más memoria. Los demás esperan un sitio libre.",
@@ -301,26 +296,15 @@ export const OfficeTexts: Texts = {
 
     // team
     Team: { pt: "Equipe", es: "Equipo" },
-    "{0} agents, up to {1} turns when nothing has to be corrected. More agents check more, and use more tokens.": {
-        pt: "{0} agentes, até {1} turnos quando nada precisa ser corrigido. Mais agentes conferem mais e gastam mais tokens.",
-        es: "{0} agentes, hasta {1} turnos cuando no hay nada que corregir. Más agentes comprueban más y gastan más tokens.",
-    },
     "New agent": { pt: "Novo agente", es: "Nuevo agente" },
     Specialist: { pt: "Especialista", es: "Especialista" },
-    "{0} is in the team": { pt: "{0} está na equipe", es: "{0} está en el equipo" },
     When: { pt: "Quando", es: "Cuándo" },
     Does: { pt: "Faz", es: "Hace" },
     "Hands in": { pt: "Entrega", es: "Entrega" },
     Never: { pt: "Nunca", es: "Nunca" },
-    "Takes part": { pt: "Participa", es: "Participa" },
-    "Choose at least one.": { pt: "Escolha pelo menos um.", es: "Elige al menos uno." },
     Look: { pt: "Aparência", es: "Aspecto" },
     "Look {0}": { pt: "Aparência {0}", es: "Aspecto {0}" },
     "Settings of {0}": { pt: "Configurações de {0}", es: "Ajustes de {0}" },
-    "Made by you. Gives an opinion on their own subject and never edits files.": {
-        pt: "Criado por você. Dá opinião sobre o próprio assunto e nunca altera arquivos.",
-        es: "Creado por ti. Opina sobre su propio tema y nunca edita archivos.",
-    },
     Name: { pt: "Nome", es: "Nombre" },
     Role: { pt: "Função", es: "Función" },
     "Report specialist": { pt: "Especialista em relatórios", es: "Especialista en informes" },
@@ -609,17 +593,7 @@ export const OfficeTexts: Texts = {
     },
     Always: { pt: "Sempre", es: "Siempre" },
     "If needed": { pt: "Se precisar", es: "Si hace falta" },
-    "{0} decides": { pt: "{0} decide", es: "{0} decide" },
-    "Can be called when the goal needs it": {
-        pt: "Pode ser chamado quando o objetivo precisar",
-        es: "Se puede llamar cuando el objetivo lo necesite",
-    },
     "{0} suggests": { pt: "{0} sugere", es: "{0} sugiere" },
-    "{0} looks at the goal and suggests who else takes part. You confirm before anyone comes, except in autonomous mode.":
-        {
-            pt: "{0} olha o objetivo e sugere quem mais participa. Você confirma antes de alguém vir, exceto no modo autônomo.",
-            es: "{0} mira el objetivo y sugiere quién más participa. Confirmas antes de que venga alguien, salvo en modo autónomo.",
-        },
     "Final report": { pt: "Relatório final", es: "Informe final" },
     "What was done": { pt: "O que foi feito", es: "Qué se hizo" },
     "How to try it": { pt: "Como experimentar", es: "Cómo probarlo" },
@@ -844,4 +818,280 @@ export const OfficeTexts: Texts = {
     },
     "Delete the selected ones ({0})": { pt: "Apagar os marcados ({0})", es: "Eliminar los marcados ({0})" },
     Refresh: { pt: "Atualizar", es: "Actualizar" },
+    "Delete the office {0} and its agents? Goals that already started keep theirs.": {
+        pt: "Excluir o escritório {0} e seus agentes? Os objetivos já iniciados mantêm os deles.",
+        es: "¿Eliminar la oficina {0} y sus agentes? Los objetivos ya iniciados conservan los suyos.",
+    },
+    "Delete the tool {0} and its passwords? No agent can use it anymore.": {
+        pt: "Excluir a ferramenta {0} e suas senhas? Nenhum agente poderá mais usá-la.",
+        es: "¿Eliminar la herramienta {0} y sus contraseñas? Ningún agente podrá usarla más.",
+    },
+    "Send {0} away from this goal? What they already did stays, and somebody else goes on.": {
+        pt: "Dispensar {0} deste objetivo? O que já foi feito fica, e outra pessoa da equipe continua.",
+        es: "¿Retirar a {0} de este objetivo? Lo que ya hizo se queda, y otra persona del equipo continúa.",
+    },
+    "Send away": { pt: "Dispensar", es: "Retirar" },
+    "Comes, within the limits": { pt: "Vem, dentro dos limites", es: "Viene, dentro de los límites" },
+    "Asks me before": { pt: "Me pergunta antes", es: "Me pregunta antes" },
+    "Never comes": { pt: "Nunca vem", es: "Nunca viene" },
+    "Main agent": { pt: "Agente principal", es: "Agente principal" },
+    "Name of the office": { pt: "Nome do escritório", es: "Nombre de la oficina" },
+    "Customer support": { pt: "Atendimento ao cliente", es: "Atención al cliente" },
+    "Name of the main agent": { pt: "Nome do agente principal", es: "Nombre del agente principal" },
+    "Coordinates the work and is who talks to you.": {
+        pt: "Coordena o trabalho e é quem fala com você.",
+        es: "Coordina el trabajo y es quien habla contigo.",
+    },
+    "What kind of work is it for, and what does it hand in?": {
+        pt: "Para que tipo de trabalho ele serve, e o que entrega?",
+        es: "¿Para qué tipo de trabajo sirve y qué entrega?",
+    },
+    "Answers to customers and help articles, as text files, in simple language.": {
+        pt: "Respostas a clientes e artigos de ajuda, em arquivos de texto, com linguagem simples.",
+        es: "Respuestas a clientes y artículos de ayuda, en archivos de texto, con lenguaje sencillo.",
+    },
+    "How should the main agent work? (optional)": {
+        pt: "Como o agente principal deve trabalhar? (opcional)",
+        es: "¿Cómo debe trabajar el agente principal? (opcional)",
+    },
+    "Who creates the other agents": { pt: "Quem cria os outros agentes", es: "Quién crea los otros agentes" },
+    "The main agent, in the first goal. You approve the team together with the plan.": {
+        pt: "O agente principal, no primeiro objetivo. Você aprova a equipe junto com o plano.",
+        es: "El agente principal, en el primer objetivo. Tú apruebas el equipo junto con el plan.",
+    },
+    "I create them now": { pt: "Eu crio agora", es: "Los creo ahora" },
+    "Create office": { pt: "Criar escritório", es: "Crear oficina" },
+    "From scratch": { pt: "Do zero", es: "Desde cero" },
+    "For any other work, with the agents you want.": {
+        pt: "Para qualquer outro trabalho, com os agentes que você quiser.",
+        es: "Para cualquier otro trabajo, con los agentes que quieras.",
+    },
+    "When {0} needs an agent that isn't here": {
+        pt: "Quando {0} precisa de um agente que não está aqui",
+        es: "Cuando {0} necesita un agente que no está aquí",
+    },
+    "Whoever comes stays for one goal, with the same limits as the others. You see the reason and can send them away.":
+        {
+            pt: "Quem vem fica por um objetivo, com os mesmos limites dos outros. Você vê o motivo e pode dispensar.",
+            es: "Quien viene se queda por un objetivo, con los mismos límites que los demás. Ves el motivo y puedes retirarlo.",
+        },
+    "Delete office": { pt: "Excluir escritório", es: "Eliminar oficina" },
+    "Office settings": { pt: "Configurar escritório", es: "Configurar oficina" },
+    "New office": { pt: "Novo escritório", es: "Nueva oficina" },
+    "Produces the work": { pt: "Produz o trabalho", es: "Produce el trabajo" },
+    "Checks the work of the others": { pt: "Confere o trabalho dos outros", es: "Revisa el trabajo de los demás" },
+    "Nobody here produces, so {0} does it.": {
+        pt: "Ninguém aqui produz, então {0} faz isso.",
+        es: "Nadie aquí produce, así que lo hace {0}.",
+    },
+    "Nobody here checks, so {0} hands in the evidence and you check.": {
+        pt: "Ninguém aqui confere, então {0} entrega as evidências e você confere.",
+        es: "Nadie aquí revisa, así que {0} entrega las evidencias y tú revisas.",
+    },
+    "When {0} takes part": { pt: "Quando {0} participa", es: "Cuándo participa {0}" },
+    "Besides coordinating": { pt: "Além de coordenar", es: "Además de coordinar" },
+    "What they do": { pt: "O que faz", es: "Qué hace" },
+    "Gives an opinion": { pt: "Dá opinião", es: "Da su opinión" },
+    "Choose at least one, here or in what they do.": {
+        pt: "Escolha pelo menos um, aqui ou no que faz.",
+        es: "Elige al menos uno, aquí o en lo que hace.",
+    },
+    "Coordinates the work, answers to you and is the only one who can create other agents.": {
+        pt: "Coordena o trabalho, responde a você e é o único que pode criar outros agentes.",
+        es: "Coordina el trabajo, te responde a ti y es el único que puede crear otros agentes.",
+    },
+    "Made by you. Only who produces the work can edit files.": {
+        pt: "Criado por você. Só quem produz o trabalho pode editar arquivos.",
+        es: "Creado por ti. Solo quien produce el trabajo puede editar archivos.",
+    },
+    "Make the main agent": { pt: "Tornar agente principal", es: "Hacer agente principal" },
+    "In the first goal, {0} shows you the team that the work needs, together with the plan. Whoever you approve stays in this office.":
+        {
+            pt: "No primeiro objetivo, {0} mostra a equipe de que o trabalho precisa, junto com o plano. Quem você aprovar fica neste escritório.",
+            es: "En el primer objetivo, {0} te muestra el equipo que el trabajo necesita, junto con el plan. Quien apruebes se queda en esta oficina.",
+        },
+    "{0} agents in every goal, up to {1} turns when nothing has to be corrected. More agents check more, and use more tokens.":
+        {
+            pt: "{0} agentes em todo objetivo, até {1} turnos quando nada precisa de correção. Mais agentes conferem mais e usam mais tokens.",
+            es: "{0} agentes en cada objetivo, hasta {1} turnos cuando no hay nada que corregir. Más agentes revisan más y usan más tokens.",
+        },
+    "{0} calls the others when the goal needs them. You confirm before they come, except in autonomous mode.": {
+        pt: "{0} chama os outros quando o objetivo precisa. Você confirma antes de eles virem, menos no modo autônomo.",
+        es: "{0} llama a los demás cuando el objetivo lo necesita. Confirmas antes de que vengan, salvo en el modo autónomo.",
+    },
+    Out: { pt: "Fora", es: "Fuera" },
+    Marketing: { pt: "Marketing", es: "Marketing" },
+    "Campaigns, pages, emails and posts.": {
+        pt: "Campanhas, páginas, e-mails e posts.",
+        es: "Campañas, páginas, correos y publicaciones.",
+    },
+    "Marketing work: campaigns, pages, emails, posts and positioning. Hands in text files and pages that are ready to use, each one with who it is for, what it promises and what the person should do next. Numbers and customer quotes only come from the project or from a source with its address.":
+        {
+            pt: "Trabalho de marketing: campanhas, páginas, e-mails, posts e posicionamento. Entrega arquivos de texto e páginas prontos para usar, cada um com para quem é, o que promete e o que a pessoa deve fazer em seguida. Números e falas de clientes só vêm do projeto ou de uma fonte com endereço.",
+            es: "Trabajo de marketing: campañas, páginas, correos, publicaciones y posicionamiento. Entrega archivos de texto y páginas listos para usar, cada uno con para quién es, qué promete y qué debe hacer la persona después. Los números y las citas de clientes solo salen del proyecto o de una fuente con su dirección.",
+        },
+    "Marketing lead": { pt: "Líder de marketing", es: "Líder de marketing" },
+    "Starts from who the message is for and what should change after they read it. Chooses one main message and cuts what competes with it. Asks when the audience or the offer isn't clear, instead of guessing.":
+        {
+            pt: "Parte de para quem é a mensagem e do que deve mudar depois da leitura. Escolhe uma mensagem principal e corta o que compete com ela. Pergunta quando o público ou a oferta não está claro, em vez de adivinhar.",
+            es: "Parte de para quién es el mensaje y de qué debe cambiar después de leerlo. Elige un mensaje principal y corta lo que compite con él. Pregunta cuando el público o la oferta no están claros, en vez de adivinar.",
+        },
+    Copywriter: { pt: "Redação publicitária", es: "Redacción publicitaria" },
+    "Writes like a person talks, with the benefit first and one idea in each sentence. Avoids empty adjectives and promises that nobody can prove. Follows the voice that the project already has.":
+        {
+            pt: "Escreve como gente fala, com o benefício primeiro e uma ideia por frase. Evita adjetivos vazios e promessas que ninguém consegue provar. Segue a voz que o projeto já tem.",
+            es: "Escribe como habla la gente, con el beneficio primero y una idea por frase. Evita adjetivos vacíos y promesas que nadie puede probar. Sigue la voz que el proyecto ya tiene.",
+        },
+    "Audience and channels": { pt: "Público e canais", es: "Público y canales" },
+    "Knows how each channel is read: what fits in a post, in an email subject and in a page. Says what this audience already heard, what they doubt and which words they use themselves.":
+        {
+            pt: "Sabe como cada canal é lido: o que cabe em um post, no assunto de um e-mail e em uma página. Diz o que esse público já ouviu, do que duvida e quais palavras ele mesmo usa.",
+            es: "Sabe cómo se lee cada canal: qué cabe en una publicación, en el asunto de un correo y en una página. Dice qué oyó ya este público, de qué duda y qué palabras usa.",
+        },
+    "Final review": { pt: "Revisão final", es: "Revisión final" },
+    "Reads as the customer who has ten seconds. Checks each claim against its source, the spelling, the links and if the next step is clear. Sends back what sounds like any other company.":
+        {
+            pt: "Lê como o cliente que tem dez segundos. Confere cada afirmação com a fonte, a ortografia, os links e se o próximo passo está claro. Devolve o que soa como qualquer outra empresa.",
+            es: "Lee como el cliente que tiene diez segundos. Comprueba cada afirmación con su fuente, la ortografía, los enlaces y si el siguiente paso está claro. Devuelve lo que suena a cualquier otra empresa.",
+        },
+    Video: { pt: "Vídeo", es: "Vídeo" },
+    "Script, scenes, editing and captions.": {
+        pt: "Roteiro, cenas, edição e legendas.",
+        es: "Guion, escenas, edición y subtítulos.",
+    },
+    "Video work: script, storyboard, scenes made with code, editing, captions, thumbnails and descriptions. Uses the tools that are installed on this computer, such as FFmpeg, and says what is missing instead of pretending. Hands in the finished files and everything needed to change them later. Checks the result on still frames before rendering everything.":
+        {
+            pt: "Trabalho de vídeo: roteiro, storyboard, cenas feitas com código, edição, legendas, miniaturas e descrições. Usa as ferramentas instaladas neste computador, como o FFmpeg, e diz o que falta em vez de fingir. Entrega os arquivos prontos e tudo o que é preciso para mudá-los depois. Confere o resultado em quadros parados antes de renderizar tudo.",
+            es: "Trabajo de vídeo: guion, storyboard, escenas hechas con código, edición, subtítulos, miniaturas y descripciones. Usa las herramientas instaladas en este ordenador, como FFmpeg, y dice lo que falta en vez de fingir. Entrega los archivos terminados y todo lo necesario para cambiarlos después. Comprueba el resultado en fotogramas antes de renderizar todo.",
+        },
+    Director: { pt: "Direção", es: "Dirección" },
+    "Defines the audience, the length, the format and the feeling before anything else. Shows the script and the scenes in the plan, so that changes happen while they are still cheap. Finds out what is installed before promising a kind of image.":
+        {
+            pt: "Define o público, a duração, o formato e a sensação antes de tudo. Mostra o roteiro e as cenas no plano, para que as mudanças aconteçam enquanto ainda são baratas. Descobre o que está instalado antes de prometer um tipo de imagem.",
+            es: "Define el público, la duración, el formato y la sensación antes que nada. Muestra el guion y las escenas en el plan, para que los cambios ocurran mientras aún son baratos. Averigua qué está instalado antes de prometer un tipo de imagen.",
+        },
+    Scriptwriter: { pt: "Roteiro", es: "Guion" },
+    "Wins the first three seconds. Writes for the ear, in short sentences, and says what is seen while each one is heard. Reads aloud and counts the time.":
+        {
+            pt: "Ganha os três primeiros segundos. Escreve para o ouvido, em frases curtas, e diz o que se vê enquanto cada uma é ouvida. Lê em voz alta e conta o tempo.",
+            es: "Gana los tres primeros segundos. Escribe para el oído, en frases cortas, y dice qué se ve mientras se oye cada una. Lee en voz alta y cuenta el tiempo.",
+        },
+    Editor: { pt: "Edição", es: "Edición" },
+    "Edits with scripts that can be run again, never by hand. Takes care of rhythm, sound level, safe margins and readable captions. Tests on short pieces and only renders the whole video once.":
+        {
+            pt: "Edita com scripts que podem ser rodados de novo, nunca à mão. Cuida do ritmo, do volume, das margens seguras e de legendas legíveis. Testa em trechos curtos e só renderiza o vídeo inteiro uma vez.",
+            es: "Edita con scripts que se pueden volver a ejecutar, nunca a mano. Cuida el ritmo, el volumen, los márgenes seguros y los subtítulos legibles. Prueba en fragmentos cortos y solo renderiza el vídeo completo una vez.",
+        },
+    "Looks at frames from the start, the middle, the end and every cut. Checks the length, the resolution, the sound, the captions against what is said, and the rights of music and images.":
+        {
+            pt: "Olha quadros do começo, do meio, do fim e de cada corte. Confere a duração, a resolução, o som, as legendas com o que é dito e os direitos de músicas e imagens.",
+            es: "Mira fotogramas del principio, del medio, del final y de cada corte. Comprueba la duración, la resolución, el sonido, los subtítulos con lo que se dice y los derechos de músicas e imágenes.",
+        },
+    Content: { pt: "Conteúdo", es: "Contenido" },
+    "Blog articles, scripts and newsletters.": {
+        pt: "Artigos de blog, roteiros e newsletters.",
+        es: "Artículos de blog, guiones y boletines.",
+    },
+    "Editorial work: blog articles, scripts, newsletters and series. Hands in text files that are ready to publish, with title, summary and the address of each source. Facts, dates and numbers need a source, and what couldn't be confirmed is marked.":
+        {
+            pt: "Trabalho editorial: artigos de blog, roteiros, newsletters e séries. Entrega arquivos de texto prontos para publicar, com título, resumo e o endereço de cada fonte. Fatos, datas e números precisam de fonte, e o que não pôde ser confirmado fica marcado.",
+            es: "Trabajo editorial: artículos de blog, guiones, boletines y series. Entrega archivos de texto listos para publicar, con título, resumen y la dirección de cada fuente. Los hechos, fechas y números necesitan una fuente, y lo que no se pudo confirmar queda marcado.",
+        },
+    "Editor in chief": { pt: "Editoria", es: "Dirección editorial" },
+    "Asks what the reader will know or do after the text. Chooses one angle, says what stays out and keeps the voice the same from one text to the next.":
+        {
+            pt: "Pergunta o que o leitor vai saber ou fazer depois do texto. Escolhe um ângulo, diz o que fica de fora e mantém a mesma voz de um texto para o outro.",
+            es: "Pregunta qué sabrá o hará el lector después del texto. Elige un enfoque, dice qué queda fuera y mantiene la misma voz de un texto a otro.",
+        },
+    Writer: { pt: "Redação", es: "Redacción" },
+    "Opens with something concrete, never with the history of the subject. Prefers examples to abstractions, and cuts the first paragraph when the text starts in the second.":
+        {
+            pt: "Abre com algo concreto, nunca com a história do assunto. Prefere exemplos a abstrações, e corta o primeiro parágrafo quando o texto começa no segundo.",
+            es: "Abre con algo concreto, nunca con la historia del tema. Prefiere ejemplos a abstracciones, y corta el primer párrafo cuando el texto empieza en el segundo.",
+        },
+    "Fact checker": { pt: "Checagem de fatos", es: "Verificación de datos" },
+    "Distrusts round numbers and famous quotes. Opens each source and confirms that it says that. Separates a mistake from a matter of taste, and only sends back for the first one.":
+        {
+            pt: "Desconfia de números redondos e de frases famosas. Abre cada fonte e confirma que ela diz aquilo. Separa erro de questão de gosto, e só devolve pelo primeiro.",
+            es: "Desconfía de los números redondos y de las citas famosas. Abre cada fuente y confirma que dice eso. Separa un error de una cuestión de gusto, y solo devuelve por lo primero.",
+        },
+    Figma: { pt: "Figma", es: "Figma" },
+    "Reads the file that is open in the Figma app. In Figma, turn on Dev Mode and then the desktop MCP server. It needs a Dev or Full seat in a paid plan.":
+        {
+            pt: "Lê o arquivo aberto no aplicativo do Figma. No Figma, ligue o Dev Mode e depois o servidor MCP do aplicativo. Precisa de uma vaga Dev ou Full em um plano pago.",
+            es: "Lee el archivo abierto en la aplicación de Figma. En Figma, activa el Dev Mode y luego el servidor MCP de escritorio. Necesita un puesto Dev o Full en un plan de pago.",
+        },
+    Browser: { pt: "Navegador", es: "Navegador" },
+    "Opens pages, clicks and takes screenshots in a separate browser, without your accounts. It needs Node.js, and Chrome or the browser of Playwright.":
+        {
+            pt: "Abre páginas, clica e tira capturas em um navegador separado, sem as suas contas. Precisa do Node.js e do Chrome ou do navegador do Playwright.",
+            es: "Abre páginas, hace clic y toma capturas en un navegador aparte, sin tus cuentas. Necesita Node.js y Chrome o el navegador de Playwright.",
+        },
+    "Runs queries on PostgreSQL, MySQL, MariaDB, SQL Server or SQLite. The address goes in DSN, such as postgres://user:password@host:5432/database. It can also write, so prefer a user of the database that can only read.":
+        {
+            pt: "Faz consultas em PostgreSQL, MySQL, MariaDB, SQL Server ou SQLite. O endereço vai em DSN, como postgres://usuario:senha@servidor:5432/banco. Também consegue gravar, então prefira um usuário do banco que só possa ler.",
+            es: "Hace consultas en PostgreSQL, MySQL, MariaDB, SQL Server o SQLite. La dirección va en DSN, como postgres://usuario:clave@servidor:5432/base. También puede escribir, así que prefiere un usuario de la base que solo pueda leer.",
+        },
+    "Another one": { pt: "Outra", es: "Otra" },
+    "Any tool with an MCP server. Its page says the command or the address, and which passwords it asks for.": {
+        pt: "Qualquer ferramenta com servidor MCP. A página dela diz o comando ou o endereço, e quais senhas ela pede.",
+        es: "Cualquier herramienta con servidor MCP. Su página dice el comando o la dirección, y qué contraseñas pide.",
+    },
+    "Name of the password": { pt: "Nome da senha", es: "Nombre de la contraseña" },
+    "Value of {0}": { pt: "Valor de {0}", es: "Valor de {0}" },
+    "Saved. Type to change it.": { pt: "Salva. Digite para trocar.", es: "Guardada. Escribe para cambiarla." },
+    Value: { pt: "Valor", es: "Valor" },
+    "Remove {0}": { pt: "Remover {0}", es: "Quitar {0}" },
+    "How it runs": { pt: "Como funciona", es: "Cómo funciona" },
+    "A command on this computer": { pt: "Um comando neste computador", es: "Un comando en este ordenador" },
+    "An address": { pt: "Um endereço", es: "Una dirección" },
+    Address: { pt: "Endereço", es: "Dirección" },
+    Command: { pt: "Comando", es: "Comando" },
+    "It runs with your user, outside the limits of the agents. Only add what you trust.": {
+        pt: "Roda com o seu usuário, fora dos limites dos agentes. Adicione só o que você confia.",
+        es: "Se ejecuta con tu usuario, fuera de los límites de los agentes. Añade solo lo que sea de confianza.",
+    },
+    "Passwords, sent as headers": {
+        pt: "Senhas, enviadas como cabeçalhos",
+        es: "Contraseñas, enviadas como cabeceras",
+    },
+    "Passwords, given as environment variables": {
+        pt: "Senhas, passadas como variáveis de ambiente",
+        es: "Contraseñas, pasadas como variables de entorno",
+    },
+    "Add a password": { pt: "Adicionar senha", es: "Añadir contraseña" },
+    "They stay encrypted on this computer. The agents use the tool and never see them.": {
+        pt: "Ficam criptografadas neste computador. Os agentes usam a ferramenta e nunca veem as senhas.",
+        es: "Quedan cifradas en este ordenador. Los agentes usan la herramienta y nunca las ven.",
+    },
+    "Save tool": { pt: "Salvar ferramenta", es: "Guardar herramienta" },
+    "Extra tools": { pt: "Ferramentas extras", es: "Herramientas extra" },
+    "Done with the tools": { pt: "Fechar ferramentas", es: "Cerrar herramientas" },
+    "Add or change tools": { pt: "Adicionar ou mudar ferramentas", es: "Añadir o cambiar herramientas" },
+    "password missing": { pt: "falta a senha", es: "falta la contraseña" },
+    Left: { pt: "Saiu", es: "Se fue" },
+    "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. The work starts without waiting for your ok on the plan. You still approve the delivery.":
+        {
+            pt: "Só neste objetivo, os agentes rodam comandos sem perguntar a você. O Claude Code avalia cada um antes de rodar, e o Codex não consegue escrever fora da cópia do projeto. O OpenCode não tem nenhuma das duas proteções. O trabalho começa sem esperar o seu ok no plano. Você ainda aprova a entrega.",
+            es: "Solo en este objetivo, los agentes ejecutan comandos sin preguntarte. Claude Code evalúa cada uno antes de ejecutarlo, y Codex no puede escribir fuera de la copia del proyecto. OpenCode no tiene ninguna de las dos protecciones. El trabajo empieza sin esperar tu ok en el plan. Tú sigues aprobando la entrega.",
+        },
+    "{0} wants to bring {1}, {2}. The work goes on while you decide.": {
+        pt: "{0} quer trazer {1}, {2}. O trabalho continua enquanto você decide.",
+        es: "{0} quiere traer a {1}, {2}. El trabajo sigue mientras decides.",
+    },
+    "Bring them": { pt: "Pode vir", es: "Que venga" },
+    "They came for this goal. Keep who you want in the office:": {
+        pt: "Vieram para este objetivo. Mantenha no escritório quem você quiser:",
+        es: "Vinieron para este objetivo. Conserva en la oficina a quien quieras:",
+    },
+    Keep: { pt: "Manter", es: "Conservar" },
+    "Who comes": { pt: "Quem vem", es: "Quién viene" },
+    "New in the team:": {
+        pt: "Novos na equipe:",
+        es: "Nuevos en el equipo:",
+    },
+    "Nobody in this office checked it. Please look at each point:": {
+        pt: "Ninguém deste escritório conferiu. Olhe cada ponto:",
+        es: "Nadie de esta oficina lo revisó. Mira cada punto:",
+    },
 };

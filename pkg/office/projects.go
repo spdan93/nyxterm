@@ -24,7 +24,8 @@ const (
 )
 
 type projectMemory struct {
-	Rules string `json:"rules,omitempty"`
+	Rules    string `json:"rules,omitempty"`
+	OfficeId string `json:"officeid,omitempty"` // the last one that worked here
 	// set when the user chose something else than what the office guesses
 	TestCmd  *string `json:"testcmd,omitempty"`
 	SetupCmd *string `json:"setupcmd,omitempty"`
@@ -90,6 +91,9 @@ func rememberStart(root string, dir string, data wshrpc.CommandOfficeStartData) 
 	return updateProject(root, func(project *projectMemory) error {
 		project.TestCmd = chosenCommand(strings.TrimSpace(data.TestCmd), testCmd)
 		project.SetupCmd = chosenCommand(strings.TrimSpace(data.SetupCmd), setupCmd)
+		if data.Office != nil {
+			project.OfficeId = data.Office.Id
+		}
 		if data.Rules != nil {
 			project.Rules = *data.Rules
 		}

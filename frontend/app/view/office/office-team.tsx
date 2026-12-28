@@ -8,67 +8,93 @@ import * as React from "react";
 import { CustomLooks } from "./characters";
 import type { OfficeViewModel } from "./office-model";
 import { EffortPicker, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
+import { OfficeSection } from "./office-setup";
 import { getAgentTemplates } from "./office-templates";
+import { AgentTools } from "./office-tools";
 import {
     countTurns,
     EngineLabels,
     getAgentLook,
     getAgentTitle,
     getCostWarning,
+    getMissingDuties,
     getModelLabel,
-    isCore,
+    getPresence,
     isOnCall,
     matchesPreset,
     MomentLabels,
+    PresenceLabels,
     TeamPresets,
 } from "./office-util";
 
 const CustomMoments = ["beforeplan", "review", "delivery"];
 
-function isLeftOut(agent: OfficeAgent, isSuggested: boolean): boolean {
-    return (isSuggested ? agent.blocked : agent.out) ?? false;
+const DutyLabels: Record<string, string> = {
+    make: "Produces the work",
+    check: "Checks the work of the others",
+};
+
+const MissingDutyHints: Record<string, string> = {
+    make: "Nobody here produces, so {0} does it.",
+    check: "Nobody here checks, so {0} hands in the evidence and you check.",
+};
+
+function getPresenceChoices(office: OfficeSetup, agent: OfficeAgent): string[] {
+    if (agent.id === office.coreid || ["planner", "builder", "reviewer"].includes(agent.role)) {
+        return [];
+    }
+    return isOnCall(agent) ? ["needed", "never"] : ["always", "needed", "never"];
 }
 
-function getPresence(agent: OfficeAgent, isSuggested: boolean, mainName: string): string {
-    if (isCore(agent)) {
-        return t("Always");
+const PresencePicker = ({
+    model,
+    office,
+    agent,
+}: {
+    model: OfficeViewModel;
+    office: OfficeSetup;
+    agent: OfficeAgent;
+}) => {
+    const choices = getPresenceChoices(office, agent);
+    if (choices.length === 0) {
+        return (
+            <span className="text-xs text-accent">
+                {t(agent.id === office.coreid ? "Main agent" : PresenceLabels[getPresence(agent)])}
+            </span>
+        );
     }
-    if (isLeftOut(agent, isSuggested)) {
-        return t("Never");
-    }
-    if (isSuggested) {
-        return t("{0} decides", mainName);
-    }
-    return t(isOnCall(agent) ? "If needed" : "Always");
-}
+    return (
+        <select
+            className="max-w-full cursor-pointer rounded border border-border bg-black/30 px-1 py-0.5 text-xs text-secondary outline-none focus:border-accent"
+            aria-label={t("When {0} takes part", agent.name)}
+            value={getPresence(agent)}
+            onChange={(e) => model.updateAgent(agent.id, { presence: e.target.value })}
+        >
+            {choices.map((choice) => (
+                <option key={choice} value={choice}>
+                    {t(PresenceLabels[choice])}
+                </option>
+            ))}
+        </select>
+    );
+};
 
-const MemberCard = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => {
+const MemberCard = ({ model, office, agent }: { model: OfficeViewModel; office: OfficeSetup; agent: OfficeAgent }) => {
     const [edited, setEdited] = jotai.useAtom(model.editedAgentAtom);
     const models = jotai.useAtomValue(model.modelsAtom);
-    const { suggestteam, team } = jotai.useAtomValue(model.formAtom);
     const isEdited = edited === agent.id;
-    const presence = getPresence(agent, suggestteam, team.find((item) => item.role === "planner")?.name);
-    const dimClass = !isCore(agent) && isLeftOut(agent, suggestteam) && "opacity-50";
+    const dimClass = getPresence(agent) === "never" && "opacity-50";
     const isCostly = getCostWarning(agent.model, agent.effort) != null;
     return (
         <li
             className={cn(
-                "flex min-w-0 items-center gap-2 rounded border p-2",
+                "flex min-w-0 flex-col items-start gap-1.5 rounded border p-2",
                 isEdited ? "border-accent" : "border-border"
             )}
         >
-            {!suggestteam && !isCore(agent) && (
-                <input
-                    type="checkbox"
-                    className="shrink-0 cursor-pointer"
-                    aria-label={t("{0} is in the team", agent.name)}
-                    checked={!agent.out}
-                    onChange={(e) => model.updateAgent(agent.id, { out: !e.target.checked })}
-                />
-            )}
             <button
                 type="button"
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                className="flex w-full min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
                 aria-expanded={isEdited}
                 onClick={() => setEdited(isEdited ? "" : agent.id)}
             >
@@ -79,9 +105,9 @@ const MemberCard = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAge
                         <span className="truncate text-secondary">{getAgentTitle(agent)}</span>
                         <span className={cn(isCostly && "text-warning")}>{getModelLabel(models, agent)}</span>
                     </span>
-                    <span className="truncate text-accent">{presence}</span>
                 </span>
             </button>
+            <PresencePicker model={model} office={office} agent={agent} />
         </li>
     );
 };
@@ -120,33 +146,58 @@ const TemplatePicker = ({ model, agent }: { model: OfficeViewModel; agent: Offic
     </div>
 );
 
-const CustomFields = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => {
+const CheckboxList = ({
+    values,
+    labels,
+    onChange,
+}: {
+    values: string[];
+    labels: Record<string, string>;
+    onChange: (values: string[]) => void;
+}) => (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {Object.entries(labels).map(([key, label]) => (
+            <label key={key} className="flex cursor-pointer items-center gap-1.5">
+                <input
+                    type="checkbox"
+                    className="cursor-pointer"
+                    checked={values.includes(key)}
+                    onChange={(e) =>
+                        onChange(e.target.checked ? [...values, key] : values.filter((item) => item !== key))
+                    }
+                />
+                {t(label)}
+            </label>
+        ))}
+    </div>
+);
+
+const CustomFields = ({ model, agent, isMain }: { model: OfficeViewModel; agent: OfficeAgent; isMain: boolean }) => {
     const moments = agent.moments ?? [];
+    const duties = agent.duties ?? [];
     return (
         <>
             <fieldset className="flex flex-col gap-1 text-xs text-secondary">
-                <legend>{t("Takes part")}</legend>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                    {CustomMoments.map((moment) => (
-                        <label key={moment} className="flex cursor-pointer items-center gap-1.5">
-                            <input
-                                type="checkbox"
-                                className="cursor-pointer"
-                                checked={moments.includes(moment)}
-                                onChange={(e) =>
-                                    model.updateAgent(agent.id, {
-                                        moments: e.target.checked
-                                            ? [...moments, moment]
-                                            : moments.filter((item) => item !== moment),
-                                    })
-                                }
-                            />
-                            {t(MomentLabels[moment])}
-                        </label>
-                    ))}
-                </div>
-                {moments.length === 0 && <span className="text-warning">{t("Choose at least one.")}</span>}
+                <legend>{t(isMain ? "Besides coordinating" : "What they do")}</legend>
+                <CheckboxList
+                    values={duties}
+                    labels={DutyLabels}
+                    onChange={(values) => model.updateAgent(agent.id, { duties: values })}
+                />
             </fieldset>
+            {!isMain && (
+                <fieldset className="flex flex-col gap-1 text-xs text-secondary">
+                    <legend>{t("Gives an opinion")}</legend>
+                    <CheckboxList
+                        values={moments}
+                        labels={Object.fromEntries(CustomMoments.map((moment) => [moment, MomentLabels[moment]]))}
+                        onChange={(values) => model.updateAgent(agent.id, { moments: values })}
+                    />
+                    {moments.length === 0 && duties.length === 0 && (
+                        <span className="text-warning">{t("Choose at least one, here or in what they do.")}</span>
+                    )}
+                </fieldset>
+            )}
             <fieldset className="flex flex-col gap-1 text-xs text-secondary">
                 <legend>{t("Look")}</legend>
                 <div className="flex flex-wrap gap-1.5">
@@ -173,18 +224,21 @@ const CustomFields = ({ model, agent }: { model: OfficeViewModel; agent: OfficeA
 
 const MemberEditor = ({
     model,
+    office,
     agent,
     profile,
 }: {
     model: OfficeViewModel;
+    office: OfficeSetup;
     agent: OfficeAgent;
     profile: OfficeProfile;
 }) => {
     const info = jotai.useAtomValue(model.infoAtom);
-    const { suggestteam } = jotai.useAtomValue(model.formAtom);
+    const isMain = agent.id === office.coreid;
+    const canBeMain = !isMain && (agent.role === "custom" || agent.role === "planner");
     const isCustom = profile == null;
     const models = jotai.useAtomValue(model.modelsAtom);
-    const choices = isCustom ? info?.custommodels : profile.models;
+    const choices = isMain ? model.getMainModels() : isCustom ? info?.custommodels : profile.models;
     const suggested = choices?.[agent.engine];
     const original = isCustom ? null : { engine: profile.engine, ...profile.models?.[profile.engine] };
     const isOriginal =
@@ -205,13 +259,15 @@ const MemberEditor = ({
                     <div className="mb-2 text-xs text-muted">
                         {t(
                             profile?.motto ??
-                                "Made by you. Gives an opinion on their own subject and never edits files."
+                                (isMain
+                                    ? "Coordinates the work, answers to you and is the only one who can create other agents."
+                                    : "Made by you. Only who produces the work can edit files.")
                         )}
                     </div>
                     {!isCustom && <ProfileFacts profile={profile} />}
                 </div>
             </div>
-            {isCustom && isBlank(agent.persona) && <TemplatePicker model={model} agent={agent} />}
+            {isCustom && !isMain && isBlank(agent.persona) && <TemplatePicker model={model} agent={agent} />}
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
                 <Field label={t("Name")}>
                     <input
@@ -278,7 +334,7 @@ const MemberEditor = ({
                     </Field>
                 )}
             </div>
-            {isCustom && <CustomFields model={model} agent={agent} />}
+            {isCustom && <CustomFields model={model} agent={agent} isMain={isMain} />}
             <Field label={t("Personality and expertise")}>
                 <textarea
                     className={cn(InputClass, "resize-y")}
@@ -289,17 +345,7 @@ const MemberEditor = ({
                     onChange={(e) => model.updateAgent(agent.id, { persona: e.target.value })}
                 />
             </Field>
-            {suggestteam && !isCore(agent) && (
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        className="cursor-pointer"
-                        checked={!agent.blocked}
-                        onChange={(e) => model.updateAgent(agent.id, { blocked: !e.target.checked })}
-                    />
-                    {t("Can be called when the goal needs it")}
-                </label>
-            )}
+            <AgentTools model={model} agent={agent} />
             {agent.engine !== "codex" && (
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                     <input
@@ -327,7 +373,12 @@ const MemberEditor = ({
                         {t("Restore original")}
                     </button>
                 )}
-                {isCustom && (
+                {canBeMain && (
+                    <button type="button" className={PlainButton} onClick={() => model.chooseMainAgent(agent.id)}>
+                        {t("Make the main agent")}
+                    </button>
+                )}
+                {isCustom && !isMain && (
                     <button type="button" className={PlainButton} onClick={() => model.confirmDeleteAgent(agent)}>
                         {t("Delete agent")}
                     </button>
@@ -337,71 +388,119 @@ const MemberEditor = ({
     );
 };
 
-export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
-    const { team, suggestteam } = jotai.useAtomValue(model.formAtom);
-    const profiles = jotai.useAtomValue(model.infoAtom)?.profiles;
-    const editedId = jotai.useAtomValue(model.editedAgentAtom);
-    if (team.length === 0) {
-        return null;
-    }
-    const getProfile = (agent: OfficeAgent) => profiles?.find((item) => item.role === agent.role);
-    const edited = team.find((agent) => agent.id === editedId);
-    const preset = suggestteam ? null : TeamPresets.find((item) => matchesPreset(team, item));
-    const mainName = team.find((agent) => agent.role === "planner")?.name;
-    const members = team.filter((agent) => !agent.out && !isOnCall(agent));
+const PresetPicker = ({ model, office }: { model: OfficeViewModel; office: OfficeSetup }) => {
+    const mainName = office.team.find((agent) => agent.id === office.coreid)?.name;
+    const isMainChoice = matchesPreset(office, null);
     return (
-        <section className="flex flex-col gap-2" aria-label={t("Team")}>
-            <div className="flex flex-wrap items-center gap-2">
-                <h3 className="mr-1 text-sm font-medium">{t("Team")}</h3>
-                <button
-                    type="button"
-                    className={cn(PlainButton, "px-2 py-0.5 text-xs", suggestteam && "border-accent")}
-                    aria-pressed={suggestteam}
-                    onClick={() => model.updateForm({ suggestteam: true })}
-                >
-                    {t("{0} suggests", mainName)}
-                </button>
-                {TeamPresets.map((item) => (
+        <>
+            <button
+                type="button"
+                className={cn(PlainButton, "px-2 py-0.5 text-xs", isMainChoice && "border-accent")}
+                aria-pressed={isMainChoice}
+                onClick={() => model.choosePreset(null)}
+            >
+                {t("{0} suggests", mainName)}
+            </button>
+            {TeamPresets.map((item) => {
+                const isChosen = matchesPreset(office, item);
+                return (
                     <button
                         key={item.label}
                         type="button"
-                        className={cn(PlainButton, "px-2 py-0.5 text-xs", item === preset && "border-accent")}
-                        aria-pressed={item === preset}
+                        className={cn(PlainButton, "px-2 py-0.5 text-xs", isChosen && "border-accent")}
+                        aria-pressed={isChosen}
                         title={t(item.hint)}
-                        onClick={() => model.choosePreset(item.roles)}
+                        onClick={() => model.choosePreset(item)}
                     >
                         {t(item.label)}
                     </button>
-                ))}
-                <button
-                    type="button"
-                    className={cn(PlainButton, "ml-auto px-2 py-0.5 text-xs")}
-                    onClick={() => model.addAgent()}
-                >
-                    {t("New agent")}
-                </button>
-            </div>
+                );
+            })}
+        </>
+    );
+};
+
+const TeamHints = ({ office, profiles }: { office: OfficeSetup; profiles: OfficeProfile[] }) => {
+    const mainName = office.team.find((agent) => agent.id === office.coreid)?.name;
+    const members = office.team.filter((agent) => getPresence(agent) === "always");
+    const isSoftware = office.kind === "software";
+    const preset = isSoftware ? TeamPresets.find((item) => matchesPreset(office, item)) : null;
+    if (office.team.length === 1) {
+        return (
             <div className="text-xs text-muted">
-                {suggestteam
-                    ? t(
-                          "{0} looks at the goal and suggests who else takes part. You confirm before anyone comes, except in autonomous mode.",
-                          mainName
-                      )
-                    : t(
-                          "{0} agents, up to {1} turns when nothing has to be corrected. More agents check more, and use more tokens.",
-                          members.length,
-                          countTurns(members, profiles)
-                      )}
-                {preset != null && ` ${t(preset.hint)}`}
+                {t(
+                    "In the first goal, {0} shows you the team that the work needs, together with the plan. Whoever you approve stays in this office.",
+                    mainName
+                )}
             </div>
-            <ul className="grid grid-cols-1 gap-2 @w600:grid-cols-3">
-                {team.map((agent) => (
-                    <MemberCard key={agent.id} model={model} agent={agent} />
-                ))}
-            </ul>
-            {edited != null && (
-                <MemberEditor key={edited.id} model={model} agent={edited} profile={getProfile(edited)} />
+        );
+    }
+    return (
+        <div className="flex flex-col text-xs text-muted">
+            <span>
+                {t(
+                    "{0} agents in every goal, up to {1} turns when nothing has to be corrected. More agents check more, and use more tokens.",
+                    members.length,
+                    countTurns(members, profiles)
+                )}
+                {preset != null && ` ${t(preset.hint)}`}
+            </span>
+            {office.team.some((agent) => getPresence(agent) === "needed") && (
+                <span>
+                    {t(
+                        "{0} calls the others when the goal needs them. You confirm before they come, except in autonomous mode.",
+                        mainName
+                    )}
+                </span>
             )}
-        </section>
+            {getMissingDuties(office).map((duty) => (
+                <span key={duty} className="text-warning">
+                    {t(MissingDutyHints[duty], mainName)}
+                </span>
+            ))}
+        </div>
+    );
+};
+
+export const TeamSection = ({ model }: { model: OfficeViewModel }) => {
+    const { office } = jotai.useAtomValue(model.formAtom);
+    const profiles = jotai.useAtomValue(model.infoAtom)?.profiles;
+    const editedId = jotai.useAtomValue(model.editedAgentAtom);
+    if (office == null) {
+        return null;
+    }
+    const edited = office.team.find((agent) => agent.id === editedId);
+    return (
+        <>
+            <OfficeSection model={model} />
+            <section className="flex flex-col gap-2" aria-label={t("Team")}>
+                <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="mr-1 text-sm font-medium">{t("Team")}</h3>
+                    {office.kind === "software" && <PresetPicker model={model} office={office} />}
+                    <button
+                        type="button"
+                        className={cn(PlainButton, "ml-auto px-2 py-0.5 text-xs")}
+                        onClick={() => model.addAgent()}
+                    >
+                        {t("New agent")}
+                    </button>
+                </div>
+                <TeamHints office={office} profiles={profiles} />
+                <ul className="grid grid-cols-1 gap-2 @w600:grid-cols-3">
+                    {office.team.map((agent) => (
+                        <MemberCard key={agent.id} model={model} office={office} agent={agent} />
+                    ))}
+                </ul>
+                {edited != null && (
+                    <MemberEditor
+                        key={edited.id}
+                        model={model}
+                        office={office}
+                        agent={edited}
+                        profile={profiles?.find((item) => item.role === edited.role)}
+                    />
+                )}
+            </section>
+        </>
     );
 };

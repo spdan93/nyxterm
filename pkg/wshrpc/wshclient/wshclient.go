@@ -584,6 +584,18 @@ func OfficeCleanCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeCleanData, o
 	return resp, err
 }
 
+// command "officedeleteextratool", wshserver.OfficeDeleteExtraToolCommand
+func OfficeDeleteExtraToolCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeExtraTool, error) {
+	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeExtraTool](w, "officedeleteextratool", data, opts)
+	return resp, err
+}
+
+// command "officedeletesetup", wshserver.OfficeDeleteSetupCommand
+func OfficeDeleteSetupCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "officedeletesetup", data, opts)
+	return err
+}
+
 // command "officediagnostics", wshserver.OfficeDiagnosticsCommand
 func OfficeDiagnosticsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (string, error) {
 	resp, err := sendRpcRequestCallHelper[string](w, "officediagnostics", data, opts)
@@ -593,6 +605,12 @@ func OfficeDiagnosticsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOp
 // command "officediff", wshserver.OfficeDiffCommand
 func OfficeDiffCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (string, error) {
 	resp, err := sendRpcRequestCallHelper[string](w, "officediff", data, opts)
+	return resp, err
+}
+
+// command "officeextratool", wshserver.OfficeExtraToolCommand
+func OfficeExtraToolCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeExtraToolData, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "officeextratool", data, opts)
 	return resp, err
 }
 
@@ -632,9 +650,15 @@ func OfficeProjectInfoCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeProjec
 	return resp, err
 }
 
-// command "officesaveteam", wshserver.OfficeSaveTeamCommand
-func OfficeSaveTeamCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeSaveTeamData, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeAgent, error) {
-	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeAgent](w, "officesaveteam", data, opts)
+// command "officesaveextratool", wshserver.OfficeSaveExtraToolCommand
+func OfficeSaveExtraToolCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeSaveExtraToolData, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeExtraTool, error) {
+	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeExtraTool](w, "officesaveextratool", data, opts)
+	return resp, err
+}
+
+// command "officesavesetup", wshserver.OfficeSaveSetupCommand
+func OfficeSaveSetupCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeSaveSetupData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeSetup, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeSetup](w, "officesavesetup", data, opts)
 	return resp, err
 }
 

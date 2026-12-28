@@ -42,6 +42,35 @@ const (
 	OfficeRole_Custom    = "custom" // made by the user
 )
 
+// What an agent does for a goal. Coordinating isn't here, because it belongs to the main agent of the office.
+const (
+	OfficeDuty_Make  = "make"
+	OfficeDuty_Check = "check"
+)
+
+const (
+	OfficePresence_Always = "always"
+	OfficePresence_Needed = "needed" // the main agent decides
+	OfficePresence_Never  = "never"
+)
+
+const (
+	OfficeKind_Software = "software" // has the agents that come with the app
+	OfficeKind_Own      = "own"      // only has agents of the user
+)
+
+// If the main agent may create others during a goal.
+const (
+	OfficeNewAgents_Free  = "free"
+	OfficeNewAgents_Ask   = "ask"
+	OfficeNewAgents_Never = "never"
+)
+
+const (
+	OfficeToolKind_Command = "command" // an MCP server that runs on this computer
+	OfficeToolKind_Http    = "http"
+)
+
 // when a specialist is called
 const (
 	OfficeMoment_BeforePlan = "beforeplan"
@@ -130,6 +159,8 @@ const (
 	OfficeAction_OpenPr    = "openpr"    // pushes the branch and opens a pull request
 	OfficeAction_FixChecks = "fixchecks" // the team looks at the checks of the pull request that failed
 	OfficeAction_Lobby     = "lobby"     // stops, and puts the goal away so that the office is free
+	OfficeAction_Dismiss   = "dismiss"   // sends away an agent that the main one created
+	OfficeAction_Keep      = "keep"      // puts such an agent into the office for the next goals
 	OfficeAction_SetLimit  = "setlimit"  // only changes the cost limit or how many agents work at once
 )
 
@@ -178,7 +209,11 @@ type WshRpcOfficeInterface interface {
 	OfficeGetRunCommand(ctx context.Context, blockId string) (*OfficeRun, error)
 	OfficeProjectInfoCommand(ctx context.Context, data CommandOfficeProjectInfoData) (*OfficeProjectInfo, error)
 	OfficeModelsCommand(ctx context.Context, refresh bool) (*OfficeModels, error)
-	OfficeSaveTeamCommand(ctx context.Context, data CommandOfficeSaveTeamData) ([]*OfficeAgent, error)
+	OfficeSaveSetupCommand(ctx context.Context, data CommandOfficeSaveSetupData) (*OfficeSetup, error)
+	OfficeDeleteSetupCommand(ctx context.Context, officeId string) error
+	OfficeSaveExtraToolCommand(ctx context.Context, data CommandOfficeSaveExtraToolData) ([]*OfficeExtraTool, error)
+	OfficeDeleteExtraToolCommand(ctx context.Context, toolId string) ([]*OfficeExtraTool, error)
+	OfficeExtraToolCommand(ctx context.Context, data CommandOfficeExtraToolData) (string, error)
 	OfficeStartCommand(ctx context.Context, data CommandOfficeStartData) (*OfficeRun, error)
 	OfficeActionCommand(ctx context.Context, data CommandOfficeActionData) (*OfficeRun, error)
 	OfficeGoalsCommand(ctx context.Context, blockId string) ([]*OfficeGoal, error)
@@ -195,8 +230,44 @@ type CommandOfficeProjectInfoData struct {
 	Dir string `json:"dir"`
 }
 
-type CommandOfficeSaveTeamData struct {
-	Team []*OfficeAgent `json:"team"`
+// OfficeSetup is a team that the user keeps for one kind of work. A goal carries it without the team, which it has on
+// its own.
+type OfficeSetup struct {
+	Id        string         `json:"id"`
+	Name      string         `json:"name"`
+	Kind      string         `json:"kind"`
+	About     string         `json:"about,omitempty"` // what it is for, which every agent reads
+	CoreId    string         `json:"coreid"`          // the main agent
+	NewAgents string         `json:"newagents"`
+	Team      []*OfficeAgent `json:"team,omitempty"` // everyone, also who never takes part
+}
+
+type CommandOfficeSaveSetupData struct {
+	Office *OfficeSetup `json:"office"`
+}
+
+// OfficeExtraTool is an MCP server that the user gives to some agents. Its passwords stay in the secret store, and only
+// their names are here.
+type OfficeExtraTool struct {
+	Id      string   `json:"id"`
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"`
+	Command string   `json:"command,omitempty"` // one line, for a server on this computer
+	Url     string   `json:"url,omitempty"`
+	Secrets []string `json:"secrets,omitempty"` // environment variables of the command, or headers of the address
+	Missing []string `json:"missing,omitempty"` // the ones without a value yet
+}
+
+type CommandOfficeSaveExtraToolData struct {
+	Tool *OfficeExtraTool `json:"tool"`
+	// what the user typed. The ones that aren't here keep the value that they have.
+	Values map[string]string `json:"values,omitempty"`
+}
+
+type CommandOfficeExtraToolData struct {
+	BlockId string `json:"blockid"`
+	ToolId  string `json:"toolid"`
+	Message string `json:"message"` // JSON-RPC, as the agent's program sent it
 }
 
 type OfficeProjectInfo struct {
@@ -208,7 +279,9 @@ type OfficeProjectInfo struct {
 	Rules    string                    `json:"rules,omitempty"` // what the user wants every team to know about this project
 	Engines  map[string]bool           `json:"engines,omitempty"`
 	Programs map[string]*OfficeProgram `json:"programs,omitempty"` // the installed ones
-	Team     []*OfficeAgent            `json:"team"`               // everyone, also who is out of the team
+	Offices  []*OfficeSetup            `json:"offices"`
+	OfficeId string                    `json:"officeid"` // the last one that worked on this project
+	Tools    []*OfficeExtraTool        `json:"tools,omitempty"`
 	Profiles []*OfficeProfile          `json:"profiles"`
 	// what to suggest for the user's own agents, by program
 	CustomModels map[string]*OfficeModelChoice `json:"custommodels,omitempty"`
@@ -217,8 +290,7 @@ type OfficeProjectInfo struct {
 	MaxActive   int     `json:"maxactive"` // 0 for automatic
 	Fallback    string  `json:"fallback,omitempty"`
 	OldFailures string  `json:"oldfailures,omitempty"`
-	OwnTeam     bool    `json:"ownteam,omitempty"` // the user picks the team instead of the main agent
-	AutoActive  int     `json:"autoactive"`        // what automatic means on this computer
+	AutoActive  int     `json:"autoactive"` // what automatic means on this computer
 	Error       string  `json:"error,omitempty"`
 	// what the user should know about the folder. Each list is cut when it is long.
 	Nested     []string `json:"nested,omitempty"`     // repositories inside this one, which the team doesn't get
@@ -335,16 +407,14 @@ type OfficeModels struct {
 }
 
 type CommandOfficeStartData struct {
-	BlockId  string         `json:"blockid"`
-	TabId    string         `json:"tabid"`
-	Dir      string         `json:"dir"`
-	Goal     string         `json:"goal"`
-	TestCmd  string         `json:"testcmd,omitempty"`
-	SetupCmd string         `json:"setupcmd,omitempty"`
-	Rules    *string        `json:"rules,omitempty"` // of the project, when the user changed them
-	Team     []*OfficeAgent `json:"team"`
-	// the main agent suggests who takes part, instead of the ones in the team
-	SuggestTeam bool `json:"suggestteam,omitempty"`
+	BlockId  string       `json:"blockid"`
+	TabId    string       `json:"tabid"`
+	Dir      string       `json:"dir"`
+	Goal     string       `json:"goal"`
+	TestCmd  string       `json:"testcmd,omitempty"`
+	SetupCmd string       `json:"setupcmd,omitempty"`
+	Rules    *string      `json:"rules,omitempty"` // of the project, when the user changed them
+	Office   *OfficeSetup `json:"office"`
 	// lets the agents run anything without asking for permission
 	Autonomous bool    `json:"autonomous,omitempty"`
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
@@ -442,17 +512,24 @@ type OfficeAgent struct {
 	Title   string   `json:"title,omitempty"`
 	Look    string   `json:"look,omitempty"`    // the character of an agent made by the user
 	Moments []string `json:"moments,omitempty"` // when an agent made by the user is called
-	Out     bool     `json:"out,omitempty"`     // known, but not in the team
-	Blocked bool     `json:"blocked,omitempty"` // the main agent may not suggest this one
-	Engine  string   `json:"engine"`
-	Model   string   `json:"model,omitempty"`
-	Effort  string   `json:"effort,omitempty"`
-	Persona string   `json:"persona,omitempty"`
-	Skills  bool     `json:"skills,omitempty"` // may use the skills installed on this computer, which costs tokens
-	BlockId string   `json:"blockid,omitempty"`
-	Status  string   `json:"status,omitempty"`
-	Says    string   `json:"says,omitempty"`
-	Helpers int      `json:"helpers,omitempty"` // subagents at work right now
+	Duties  []string `json:"duties,omitempty"`  // OfficeDuty_*, of an agent made by the user or of the main one
+	// OfficePresence_*, in the office. In a goal it only says how the agent got there.
+	Presence string   `json:"presence,omitempty"`
+	Tools    []string `json:"tools,omitempty"` // ids of the extra tools that it can use
+	// brought by the main agent for this goal only
+	Temporary bool   `json:"temporary,omitempty"`
+	Why       string `json:"why,omitempty"`
+	Asked     bool   `json:"asked,omitempty"` // waits for the user, who wants to be asked first
+	Dismissed bool   `json:"dismissed,omitempty"`
+	Engine    string `json:"engine"`
+	Model     string `json:"model,omitempty"`
+	Effort    string `json:"effort,omitempty"`
+	Persona   string `json:"persona,omitempty"`
+	Skills    bool   `json:"skills,omitempty"` // may use the skills installed on this computer, which costs tokens
+	BlockId   string `json:"blockid,omitempty"`
+	Status    string `json:"status,omitempty"`
+	Says      string `json:"says,omitempty"`
+	Helpers   int    `json:"helpers,omitempty"` // subagents at work right now
 	// the program it had when the goal started, when it now uses another one
 	SwitchedFrom string `json:"switchedfrom,omitempty"`
 	// the office already moved it to another program by itself, so the next failure is for the user
@@ -666,7 +743,8 @@ type OfficeRun struct {
 	Fallback    string              `json:"fallback,omitempty"`
 	Engines     map[string]bool     `json:"engines,omitempty"` // the programs that were installed when it started
 	Bench       []*OfficeAgent      `json:"bench,omitempty"`   // who can still be called
-	SuggestTeam bool                `json:"suggestteam,omitempty"`
+	Office      *OfficeSetup        `json:"office,omitempty"`  // missing in goals from before there was more than one
+	LeadId      string              `json:"leadid,omitempty"`  // who produces and answers for the result, once the plan is approved
 	Suggestion  *OfficeSuggestion   `json:"suggestion,omitempty"`
 	Parts       []*OfficePart       `json:"parts,omitempty"`
 	Hire        *OfficeHire         `json:"hire,omitempty"` // old goals only

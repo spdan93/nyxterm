@@ -374,6 +374,13 @@ declare global {
         withwork?: string[];
     };
 
+    // wshrpc.CommandOfficeExtraToolData
+    type CommandOfficeExtraToolData = {
+        blockid: string;
+        toolid: string;
+        message: string;
+    };
+
     // wshrpc.CommandOfficeHookData
     type CommandOfficeHookData = {
         blockid: string;
@@ -393,9 +400,15 @@ declare global {
         dir: string;
     };
 
-    // wshrpc.CommandOfficeSaveTeamData
-    type CommandOfficeSaveTeamData = {
-        team: OfficeAgent[];
+    // wshrpc.CommandOfficeSaveExtraToolData
+    type CommandOfficeSaveExtraToolData = {
+        tool: OfficeExtraTool;
+        values?: {[key: string]: string};
+    };
+
+    // wshrpc.CommandOfficeSaveSetupData
+    type CommandOfficeSaveSetupData = {
+        office: OfficeSetup;
     };
 
     // wshrpc.CommandOfficeStartData
@@ -407,8 +420,7 @@ declare global {
         testcmd?: string;
         setupcmd?: string;
         rules?: string;
-        team: OfficeAgent[];
-        suggestteam?: boolean;
+        office: OfficeSetup;
         autonomous?: boolean;
         costlimit?: number;
         maxactive?: number;
@@ -1245,8 +1257,13 @@ declare global {
         title?: string;
         look?: string;
         moments?: string[];
-        out?: boolean;
-        blocked?: boolean;
+        duties?: string[];
+        presence?: string;
+        tools?: string[];
+        temporary?: boolean;
+        why?: string;
+        asked?: boolean;
+        dismissed?: boolean;
         engine: string;
         model?: string;
         effort?: string;
@@ -1310,6 +1327,17 @@ declare global {
         value?: string;
         about?: string;
         exists?: boolean;
+    };
+
+    // wshrpc.OfficeExtraTool
+    type OfficeExtraTool = {
+        id: string;
+        name: string;
+        kind: string;
+        command?: string;
+        url?: string;
+        secrets?: string[];
+        missing?: string[];
     };
 
     // wshrpc.OfficeFinding
@@ -1505,14 +1533,15 @@ declare global {
         rules?: string;
         engines?: {[key: string]: boolean};
         programs?: {[key: string]: OfficeProgram};
-        team: OfficeAgent[];
+        offices: OfficeSetup[];
+        officeid: string;
+        tools?: OfficeExtraTool[];
         profiles: OfficeProfile[];
         custommodels?: {[key: string]: OfficeModelChoice};
         costlimit: number;
         maxactive: number;
         fallback?: string;
         oldfailures?: string;
-        ownteam?: boolean;
         autoactive: number;
         error?: string;
         nested?: string[];
@@ -1584,7 +1613,8 @@ declare global {
         fallback?: string;
         engines?: {[key: string]: boolean};
         bench?: OfficeAgent[];
-        suggestteam?: boolean;
+        office?: OfficeSetup;
+        leadid?: string;
         suggestion?: OfficeSuggestion;
         parts?: OfficePart[];
         hire?: OfficeHire;
@@ -1628,6 +1658,17 @@ declare global {
         createdts: number;
         openedts: number;
         updatedts: number;
+    };
+
+    // wshrpc.OfficeSetup
+    type OfficeSetup = {
+        id: string;
+        name: string;
+        kind: string;
+        about?: string;
+        coreid: string;
+        newagents: string;
+        team?: OfficeAgent[];
     };
 
     // wshrpc.OfficeStorage

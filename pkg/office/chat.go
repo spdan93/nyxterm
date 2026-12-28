@@ -115,8 +115,8 @@ var stageTexts = map[string]string{
 	wshrpc.OfficeStage_PlanApproval: "The plan is ready and waits for the user's approval.",
 	wshrpc.OfficeStage_Choosing:     "The team for this goal is being chosen.",
 	wshrpc.OfficeStage_TeamApproval: "The user has to decide about the team that you suggested.",
-	wshrpc.OfficeStage_Hiring:       "The user has to decide if a third developer comes.",
-	wshrpc.OfficeStage_Building:     "The code is being written.",
+	wshrpc.OfficeStage_Hiring:       "The user has to decide if one more person comes.",
+	wshrpc.OfficeStage_Building:     "The work is being done.",
 	wshrpc.OfficeStage_Merging:      "The parts of the work are being joined.",
 	wshrpc.OfficeStage_Testing:      "The office is running the tests.",
 	wshrpc.OfficeStage_Reviewing:    "The work is being reviewed.",
@@ -166,7 +166,7 @@ func makeChatBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		sections = append(sections, "# Your report to the user\n"+formatReport(run.Report))
 	}
 	if run.WorkSummary != "" {
-		sections = append(sections, "# What the developers reported\n"+run.WorkSummary)
+		sections = append(sections, "# What was reported about the work\n"+run.WorkSummary)
 	}
 	if run.DiffStat != "" {
 		sections = append(sections, "# Files changed\n"+run.DiffStat)

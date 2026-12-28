@@ -65,10 +65,14 @@ func hasNothingToDo(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
 func specialistsFor(run *wshrpc.OfficeRun, moment string) []string {
 	var rtn []string
 	for _, agent := range run.Team {
-		if !slices.Contains(agentMoments(agent), moment) || hasNothingToDo(run, agent) {
+		if agent.Dismissed || !slices.Contains(agentMoments(agent), moment) || hasNothingToDo(run, agent) {
 			continue
 		}
-		if moment == wshrpc.OfficeMoment_Review && getPart(run, agent.Id) != nil {
+		if moment == wshrpc.OfficeMoment_Review && isReviewer(run, agent.Id) {
+			// already looked at all of it
+			continue
+		}
+		if moment != wshrpc.OfficeMoment_BeforePlan && (getPart(run, agent.Id) != nil || (agent.Role == wshrpc.OfficeRole_Custom && isTechLead(run, agent.Id))) {
 			// nobody approves their own work
 			continue
 		}
@@ -110,8 +114,7 @@ func (rs *runState) leaveMoment(run *wshrpc.OfficeRun, moment string) effect {
 		if last := lastOpinion(run, cto.Id, moment); isObjection(last) {
 			return rs.enterPlanning(run, "The CTO asks you to change the plan:\n"+formatOpinion(run, last))
 		}
-		rs.setStage(run, wshrpc.OfficeStage_PlanApproval)
-		return nil
+		return rs.enterPlanApproval(run)
 	case wshrpc.OfficeMoment_AfterPlan:
 		return rs.enterWork(run)
 	case wshrpc.OfficeMoment_Direction:
@@ -140,7 +143,7 @@ func (rs *runState) weighObjections(run *wshrpc.OfficeRun, moment string) effect
 	repeated := false
 	for _, agent := range run.Team {
 		last := lastOpinion(run, agent.Id, moment)
-		if !isObjection(last) {
+		if agent.Dismissed || !isObjection(last) {
 			continue
 		}
 		count := 0
