@@ -84,7 +84,7 @@ const CustomFields = ({ model, agent, isMain }: { model: OfficeViewModel; agent:
     const duties = agent.duties ?? [];
     return (
         <>
-            <fieldset className="flex flex-col gap-1 text-xs text-secondary">
+            <fieldset className="flex min-w-0 flex-col gap-1 text-xs text-secondary">
                 <legend>{t(isMain ? "Besides coordinating" : "What they do")}</legend>
                 <CheckboxList
                     values={duties}
@@ -93,7 +93,7 @@ const CustomFields = ({ model, agent, isMain }: { model: OfficeViewModel; agent:
                 />
             </fieldset>
             {!isMain && (
-                <fieldset className="flex flex-col gap-1 text-xs text-secondary">
+                <fieldset className="flex min-w-0 flex-col gap-1 text-xs text-secondary">
                     <legend>{t("Gives an opinion")}</legend>
                     <CheckboxList
                         values={moments}

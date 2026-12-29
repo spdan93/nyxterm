@@ -79,7 +79,7 @@ export const Storage = ({ model }: { model: OfficeViewModel }) => {
                         return null;
                     }
                     return (
-                        <fieldset key={kind} className="flex flex-col gap-1">
+                        <fieldset key={kind} className="flex min-w-0 flex-col gap-1">
                             <legend className="font-medium">{t(label)}</legend>
                             <div className="text-xs text-muted">{t(hint)}</div>
                             {group.map((item) => (
@@ -95,7 +95,7 @@ export const Storage = ({ model }: { model: OfficeViewModel }) => {
                                         onChange={() => toggle(item.id)}
                                     />
                                     <div className="min-w-0 flex-1">
-                                        <div className="truncate text-secondary" title={item.detail || item.dir}>
+                                        <div className="break-words text-secondary" title={item.detail || item.dir}>
                                             {isBlank(item.name) ? t(label) : item.name}
                                         </div>
                                         <span className="text-muted">

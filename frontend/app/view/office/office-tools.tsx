@@ -169,7 +169,7 @@ const ToolForm = ({
                     />
                 </Field>
             )}
-            <fieldset className="flex flex-col gap-1.5 text-xs text-secondary">
+            <fieldset className="flex min-w-0 flex-col gap-1.5 text-xs text-secondary">
                 <legend className="mb-1">
                     {t(isHttp ? "Passwords, sent as headers" : "Passwords, given as environment variables")}
                 </legend>
@@ -277,7 +277,7 @@ export const AgentTools = ({ model, agent }: { model: OfficeViewModel; agent: Of
     const [showManager, setShowManager] = React.useState(false);
     const chosen = agent.tools ?? [];
     return (
-        <fieldset className="flex flex-col gap-1.5 text-xs text-secondary">
+        <fieldset className="flex min-w-0 flex-col gap-1.5 text-xs text-secondary">
             <legend className="mb-1">{t("Extra tools")}</legend>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 {tools.map((tool) => (

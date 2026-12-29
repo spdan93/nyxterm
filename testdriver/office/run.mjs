@@ -334,7 +334,11 @@ const isStuck = (run) => run.interrupted || run.turns?.some((turn) => turn.probl
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // the goal that the user looks at
-let shownGoal = "Add a sum function";
+// long enough to need more than one line in the lists
+const FirstGoal =
+  "Add a sum function that everybody in the project can use, in a file of its own, with the same conventions as the " +
+  "rest of the code, and check that it also works for the numbers that people type in the form";
+let shownGoal = FirstGoal;
 
 function getRun(goal = shownGoal) {
   const dir = path.join(Home, "data dir", "office", "runs");
@@ -601,7 +605,7 @@ async function finishSecondGoal(click) {
   await click("Bring to my folder");
   shownGoal = ThirdGoal;
   await waitFor("the third goal's turn", (run) => run.stage !== "queued", 60);
-  shownGoal = "Add a sum function";
+  shownGoal = FirstGoal;
 }
 
 async function checkPr(click) {
@@ -647,7 +651,7 @@ try {
   } else {
     await page.getByPlaceholder("/path/to/project").fill(Project);
   }
-  await page.getByPlaceholder(/Write as you would to a person/).fill("Add a sum function");
+  await page.getByPlaceholder(/Write as you would to a person/).fill(FirstGoal);
   await sleep(8000);
   if (process.env.AUTONOMOUS) {
     await page.getByRole("button", { name: /^Approvals/ }).click();

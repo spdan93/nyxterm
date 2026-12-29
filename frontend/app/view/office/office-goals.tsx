@@ -103,7 +103,7 @@ const GoalRow = ({ goal, goals, children }: { goal: OfficeGoal; goals: OfficeGoa
     return (
         <li className="flex items-center gap-3 rounded border border-border px-3 py-2">
             <div className="min-w-0 flex-1">
-                <div className="truncate text-sm" title={goal.goal}>
+                <div className="line-clamp-3 text-sm break-words" title={goal.goal}>
                     {isBlank(goal.goal) ? t("A saved goal") : goal.goal}
                 </div>
                 {!isBlank(goal.error) && (
@@ -112,7 +112,7 @@ const GoalRow = ({ goal, goals, children }: { goal: OfficeGoal; goals: OfficeGoa
                     </div>
                 )}
                 {goal.stage === "queued" && before != null && (
-                    <div className="truncate text-xs text-muted">
+                    <div className="line-clamp-2 text-xs break-words text-muted">
                         {t("Starts when this one is in your folder: {0}", before.goal)}
                     </div>
                 )}
