@@ -23,7 +23,8 @@ import {
 import { LobbyHeight, WorkHeight, WorkWidth, type RoomKind } from "./officeroom";
 import { OfficeScene, type ScenePosition } from "./officescene";
 
-const EdgeWidth = 60;
+// on the screen, where a balloon in the middle of its agent would be cut
+const EdgeWidth = 100;
 const NarrowLobby = 620;
 const NarrowLobbyPixels = 310;
 // the part of the height that the lobby's room can take
@@ -84,6 +85,7 @@ const RoomFrame = ({
 
     // before the effects of whoever sets the people, so they find the scene
     React.useLayoutEffect(() => {
+        let edge = EdgeWidth;
         const moveTags = (positions: ScenePosition[]) => {
             const { W, H } = sceneRef.current;
             for (const { id, x, y, atDesk } of positions) {
@@ -97,7 +99,7 @@ const RoomFrame = ({
                 tag.style.height = `${(40 / H) * 100}%`;
                 // a balloon above someone at a desk would cover the monitor
                 tag.dataset.below = String(atDesk && y < H / 2);
-                tag.dataset.side = x < EdgeWidth ? "left" : x > W - EdgeWidth ? "right" : "middle";
+                tag.dataset.side = x < edge ? "left" : x > W - edge ? "right" : "middle";
             }
         };
         const onChat = (id: string, text: string) => setChat(id == null ? null : { id, text });
@@ -119,6 +121,7 @@ const RoomFrame = ({
                 return;
             }
             const { width, scale } = getRoomSize(kind, box);
+            edge = EdgeWidth / scale;
             if (width !== scene.W) {
                 scene.resize(width);
             }
