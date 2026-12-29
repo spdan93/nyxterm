@@ -37,6 +37,10 @@ var packageHosts = []string{"registry.npmjs.org", "registry.yarnpkg.com", "pypi.
 var packageCaches = []string{".npm", ".cache", ".pnpm-store", ".local/share/pnpm/store", "Library/Caches", "Library/pnpm/store", ".yarn/berry",
 	".bun/install/cache", "go/pkg", ".cargo/registry", ".cargo/git", ".gradle/caches", ".m2/repository", ".nuget/packages", ".pub-cache/hosted"}
 
+// Codex has three sandboxes on Windows, and closes when the one in use can't keep files from being read. The first is
+// for newer versions of Windows. The other asks the user for administrator rights, once.
+var codexWindowsSandbox = []string{"-c", "features.prefer_mxc=true", "-c", `windows.sandbox="elevated"`}
+
 // folders that no goal has to do with
 var privateDirs = []string{".ssh", ".aws", ".azure", ".gnupg", ".kube", ".config/gcloud", ".config/gh", ".docker"}
 
@@ -128,7 +132,11 @@ func makeCodexLimits(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string 
 		// installing packages needs the network, and writing outside the project's copy stays blocked
 		profile += ",network={enabled=true}"
 	}
-	return []string{"-c", "permissions.office=" + profile + "}", "-c", `default_permissions="office"`}
+	args := []string{"-c", "permissions.office=" + profile + "}", "-c", `default_permissions="office"`}
+	if runtime.GOOS == "windows" {
+		args = append(args, codexWindowsSandbox...)
+	}
+	return args
 }
 
 // writeGitConfig makes every push fail, however the command is written, and keeps the rest of the user's settings.

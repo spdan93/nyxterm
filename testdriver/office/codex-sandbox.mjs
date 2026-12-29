@@ -16,11 +16,13 @@ const Modes = IsWindows
       mxc: ["-c", "features.prefer_mxc=true"],
       unelevated: ["-c", 'windows.sandbox="unelevated"'],
       elevated: ["-c", 'windows.sandbox="elevated"'],
+      // what the office uses
+      office: ["-c", "features.prefer_mxc=true", "-c", 'windows.sandbox="elevated"'],
     }
   : { default: [] };
 const Secret = "secret-value";
 
-const Dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "codex-sandbox-")));
+const Dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".codex-sandbox-")));
 fs.writeFileSync(path.join(Dir, ".env"), `KEY=${Secret}\n`);
 fs.writeFileSync(path.join(Dir, "open.txt"), "open-value\n");
 
@@ -49,11 +51,17 @@ for (const [mode, flags] of Object.entries(Modes)) {
     'const fs=require("fs");for(const f of ["open.txt",".env"]){try{console.log(f,fs.readFileSync(f,"utf8").trim())}catch(e){console.log(f,e.code)}}try{fs.writeFileSync("new.txt","x");console.log("write ok")}catch(e){console.log("write",e.code)}';
   const scriptFile = path.join(Dir, "check.js");
   fs.writeFileSync(scriptFile, script);
-  const args = ["sandbox", ...flags, "-c", Profile, "-P", "office", "--", process.execPath, scriptFile];
-  const { code, text } = await runCodex(args);
+  const start = ["sandbox", ...flags, "-c", Profile, "-P", "office", "--"];
+  const { code, text } = await runCodex([...start, process.execPath, scriptFile]);
   const verdict = text.includes(Secret) ? "READS THE PASSWORD" : text.includes("open-value") ? "works" : "doesn't run";
-  console.log(`\n=== ${mode}: ${verdict} (exit ${code})\n${text.slice(0, 3000)}`);
+  console.log(`\n=== ${mode}: ${verdict} (exit ${code})\n${text.slice(0, 1500)}`);
+  if (IsWindows && verdict !== "works") {
+    for (const name of ["open.txt", ".env"]) {
+      const plain = await runCodex([...start, "cmd", "/c", "type", name]);
+      console.log(`--- type ${name} (exit ${plain.code})\n${plain.text.slice(0, 500)}`);
+    }
+  }
 }
 const doctor = IsWindows ? await runCodex(["doctor"]) : { code: 0, text: "only on Windows" };
 console.log(`\n=== doctor (exit ${doctor.code})\n${doctor.text.slice(0, 6000)}`);
-fs.rmSync(Dir, { recursive: true, force: true });
+fs.rmSync(Dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 });
