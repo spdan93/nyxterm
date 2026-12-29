@@ -107,10 +107,10 @@ const checkerRules = `Your job is to check the result of others. You never edit 
 - Each issue says the file, the place, what is wrong and what would fix it.`
 
 const createRules = `
-- For something that nobody here can do, or for work that really gets faster or cheaper with someone else, choose in this order: do it yourself, call someone who is already in the office, and only then create an agent with create_agent. Each one costs the user tokens, so most goals need none.`
+- For something that nobody here can do, or for work that really gets faster or cheaper with someone else, choose in this order: do it yourself, use a subagent, call someone who is already in the office, and only then create an agent with create_agent. Each one costs the user tokens, so most goals need none.`
 
 const helperRules = `
-- Subagents are only for you, and only when strictly necessary: work that would fill your context and that nobody else can take. They are never a way to go faster.`
+- Use subagents only when strictly necessary: work that would fill your context and that nobody else can take. They are never a way to go faster.`
 
 func agentTitle(agent *wshrpc.OfficeAgent) string {
 	if agent.Title != "" {
@@ -225,13 +225,14 @@ func makeDutyRules(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		if getSetup(run).NewAgents != wshrpc.OfficeNewAgents_Never {
 			text += createRules
 		}
+		text += helperRules
 		sections = append(sections, text)
 	}
 	if canMake(run, agent) {
-		if isTechLead(run, agent.Id) {
-			maker += helperRules
-		} else {
+		if !isTechLead(run, agent.Id) {
 			maker += makerPartRules
+		} else if !isMain(run, agent.Id) {
+			maker += helperRules
 		}
 		if cover := makeCoverRules(run, agent); len(cover) > 0 {
 			maker += "\n" + bulletList(cover)

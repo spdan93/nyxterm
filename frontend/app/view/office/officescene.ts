@@ -1,44 +1,59 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
-import { getCharacter } from "./characters";
+import { getCharacter, type Rect } from "./characters";
+import {
+    DeskThings,
+    hashText,
+    LobbyHeight,
+    RoomPainter,
+    WorkHeight,
+    WorkWidth,
+    type RoomKind,
+    type RoomTask,
+} from "./officeroom";
 import { drawSmallScreen, type ScreenKind } from "./officescreens";
 
-export const SceneWidth = 400;
-export const SceneHeight = 244;
-
 const FrameMs = 125;
-// people who only rest move so little that a slow clock is enough, and after a while they stop completely
-const RestingFrameMs = 2000;
-const RestingFrames = 16;
+// while nobody works or walks, the sky and the people need fewer pictures
+const CalmFrameMs = 250;
+// after a while without news only the light of the day goes on
+const StillFrameMs = 60 * 1000;
 const RestingLimitMs = 3 * 60 * 1000;
 const WalkStep = 5;
-const VisitTicks = 26;
+const CatStep = 2;
+const VisitFrames = 26;
 const ChatFrames = 36;
-const AisleY = 122;
-const DoorSpot: Point = [15, 50];
-const BoardSpot: Point = [308, 62];
-const Seats: Point[] = [38, 106, 174, 242]
-    .map((x): Point => [x, 104])
-    .concat([38, 106, 174, 242].map((x): Point => [x, 200]));
-const SeatOrder = [1, 0, 2, 5, 4, 6, 3, 7];
-const Lounge: [number, number, "sofa" | "coffee" | "chat"][] = [
-    [312, 154, "sofa"],
-    [338, 154, "sofa"],
-    [372, 78, "coffee"],
-    [352, 80, "coffee"],
-    [306, 196, "chat"],
-    [326, 196, "chat"],
-    [366, 190, "chat"],
-    [386, 190, "chat"],
-    [304, 110, "chat"],
-    [326, 110, "chat"],
-    [362, 120, "chat"],
-    [384, 120, "chat"],
-    [346, 226, "chat"],
-    [372, 226, "chat"],
-    [304, 226, "chat"],
-    [324, 230, "chat"],
+const EnterDelayFrames = 7;
+const SmallTeam = 5;
+const FrontDesks = 4;
+const WorkAisleY = 148;
+const LobbyAisleY = 114;
+const BoardSpot: Point = [292, 92];
+const Seats: Point[] = [130, 226].flatMap((y) => [38, 106, 174, 242].map((x): Point => [x, y]));
+const SeatOrder = [1, 0, 2, 3, 5, 4, 6, 7];
+const WorkSpots: Spot[] = [
+    [312, 180, "sofa"],
+    [338, 180, "sofa"],
+    [372, 104, "coffee"],
+    [352, 106, "coffee"],
+    [306, 222, "chat"],
+    [326, 222, "chat"],
+    [366, 216, "chat"],
+    [386, 216, "chat"],
+    [304, 136, "chat"],
+    [326, 136, "chat"],
+    [362, 146, "chat"],
+    [384, 146, "chat"],
+    [346, 252, "chat"],
+    [372, 252, "chat"],
+];
+const WorkCatSpots: Point[] = [
+    [322, 232],
+    [72, 158],
+    [208, 160],
+    [276, 196],
+    [140, 258],
 ];
 const SmallTalk = [
     "This coffee is strong",
@@ -50,65 +65,195 @@ const SmallTalk = [
     "It works on my desk",
     "Any cake left?",
 ];
-const TaskColors = { todo: "#f0b64a", doing: "#2e9bff", done: "#5fd08a", bad: "#ff7a66" };
 
 type Point = [number, number];
+type Spot = [number, number, "sofa" | "coffee" | "chat"];
 type Direction = "u" | "d" | "l" | "r";
+type Walker = { x: number; y: number; dir: Direction; path: Point[] };
 export type ScenePose = "working" | "queued" | "needsyou" | "halted" | "board" | "resting";
-export type SceneTask = "todo" | "doing" | "done" | "bad";
+export type SceneTask = RoomTask;
 export type SceneAgentState = {
     id: string;
     look: string;
-    screen: ScreenKind;
+    screen?: ScreenKind;
     pose: ScenePose;
     helpers?: number;
     isNew?: boolean;
 };
 export type ScenePosition = { id: string; x: number; y: number; atDesk: boolean };
 
-type SceneAgent = SceneAgentState & {
-    seat: number;
-    spot: number;
-    x: number;
-    y: number;
-    dir: Direction;
-    path: Point[];
-    visitTicks: number;
-};
+type SceneAgent = SceneAgentState &
+    Walker & {
+        seat: number;
+        spot: number;
+        visitFrames: number;
+        waitFrames: number;
+    };
 
-// People cross between the desks of the back row, which would block the way.
+// People cross between the desks, which would block the way.
 function gapX(x: number): number {
     return x > 280 ? x : Math.round((x - 4) / 68) * 68 + 4;
 }
 
-// The pixel-art room. Its timer runs only while the room is visible, slows down when everyone rests, and stops when
-// nothing has happened for a while.
-export class OfficeScene {
-    ctx: CanvasRenderingContext2D;
-    background: HTMLCanvasElement = null;
+function getHour(): number {
+    const now = new Date();
+    return now.getHours() + now.getMinutes() / 60;
+}
+
+function walk(walker: Walker, step: number) {
+    let left = step;
+    while (left > 0 && walker.path.length > 0) {
+        const [x, y] = walker.path[0];
+        const dx = x - walker.x;
+        const dy = y - walker.y;
+        const dist = Math.abs(dx) + Math.abs(dy);
+        if (dist <= left) {
+            walker.x = x;
+            walker.y = y;
+            walker.path.shift();
+            left -= dist;
+            continue;
+        }
+        if (dx !== 0) {
+            walker.dir = dx < 0 ? "l" : "r";
+            walker.x += Math.sign(dx) * Math.min(left, Math.abs(dx));
+        } else {
+            walker.dir = dy < 0 ? "u" : "d";
+            walker.y += Math.sign(dy) * left;
+        }
+        left = 0;
+    }
+}
+
+type Figure = {
+    x: number;
+    y: number;
+    look: string;
+    dir: Direction;
+    // makes people nod, blink and drink at different times
+    offset: number;
+    frame: number;
+    place: "" | "sofa" | "coffee" | "chat";
+    moving?: boolean;
+    seated?: boolean;
+    typing?: boolean;
+    asleep?: boolean;
+    handUp?: boolean;
+};
+
+export function drawFigure(r: Rect, a: Figure) {
+    const f = a.frame;
+    const o = a.offset;
+    const x = Math.round(a.x);
+    const c = getCharacter(a.look);
+    const step = a.moving ? (f % 4 < 2 ? 1 : -1) : 0;
+    const sit = a.place === "sofa" ? 4 : a.seated ? 3 : 0;
+    const y = Math.round(a.y) - sit;
+    const back = a.dir === "u";
+    if (!a.seated) r("#0005", x - 8, y - 1 + sit, 16, 3);
+    r("#232a3d", x - 5, y - 7, 4, 6 + (step > 0 ? -2 : 0));
+    r("#232a3d", x + 1, y - 7, 4, 6 + (step < 0 ? -2 : 0));
+    r("#0d0f14", x - 5, y - 2 + (step > 0 ? -2 : 0), 4, 2);
+    r("#0d0f14", x + 1, y - 2 + (step < 0 ? -2 : 0), 4, 2);
+    const nod = a.place !== "" && !a.asleep && (f + o * 9) % 40 < 3 ? 1 : 0;
+    const top = y - 17 - (a.moving && f % 2 ? 1 : 0);
+    r(c.shirt, x - 6, top, 12, 11);
+    if (!back) c.drawBody(r, x, top);
+    r("#0003", x + 3, top, 3, 11);
+    const hand = a.typing ? (f >> 1) % 2 : 0;
+    const sip = (a.place === "coffee" || a.place === "chat") && !a.asleep && o % 3 !== 1;
+    const drinking = sip && (f + o * 23) % 60 < 14;
+    const head = top - 13 + nod;
+    r(c.shirt, x - 8, top + 1, 2, 6);
+    r(c.skin, x - 8, top + 7 - hand, 2, 2);
+    if (a.handUp) {
+        r(c.shirt, x + 7, top - 9, 2, 12);
+        r(c.skin, x + 7, top - 12, 2, 3);
+    } else if (!sip) {
+        r(c.shirt, x + 6, top + 1, 2, 6);
+        r(c.skin, x + 6, top + 6 + hand, 2, 2);
+    }
+    if (!c.ownHead) {
+        r(c.skin, x - 6, head + 2, 12, 11);
+        r(c.hair, x - 7, head, 14, back ? 10 : 5);
+        r(c.hair, x - 7, head + 4, 2, back ? 6 : 5);
+        r(c.hair, x + 5, head + 4, 2, back ? 6 : 5);
+    }
+    const look = a.dir === "l" ? -2 : a.dir === "r" ? 2 : 0;
+    const closed = a.asleep || (f + o * 13) % 44 < 2;
+    if (!back && !c.ownHead) {
+        r("#14161a", x - 4 + look, head + (closed ? 9 : 7), 2, closed ? 1 : 3);
+        r("#14161a", x + 2 + look, head + (closed ? 9 : 7), 2, closed ? 1 : 3);
+        r("#e8837a", x - 5, head + 10, 2, 1);
+        r("#e8837a", x + 3, head + 10, 2, 1);
+    }
+    c.drawHead(r, x, head, look, back);
+    if (back) return;
+    if (a.asleep) {
+        const z = (f >> 3) % 3;
+        for (let i = 0; i <= z; i++) {
+            const zx = x + 8 + i * 4;
+            const zy = head - 2 - i * 5;
+            r("#fff", zx, zy, 4, 1);
+            r("#fff", zx + 2, zy + 1, 1, 1);
+            r("#fff", zx + 1, zy + 2, 1, 1);
+            r("#fff", zx, zy + 3, 4, 1);
+        }
+    }
+    if (!sip) return;
+    const cx = drinking ? x + 1 + look : x + 6;
+    const cy = drinking ? head + 10 : top + 2;
+    r(c.shirt, x + 6, top + 1, 2, 4);
+    r(c.skin, cx + 2, cy + 3, 3, 2);
+    r("#f2f4fa", cx, cy, 5, 5);
+    r("#d6604d", cx, cy + 2, 5, 1);
+    if (!drinking) {
+        const s = (f >> 2) % 3;
+        r("#ffffffaa", cx + 1, cy - 3 - s, 1, 2);
+        r("#ffffff77", cx + 3, cy - 5 + s, 1, 2);
+    }
+}
+
+// The pixel-art rooms with the people in them. The timer runs only while the room is visible, slows down when nobody
+// works, and after a while without news only follows the light of the day.
+export class OfficeScene extends RoomPainter {
+    canvas: HTMLCanvasElement;
     agents: SceneAgent[] = [];
     tasks: SceneTask[] = [];
-    dark = false;
-    frame = 0;
+    spots: Spot[] = WorkSpots;
+    catSpots: Point[] = WorkCatSpots;
+    cat: Walker & { spot: number; wait: number };
+    // a team that grew keeps all desks, because they don't come and go in the middle of the work
+    deskCount = FrontDesks;
+    sofaX = 0;
+    tableX = 0;
     timer: ReturnType<typeof setInterval> = null;
     timerMs = 0;
-    changedTs = 0;
+    changedTs = Date.now();
     chatId: string = null;
     positionsKey = "";
     visible = true;
-    stillMotion: boolean;
+    // whoever is there when the room opens doesn't come in through the door
+    started = false;
     onMove: (positions: ScenePosition[]) => void;
     onChat: (id: string, text: string) => void;
 
     constructor(
         canvas: HTMLCanvasElement,
+        kind: RoomKind,
+        seed: number,
         onMove: (positions: ScenePosition[]) => void,
         onChat: (id: string, text: string) => void
     ) {
+        super();
+        this.canvas = canvas;
+        this.kind = kind;
         this.ctx = canvas.getContext("2d");
         this.onMove = onMove;
         this.onChat = onChat;
-        this.stillMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        this.dress(seed);
+        this.resize(WorkWidth);
     }
 
     dispose() {
@@ -121,37 +266,151 @@ export class OfficeScene {
             this.stopTimer();
             return;
         }
+        this.wake();
+    }
+
+    // Something happened or the user is here, so the room moves for some more time.
+    wake() {
         this.changedTs = Date.now();
         this.redraw();
     }
 
-    setState(states: SceneAgentState[], tasks: SceneTask[], dark: boolean) {
-        const isFirst = this.agents.length === 0;
-        const key = (items: SceneAgentState[]) => items.map((a) => `${a.id}:${a.pose}:${a.helpers ?? 0}`).join();
-        if (key(states) !== key(this.agents) || dark !== this.dark) {
+    setSeed(seed: number) {
+        if (seed === this.seed) {
+            return;
+        }
+        this.dress(seed);
+        this.wake();
+    }
+
+    resize(width: number) {
+        const isLobby = this.kind === "lobby";
+        this.W = isLobby ? width : WorkWidth;
+        this.H = isLobby ? LobbyHeight : WorkHeight;
+        this.FY = isLobby ? 84 : 66;
+        this.canvas.width = this.W;
+        this.canvas.height = this.H;
+        if (isLobby) {
+            this.furnishLobby();
+        } else {
+            this.windows = [38, 106, 174].map((x) => [x, 8, 60, 46]);
+        }
+        for (const agent of this.agents) {
+            this.jumpTo(agent, this.getPlace(agent));
+        }
+        const [x, y] = this.catSpots[0];
+        this.cat = { x, y, dir: "d", path: [], spot: 0, wait: 160 };
+        this.redraw();
+    }
+
+    furnishLobby() {
+        const w = this.W;
+        const at = (part: number) => Math.round(w * part);
+        const right = w > 560 ? 134 : 74;
+        const count = Math.max(1, Math.floor((w - 40 - right) / 80));
+        const step = (w - 40 - right) / count;
+        this.windows = Array.from({ length: count }, (_, i) => [
+            Math.round(40 + i * step),
+            8,
+            Math.round(step - 8),
+            60,
+        ]);
+        const isNarrow = w < 430;
+        const s = at(isNarrow ? 0.24 : 0.3);
+        const t = at(isNarrow ? 0.67 : 0.6);
+        this.sofaX = s;
+        this.tableX = t;
+        this.catSpots = [
+            [s + 48, 134],
+            [at(0.5), 140],
+            [w - 66, 128],
+            [s - 52, 112],
+        ];
+        if (isNarrow) {
+            this.spots = [
+                [s - 15, 121, "sofa"],
+                [t - 17, 134, "chat"],
+                [w - 44, 104, "coffee"],
+                [t + 17, 134, "chat"],
+                [s + 15, 121, "sofa"],
+                [w - 22, 118, "coffee"],
+                [at(0.43), 108, "chat"],
+                [at(0.53), 108, "chat"],
+                [at(0.4), 134, "chat"],
+                [at(0.5), 134, "chat"],
+                [w - 58, 138, "chat"],
+                [w - 26, 140, "chat"],
+                [18, 138, "chat"],
+                [at(0.3), 140, "chat"],
+            ];
+            return;
+        }
+        this.spots = [
+            [s - 13, 121, "sofa"],
+            [t - 15, 128, "chat"],
+            [w - 44, 106, "coffee"],
+            [t + 15, 128, "chat"],
+            [s + 13, 121, "sofa"],
+            [w - 24, 108, "coffee"],
+            [at(0.12), 130, "chat"],
+            [at(0.12) + 24, 130, "chat"],
+            [at(0.45), 112, "chat"],
+            [at(0.45) + 24, 112, "chat"],
+            [at(0.78), 132, "chat"],
+            [at(0.78) + 24, 132, "chat"],
+            [at(0.43), 138, "chat"],
+            [at(0.71), 110, "chat"],
+        ];
+    }
+
+    setState(states: SceneAgentState[], tasks: SceneTask[], halted: boolean) {
+        const isFirst = !this.started;
+        this.started = true;
+        const key = (items: SceneAgentState[]) =>
+            items.map((a) => `${a.id}:${a.pose}:${a.look}:${a.helpers ?? 0}`).join();
+        if (key(states) !== key(this.agents) || halted !== this.halted) {
             this.changedTs = Date.now();
         }
         this.tasks = tasks;
-        this.dark = dark;
+        this.halted = halted;
         const needsSeat = (state: SceneAgentState) => state.pose !== "resting" && state.pose !== "board";
+        if (states.length > SmallTeam || states.filter(needsSeat).length > FrontDesks) {
+            this.deskCount = Seats.length;
+        }
         const known = new Map(this.agents.map((agent) => [agent.id, agent]));
         const taken = new Set(states.filter(needsSeat).map((state) => known.get(state.id)?.seat));
+        let entering = 0;
         this.agents = states.map((state, idx) => {
             let seat: number = null;
             if (needsSeat(state)) {
-                seat = known.get(state.id)?.seat ?? SeatOrder.find((n) => !taken.has(n)) ?? idx % Seats.length;
+                const free = SeatOrder.find((n) => n < this.deskCount && !taken.has(n));
+                seat = known.get(state.id)?.seat ?? free ?? idx % this.deskCount;
                 taken.add(seat);
             }
-            const spot = idx % Lounge.length;
+            const spot = idx % this.spots.length;
             const existing = known.get(state.id);
             if (existing == null) {
-                const [x, y] = state.isNew && !isFirst ? DoorSpot : Lounge[spot];
-                const agent: SceneAgent = { ...state, seat, spot, x, y, dir: "d", path: [], visitTicks: 0 };
+                const agent: SceneAgent = {
+                    ...state,
+                    seat,
+                    spot,
+                    x: 17,
+                    y: this.FY + 12,
+                    dir: "d",
+                    path: [],
+                    visitFrames: 0,
+                    waitFrames: 0,
+                };
+                if (state.isNew && !isFirst) {
+                    agent.waitFrames = entering++ * EnterDelayFrames;
+                } else {
+                    this.jumpTo(agent, this.getSpot(agent));
+                }
                 this.goToPose(agent);
                 return agent;
             }
-            const changed = existing.pose !== state.pose || existing.seat !== seat;
-            Object.assign(existing, state, { seat });
+            const changed = existing.pose !== state.pose || existing.seat !== seat || existing.spot !== spot;
+            Object.assign(existing, state, { seat, spot });
             if (changed) {
                 this.goToPose(existing);
             }
@@ -164,73 +423,101 @@ export class OfficeScene {
     visit(fromId: string, toId: string) {
         const from = this.agents.find((agent) => agent.id === fromId);
         const to = this.agents.find((agent) => agent.id === toId);
-        if (from == null || to?.seat == null || from === to || this.stillMotion) {
+        if (from == null || to?.seat == null || from === to || this.still) {
             return;
         }
         const [x, y] = Seats[to.seat];
-        from.visitTicks = VisitTicks;
+        from.visitFrames = VisitFrames;
         this.walkTo(from, [x + 20, y + 2]);
         this.redraw();
+    }
+
+    getSpot(agent: SceneAgent): Point {
+        const [x, y] = this.spots[agent.spot % this.spots.length];
+        return [x, y];
     }
 
     getPlace(agent: SceneAgent): Point {
         if (agent.pose === "board") {
             return BoardSpot;
         }
-        if (agent.seat == null) {
-            const [x, y] = Lounge[agent.spot];
-            return [x, y];
-        }
-        return Seats[agent.seat];
+        return agent.seat == null ? this.getSpot(agent) : Seats[agent.seat];
     }
 
     goToPose(agent: SceneAgent) {
-        agent.visitTicks = 0;
+        agent.visitFrames = 0;
         this.walkTo(agent, this.getPlace(agent));
     }
 
+    jumpTo(agent: SceneAgent, [x, y]: Point) {
+        agent.x = x;
+        agent.y = y;
+        agent.path = [];
+        this.settle(agent);
+    }
+
     walkTo(agent: SceneAgent, [x, y]: Point) {
-        if (this.stillMotion || (agent.x === x && agent.y === y)) {
-            agent.x = x;
-            agent.y = y;
-            agent.path = [];
-            this.settle(agent);
+        if (this.still || (agent.x === x && agent.y === y)) {
+            this.jumpTo(agent, [x, y]);
+            return;
+        }
+        if (this.kind === "lobby") {
+            agent.path = [
+                [agent.x, LobbyAisleY],
+                [x, LobbyAisleY],
+                [x, y],
+            ];
             return;
         }
         const path: Point[] = [];
-        if (agent.y > 140 && agent.x < 280) {
-            path.push([gapX(agent.x), agent.y], [gapX(agent.x), AisleY]);
+        if (agent.y > 166 && agent.x < 280) {
+            path.push([gapX(agent.x), agent.y], [gapX(agent.x), WorkAisleY]);
         } else {
-            path.push([agent.x, AisleY]);
+            path.push([agent.x, WorkAisleY]);
         }
-        if (y > 140 && x < 280) {
-            path.push([gapX(x), AisleY], [gapX(x), y], [x, y]);
+        if (y > 166 && x < 280) {
+            path.push([gapX(x), WorkAisleY], [gapX(x), y], [x, y]);
         } else {
-            path.push([x, AisleY], [x, y]);
+            path.push([x, WorkAisleY], [x, y]);
         }
         agent.path = path;
     }
 
     settle(agent: SceneAgent) {
-        if (agent.visitTicks > 0 || agent.pose === "board") {
+        if (agent.visitFrames > 0) {
             agent.dir = "l";
             return;
         }
-        if (agent.pose === "resting") {
-            const kind = Lounge[agent.spot][2];
-            const isOdd = agent.spot % 2 === 1;
-            agent.dir = kind === "sofa" ? "d" : (kind === "chat") === isOdd ? "l" : "r";
+        if (agent.pose === "board") {
+            agent.dir = "u";
             return;
         }
-        agent.dir = agent.pose === "working" || agent.pose === "queued" ? "u" : "d";
+        if (agent.pose !== "resting") {
+            agent.dir = agent.pose === "working" || agent.pose === "queued" ? "u" : "d";
+            return;
+        }
+        const place = this.getRestingPlace(agent);
+        const isOdd = agent.spot % 2 === 1;
+        agent.dir = place === "sofa" ? "d" : isOdd ? "l" : "r";
+        if (this.kind === "lobby" && (agent.spot === 1 || agent.spot === 13)) {
+            // these two talk to somebody on their right
+            agent.dir = "r";
+        }
+    }
+
+    getRestingPlace(agent: SceneAgent): Spot[2] {
+        return this.spots[agent.spot % this.spots.length][2];
     }
 
     isIdle(agent: SceneAgent): boolean {
-        return agent.path.length === 0 && agent.visitTicks === 0;
+        return agent.path.length === 0 && agent.visitFrames === 0;
     }
 
     isAsleep(agent: SceneAgent): boolean {
-        return this.isIdle(agent) && (this.dark || Lounge[agent.spot][2] === "sofa");
+        if (!this.isIdle(agent) || agent.pose !== "resting" || this.kind === "lobby") {
+            return false;
+        }
+        return this.halted || (this.getRestingPlace(agent) === "sofa" && this.agents.some((a) => a.pose === "working"));
     }
 
     redraw() {
@@ -245,13 +532,13 @@ export class OfficeScene {
         if (this.agents.some((agent) => !this.isIdle(agent))) {
             return FrameMs;
         }
-        if (this.stillMotion) {
-            return 0;
+        if (this.still) {
+            return StillFrameMs;
         }
         if (this.agents.some((agent) => agent.pose === "working")) {
             return FrameMs;
         }
-        return Date.now() - this.changedTs < RestingLimitMs ? RestingFrameMs : 0;
+        return Date.now() - this.changedTs < RestingLimitMs ? CalmFrameMs : StillFrameMs;
     }
 
     updateTimer() {
@@ -261,8 +548,10 @@ export class OfficeScene {
         }
         this.stopTimer();
         if (frameMs === 0) {
-            this.setChat(null);
             return;
+        }
+        if (frameMs === StillFrameMs) {
+            this.setChat(null);
         }
         this.timerMs = frameMs;
         this.timer = setInterval(() => this.tick(), frameMs);
@@ -276,14 +565,18 @@ export class OfficeScene {
 
     tick() {
         const moving = this.agents.some((agent) => !this.isIdle(agent));
-        this.frame += this.timerMs === FrameMs ? 1 : RestingFrames;
+        const frames = this.timerMs === FrameMs ? 1 : 2;
+        this.f += frames;
         for (const agent of this.agents) {
             this.stepAgent(agent);
         }
-        if (moving || this.timerMs !== FrameMs || this.frame % 2 === 0) {
+        this.stepCat(frames);
+        if (moving || this.timerMs !== FrameMs || this.f % 2 === 0) {
             this.draw();
         }
-        this.updateChat();
+        if (this.timerMs !== StillFrameMs) {
+            this.updateChat();
+        }
         this.updateTimer();
     }
 
@@ -291,12 +584,12 @@ export class OfficeScene {
         const chatters = this.agents.filter(
             (agent) => agent.pose === "resting" && this.isIdle(agent) && !this.isAsleep(agent)
         );
-        if (chatters.length < 2 || this.frame % (ChatFrames * 2) > ChatFrames) {
+        if (chatters.length < 2 || this.f % (ChatFrames * 2) > ChatFrames) {
             this.setChat(null);
             return;
         }
-        const round = Math.floor(this.frame / (ChatFrames * 2));
-        this.setChat(chatters[round % chatters.length].id, SmallTalk[(round * 3) % SmallTalk.length]);
+        const round = Math.floor(this.f / (ChatFrames * 2));
+        this.setChat(chatters[(round * 3) % chatters.length].id, SmallTalk[(round * 3) % SmallTalk.length]);
     }
 
     setChat(id: string, text = "") {
@@ -309,70 +602,62 @@ export class OfficeScene {
 
     stepAgent(agent: SceneAgent) {
         if (agent.path.length === 0) {
-            if (agent.visitTicks > 0 && --agent.visitTicks === 0) {
+            if (agent.visitFrames > 0 && --agent.visitFrames === 0) {
                 this.goToPose(agent);
             }
             return;
         }
-        let left = WalkStep;
-        while (left > 0 && agent.path.length > 0) {
-            const [x, y] = agent.path[0];
-            const dx = x - agent.x;
-            const dy = y - agent.y;
-            const dist = Math.abs(dx) + Math.abs(dy);
-            if (dist <= left) {
-                agent.x = x;
-                agent.y = y;
-                agent.path.shift();
-                left -= dist;
-                continue;
-            }
-            if (dx !== 0) {
-                agent.dir = dx < 0 ? "l" : "r";
-                agent.x += Math.sign(dx) * Math.min(left, Math.abs(dx));
-            } else {
-                agent.dir = dy < 0 ? "u" : "d";
-                agent.y += Math.sign(dy) * left;
-            }
-            left = 0;
+        if (agent.waitFrames > 0) {
+            agent.waitFrames--;
+            return;
         }
+        walk(agent, WalkStep);
         if (agent.path.length === 0) {
             this.settle(agent);
         }
     }
 
-    rect(color: string, x: number, y: number, w: number, h: number) {
-        this.ctx.fillStyle = color;
-        this.ctx.fillRect(Math.round(x), Math.round(y), w, h);
+    stepCat(frames: number) {
+        const cat = this.cat;
+        if (this.still) {
+            return;
+        }
+        if (cat.path.length > 0) {
+            walk(cat, CatStep * frames);
+            cat.wait = 180 + (this.f % 90);
+            return;
+        }
+        cat.wait -= frames;
+        if (cat.wait > 0) {
+            return;
+        }
+        cat.spot = (cat.spot + 1 + (this.f % 2)) % this.catSpots.length;
+        const [x, y] = this.catSpots[cat.spot];
+        const aisle = this.kind === "work" ? 150 : cat.y;
+        cat.path = [
+            [cat.x, aisle],
+            [x, aisle],
+            [x, y],
+        ];
     }
 
     draw() {
-        this.drawBackground();
-        const items: [number, () => void][] = [];
-        Seats.forEach(([x, y], idx) => {
-            const sitter = this.agents.find((agent) => agent.seat === idx && this.isIdle(agent));
-            items.push([y - 20, () => this.drawDesk([x, y], sitter)]);
-            // from behind, the chair covers whoever sits on it; facing us, the person covers the chair
-            items.push([sitter?.dir === "u" ? y + 1 : y - 1, () => this.drawChair(x, sitter != null ? y : y - 3)]);
-            for (let i = 0; i < Math.min(sitter?.helpers ?? 0, 3); i++) {
-                items.push([y + 2, () => this.drawHelper(x + [22, -20, 33][i], y + [2, 3, 8][i], i)]);
-            }
-        });
-        items.push([150, () => this.drawSofa()], [186, () => this.drawTable()]);
+        this.setHour(getHour());
+        this.lamps = [];
+        this.drawShell(this.tasks);
+        const items = this.kind === "lobby" ? this.getLobbyItems() : this.getWorkItems();
         for (const agent of this.agents) {
-            const onSofa = agent.pose === "resting" && Lounge[agent.spot][2] === "sofa";
+            const onSofa = agent.pose === "resting" && this.isIdle(agent) && this.getRestingPlace(agent) === "sofa";
             items.push([agent.y + (onSofa ? 1 : 0), () => this.drawPerson(agent)]);
         }
+        items.push([this.cat.y, () => this.drawCat()]);
         items.sort((a, b) => a[0] - b[0]).forEach((item) => item[1]());
-        if (this.dark) {
-            this.rect("#050914a6", 0, 0, SceneWidth, SceneHeight);
-            this.rect("#ff4d3d", 193, 3, 14, 5);
-        }
+        this.light();
         this.reportPositions();
     }
 
     reportPositions() {
-        const key = this.agents.map((agent) => `${agent.id}:${agent.x}:${agent.y}:${this.isIdle(agent)}`).join();
+        const key = `${this.W};${this.agents.map((a) => `${a.id}:${a.x}:${a.y}:${this.isIdle(a)}`).join()}`;
         if (key === this.positionsKey) {
             return;
         }
@@ -387,222 +672,147 @@ export class OfficeScene {
         );
     }
 
-    drawBackground() {
-        if (this.background == null) {
-            this.background = document.createElement("canvas");
-            this.background.width = SceneWidth;
-            this.background.height = SceneHeight;
-            const ctx = this.ctx;
-            this.ctx = this.background.getContext("2d");
-            this.drawRoom();
-            this.ctx = ctx;
+    getLobbyItems(): [number, () => void][] {
+        const { W, FY, sofaX: s, tableX: t, plants: p } = this;
+        const items: [number, () => void][] = [];
+        const isWide = W >= 430;
+        this.rug(s - 50, 104, 100, 32);
+        for (const [x, , w] of isWide ? this.windows.slice(0, -1) : []) {
+            items.push([FY + 3, () => this.windowPlant(x + w + 3)]);
         }
-        this.ctx.drawImage(this.background, 0, 0);
-        this.tasks.slice(0, 10).forEach((task, i) => {
-            this.rect(TaskColors[task], 263 + (i % 5) * 13, 9 + (i > 4 ? 12 : 0), 10, 9);
+        items.push([FY + 6, () => this.coffee(W - 60, FY + 6)]);
+        if (W > 560) {
+            items.push([FY + 5, () => this.shelf(W - 126, FY + 5)], [FY + 8, () => this.thing(W - 88, FY + 8)]);
+        } else if (isWide) {
+            items.push([140, () => this.thing(W - 30, 146)]);
+        }
+        items.push(
+            [117, () => this.sofa(s, 122)],
+            [118, () => this.lamp(s - 42, 119)],
+            [116, () => this.plant(s + 44, 118, p[0], 1)],
+            [126, () => this.standingTable(t)]
+        );
+        if (isWide) {
+            items.push(
+                [148, () => this.plant(12, 146, p[2], 3)],
+                [104, () => this.plant(Math.round(W * 0.52), 106, p[3], 4)],
+                [146, () => this.plant(Math.round(W * 0.89), 148, p[4], 5)]
+            );
+        } else {
+            items.push([FY + 6, () => this.plant(Math.round(W * 0.5), FY + 10, p[1], 2)]);
+        }
+        items.push([999, () => this.pendant(t, 20)]);
+        if (W > 700) {
+            items.push([999, () => this.pendant(Math.round(W * 0.8), 14)]);
+        }
+        return items;
+    }
+
+    getWorkItems(): [number, () => void][] {
+        const { plants: p } = this;
+        const items: [number, () => void][] = [];
+        this.rug(292, 148, 104, 104);
+        Seats.slice(0, this.deskCount).forEach(([x, y], idx) => {
+            const owner = this.agents.find((agent) => agent.seat === idx);
+            const sitter = owner != null && this.isIdle(owner) ? owner : null;
+            items.push([y - 20, () => this.drawDesk([x, y], idx, owner, sitter)]);
+            // from behind, the chair covers whoever sits on it; facing us, the person covers the chair
+            items.push([sitter?.dir === "u" ? y + 1 : y - 1, () => this.chair(x, sitter != null ? y : y - 3)]);
+            for (let i = 0; i < Math.min(sitter?.helpers ?? 0, 3); i++) {
+                items.push([y + 2, () => this.helper(x + [22, -20, 33][i], y + [2, 3, 8][i], i)]);
+            }
+        });
+        items.push(
+            [92, () => this.coffee(342, 88)],
+            [176, () => this.sofa(325, 181)],
+            [212, () => this.lowTable(337, 210)],
+            [264, () => this.thing(272, 266)],
+            [90, () => this.plant(334, 92, p[1], 2)],
+            [158, () => this.plant(284, 158, p[0], 1)],
+            [268, () => this.plant(390, 268, p[3], 4)],
+            [176, () => this.lamp(388, 178)],
+            [182, () => this.plant(8, 186, p[4], 5)]
+        );
+        if (this.deskCount === FrontDesks) {
+            items.push(
+                [232, () => (this.front === "meeting" ? this.meeting() : this.pingpong())],
+                [260, () => this.shelf(6, 262)],
+                [262, () => this.plant(250, 264, p[5], 6)]
+            );
+        }
+        return items;
+    }
+
+    // Each person has things of their own on the desk, always the same ones.
+    drawDesk([x, y]: Point, idx: number, owner: SceneAgent, sitter: SceneAgent) {
+        const variety = hashText((owner?.id ?? `empty${idx}`) + this.seed);
+        const things = Object.values(DeskThings);
+        this.desk(x, y, variety);
+        const color = owner != null ? getCharacter(owner.look).shirt : "#d6604d";
+        const first = owner != null ? (variety >>> 5) % things.length : (idx % 4) + 4;
+        const put = (item: number, left: number) => {
+            things[item](this.r, left, y - 24, item === 0 ? color : this.t.pot, this);
+        };
+        put(first, x - 27);
+        if (owner != null) {
+            put((first + 1 + ((variety >>> 9) % (things.length - 1))) % things.length, x + 20);
+        }
+        const pose = this.halted ? "halted" : sitter?.pose;
+        drawSmallScreen(this.r, x - 18, y - 58, sitter?.screen, pose, this.f, color);
+        if (sitter?.pose === "working") {
+            this.lamps.push([x, y - 42, 26, "#6fb4ff"]);
+        }
+    }
+
+    drawPerson(agent: SceneAgent) {
+        const isIdle = this.isIdle(agent);
+        const moving = agent.path.length > 0;
+        drawFigure(this.r, {
+            x: agent.x,
+            y: agent.y,
+            look: agent.look,
+            dir: agent.dir,
+            offset: agent.spot,
+            frame: this.f,
+            place: agent.pose === "resting" && !moving ? this.getRestingPlace(agent) : "",
+            moving: moving && agent.waitFrames === 0,
+            seated: agent.seat != null && isIdle,
+            typing: agent.pose === "working" && isIdle,
+            asleep: this.isAsleep(agent),
+            handUp: agent.pose === "needsyou" && !moving,
         });
     }
 
-    drawRoom() {
-        const r = this.rect.bind(this);
-        r("#6b7fa8", 0, 0, SceneWidth, 40);
-        r("#5f729b", 0, 0, SceneWidth, 3);
-        r("#4d5f86", 0, 37, SceneWidth, 3);
-        for (let y = 40; y < SceneHeight; y += 12)
-            for (let x = 0; x < SceneWidth; x += 24) {
-                r((x / 24 + (y - 40) / 12) & 1 ? "#caa57a" : "#c39c70", x, y, 24, 12);
-                r("#b48c62", x, y + 11, 24, 1);
-            }
-        r("#3b2a1d", 4, 6, 22, 34);
-        r("#8a5a34", 6, 8, 18, 32);
-        r("#a9774a", 8, 11, 14, 10);
-        r("#a9774a", 8, 24, 14, 12);
-        r("#f0b64a", 20, 23, 2, 2);
-        for (const x of [58, 126, 194]) {
-            r("#e8edf7", x, 5, 28, 26);
-            r("#132248", x + 2, 7, 24, 22);
-            r("#e8edf7", x + 13, 7, 2, 22);
-            r("#ffe9a8", x + 19, 10, 3, 3);
-            r("#8fa6d8", x + 5, 12, 1, 1);
-            r("#8fa6d8", x + 9, 19, 1, 1);
-            r("#8fa6d8", x + 22, 22, 1, 1);
-            r("#1d3160", x + 2, 24, 24, 5);
-            r("#ffe9a8", x + 6, 25, 1, 1);
-            r("#ffe9a8", x + 17, 26, 1, 1);
+    drawCat() {
+        const { r, f, cat, furr } = this;
+        const x = Math.round(cat.x);
+        const y = Math.round(cat.y);
+        const dark = this.getShade(furr);
+        r("#0003", x - 7, y - 1, 14, 2);
+        if (cat.path.length > 0) {
+            const isLeft = cat.dir === "l";
+            const head = isLeft ? x - 8 : x + 3;
+            const up = f % 4 < 2 ? 1 : 0;
+            r(furr, x - 5, y - 7, 10, 4);
+            r(furr, head, y - 11, 5, 5);
+            r(furr, head, y - 12, 1, 1);
+            r(furr, head + 4, y - 12, 1, 1);
+            r(dark, x - 5, y - 3, 2, 2 + up);
+            r(dark, x + 3, y - 3, 2, 3 - up);
+            r(furr, isLeft ? x + 5 : x - 7, y - 11, 2, 6);
+            r("#14161a", isLeft ? x - 7 : x + 6, y - 9, 1, 1);
+            return;
         }
-        r("#5a3d27", 256, 4, 74, 32);
-        r("#f4f1e6", 258, 6, 70, 28);
-        r("#4d5f86", 284, 40, 1, SceneHeight);
-        r("#38598f", 292, 122, 104, 104);
-        r("#4a6fab", 295, 125, 98, 98);
-        r("#5579b6", 299, 129, 90, 90);
-        r("#7c5232", 344, 34, 52, 24);
-        r("#a9774a", 342, 30, 56, 6);
-        r("#6a4429", 369, 38, 1, 18);
-        r("#2b2f37", 350, 10, 20, 21);
-        r("#4a505c", 352, 12, 16, 7);
-        r("#ff7a66", 354, 14, 2, 2);
-        r("#5fd08a", 358, 14, 2, 2);
-        r("#1a1c21", 354, 21, 12, 9);
-        r("#f2f4fa", 358, 26, 4, 4);
-        r("#f2f4fa", 376, 26, 4, 4);
-        r("#d6604d", 382, 26, 4, 4);
-        r("#c98f62", 388, 24, 6, 6);
-        this.drawPlant(334, 40);
-        this.drawPlant(284, 226);
-        this.drawPlant(284, 118);
-    }
-    drawPlant(x: number, y: number) {
-        const r = this.rect.bind(this);
-        r("#2f7a4a", x, y - 18, 8, 12);
-        r("#3f9c60", x - 3, y - 14, 5, 8);
-        r("#3f9c60", x + 6, y - 16, 4, 8);
-        r("#c96f4a", x, y - 6, 8, 7);
-    }
-    drawSofa() {
-        const r = this.rect.bind(this);
-        r("#0004", 298, 150, 56, 3);
-        r("#b84a39", 298, 128, 56, 12);
-        r("#d6604d", 302, 138, 48, 12);
-        r("#b84a39", 325, 138, 1, 12);
-        r("#c95543", 294, 134, 6, 17);
-        r("#c95543", 352, 134, 6, 17);
-    }
-    drawTable() {
-        const r = this.rect.bind(this);
-        r("#0003", 338, 184, 18, 3);
-        r("#a9774a", 337, 172, 20, 7);
-        r("#7c5232", 337, 179, 20, 3);
-        r("#7c5232", 340, 182, 2, 4);
-        r("#7c5232", 352, 182, 2, 4);
-        r("#f2f4fa", 341, 170, 4, 4);
-        r("#d6604d", 349, 170, 4, 4);
-    }
-    drawDesk([x, y]: Point, agent: SceneAgent) {
-        const r = this.rect.bind(this);
-        r("#0004", x - 26, y - 19, 54, 4);
-        r("#a9774a", x - 27, y - 33, 54, 12);
-        r("#7c5232", x - 27, y - 21, 54, 6);
-        r("#11141a", x - 20, y - 60, 40, 26);
-        r("#11141a", x - 4, y - 34, 8, 3);
-        r("#2b2f37", x - 7, y - 32, 14, 2);
-        r("#f2f4fa", x + 21, y - 31, 4, 4);
-        if (agent?.look === "designer") {
-            r("#ee6fae", x - 25, y - 32, 3, 3);
-            r("#6bd6c9", x - 22, y - 30, 3, 3);
-        }
-        drawSmallScreen(
-            r,
-            x - 18,
-            y - 58,
-            agent?.screen,
-            this.dark ? "halted" : agent?.pose,
-            this.frame,
-            agent == null ? "" : getCharacter(agent.look).shirt
-        );
-    }
-    drawChair(x: number, y: number) {
-        const r = this.rect.bind(this);
-        r("#0004", x - 9, y, 18, 3);
-        r("#14161a", x - 8, y, 3, 2);
-        r("#14161a", x + 5, y, 3, 2);
-        r("#14161a", x - 1, y + 1, 3, 2);
-        r("#3a414d", x - 7, y - 1, 14, 1);
-        r("#3a414d", x - 1, y - 4, 2, 4);
-        r("#262c38", x - 8, y - 6, 16, 3);
-        r("#39445a", x - 7, y - 15, 14, 9);
-        r("#4c5a75", x - 6, y - 14, 12, 2);
-        r("#262c38", x - 10, y - 9, 2, 4);
-        r("#262c38", x + 8, y - 9, 2, 4);
-    }
-    drawHelper(x: number, y: number, i: number) {
-        const r = this.rect.bind(this),
-            up = (this.frame + i * 3) % 8 < 4 ? 1 : 0;
-        r("#0004", x - 4, y - 1, 9, 2);
-        r("#8cc8ff", x - 4, y - 10 - up, 9, 8);
-        r("#2e9bff", x - 4, y - 4 - up, 9, 2);
-        r("#14161a", x - 2, y - 8 - up, 2, 2);
-        r("#14161a", x + 2, y - 8 - up, 2, 2);
-        r("#f07a3c", x, y - 13 - up, 1, 3);
-        r("#ffd9bf", x - 1, y - 14 - up, 3, 1);
-        r("#cfd6e4", x - 3, y - 2, 7, 1);
-    }
-    drawPerson(a: SceneAgent) {
-        const f = this.frame,
-            r = this.rect.bind(this),
-            x = Math.round(a.x),
-            c = getCharacter(a.look);
-        const moving = a.path.length > 0,
-            step = moving ? (f % 4 < 2 ? 1 : -1) : 0;
-        const napping = this.isAsleep(a);
-        const lounging = a.pose === "resting" && !moving,
-            kind = lounging ? Lounge[a.spot][2] : "";
-        const seated = a.seat != null && !moving && a.visitTicks === 0;
-        const sit = kind === "sofa" ? 4 : seated ? 3 : 0,
-            y = Math.round(a.y) - sit;
-        const typing = a.pose === "working" && this.isIdle(a),
-            back = a.dir === "u";
-        if (!seated) r("#0005", x - 8, y - 1 + sit, 16, 3);
-        r("#232a3d", x - 5, y - 7, 4, 6 + (step > 0 ? -2 : 0));
-        r("#232a3d", x + 1, y - 7, 4, 6 + (step < 0 ? -2 : 0));
-        r("#0d0f14", x - 5, y - 2 + (step > 0 ? -2 : 0), 4, 2);
-        r("#0d0f14", x + 1, y - 2 + (step < 0 ? -2 : 0), 4, 2);
-        const nod = lounging && !napping && (f + a.spot * 9) % 40 < 3 ? 1 : 0;
-        const top = y - 17 - (moving && f % 2 ? 1 : 0);
-        r(c.shirt, x - 6, top, 12, 11);
-        if (!back) c.drawBody(r, x, top);
-        r("#0003", x + 3, top, 3, 11);
-        const hand = typing ? (f >> 1) % 2 : 0,
-            sip = (kind === "coffee" || kind === "chat") && !napping;
-        const drinking = sip && (f + a.spot * 23) % 60 < 14,
-            head = top - 13 + nod;
-        r(c.shirt, x - 8, top + 1, 2, 6);
-        r(c.skin, x - 8, top + 7 - hand, 2, 2);
-        if (a.pose === "needsyou" && !moving) {
-            r(c.shirt, x + 7, top - 9, 2, 12);
-            r(c.skin, x + 7, top - 12, 2, 3);
-        } else if (!sip) {
-            r(c.shirt, x + 6, top + 1, 2, 6);
-            r(c.skin, x + 6, top + 6 + hand, 2, 2);
-        }
-        r(c.skin, x - 6, head + 2, 12, 11);
-        r(c.hair, x - 7, head, 14, back ? 10 : 5);
-        r(c.hair, x - 7, head + 4, 2, back ? 6 : 5);
-        r(c.hair, x + 5, head + 4, 2, back ? 6 : 5);
-        const look = a.dir === "l" ? -2 : a.dir === "r" ? 2 : 0;
-        c.drawHead(r, x, head, look, back);
-        if (back) return;
-        const asleep = lounging && napping;
-        if (asleep) {
-            const z = (f >> 3) % 3;
-            for (let i = 0; i <= z; i++) {
-                const zx = x + 8 + i * 4,
-                    zy = head - 2 - i * 5;
-                r("#fff", zx, zy, 4, 1);
-                r("#fff", zx + 2, zy + 1, 1, 1);
-                r("#fff", zx + 1, zy + 2, 1, 1);
-                r("#fff", zx, zy + 3, 4, 1);
-            }
-        }
-        const blink = !asleep && (f + a.spot * 13) % 44 < 2,
-            ey = head + (asleep || blink ? 9 : 7),
-            eh = asleep || blink ? 1 : 3;
-        r("#14161a", x - 4 + look, ey, 2, eh);
-        r("#14161a", x + 2 + look, ey, 2, eh);
-        r("#e8837a", x - 5, head + 10, 2, 1);
-        r("#e8837a", x + 3, head + 10, 2, 1);
-        if (sip) {
-            const cx = drinking ? x + 1 + look : x + 6,
-                cy = drinking ? head + 10 : top + 2;
-            r(c.shirt, x + 6, top + 1, 2, 4);
-            r(c.skin, cx + 2, cy + 3, 3, 2);
-            r("#f2f4fa", cx, cy, 5, 5);
-            r("#d6604d", cx, cy + 2, 5, 1);
-            if (!drinking) {
-                const s = (f >> 2) % 3;
-                r("#ffffffaa", cx + 1, cy - 3 - s, 1, 2);
-                r("#ffffff77", cx + 3, cy - 5 + s, 1, 2);
-            }
-        }
+        const breath = f % 24 < 12 ? 1 : 0;
+        r(furr, x - 6, y - 6 - breath, 12, 6 + breath);
+        r(furr, x - 7, y - 4, 14, 4);
+        r(dark, x - 2, y - 6 - breath, 1, 2);
+        r(dark, x + 1, y - 6 - breath, 1, 2);
+        r(furr, x + 2, y - 7, 6, 5);
+        r(furr, x + 2, y - 9, 2, 2);
+        r(furr, x + 6, y - 9, 2, 2);
+        r("#14161a", x + 3, y - 5, 1, 1);
+        r("#14161a", x + 6, y - 5, 1, 1);
+        r(dark, x - 7, y - 2, 9, 1);
     }
 }

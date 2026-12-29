@@ -254,10 +254,11 @@ func TestWhoCanEditAndOpenSubagents(t *testing.T) {
 			if strings.Contains(tools, "Edit") != wants || slices.Contains(args, "NotebookEdit") == wants {
 				t.Fatalf("%s: tools=%s", agent.Id, tools)
 			}
-			if canOpen := !slices.Contains(args, "Agent"); canOpen != (agent.Id == "builder") || strings.Contains(tools, "Agent") != canOpen {
+			if canOpen := !slices.Contains(args, "Agent"); canOpen != canUseHelpers(rs.run, agent.Id) || strings.Contains(tools, "Agent") != canOpen {
 				t.Fatalf("%s: subagents=%v", agent.Id, canOpen)
 			}
-			if (rs.askForHelper(rs.run, agent.Id) == "") != (agent.Id == "builder") {
+			rs.agents[agent.Id].helperStarts = nil
+			if (rs.askForHelper(rs.run, agent.Id) == "") != (agent.Id == "builder" || agent.Id == "planner") {
 				t.Fatalf("%s: subagents weren't checked", agent.Id)
 			}
 			if strings.Contains(strings.Join(makeCodexArgs(rs.run, agent, "go"), " "), `extends=":read-only"`) == wants {

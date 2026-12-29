@@ -169,6 +169,8 @@ func TestProgramThatCannotStart(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Reviewing)
 	startAgent(rs, "reviewer")
 	rs.agents["reviewer"].resumed = true
+	// a launch can't work without a database, and its failure must not arrive before the checks
+	rs.closing.Add(1)
 	rs.agentGone("reviewer", "term", false)
 	expectAgent(t, rs, "reviewer", "codex", codexTopModel, "high")
 	if !rs.agents["reviewer"].launched || rs.agents["reviewer"].resumed {
@@ -180,6 +182,7 @@ func TestProgramThatCannotStart(t *testing.T) {
 	if !rs.agents["reviewer"].launched || rs.run.Interrupted != "" || getAgent(rs.run, "reviewer").Status != wshrpc.OfficeAgentStatus_Starting {
 		t.Fatalf("interrupted=%q %+v", rs.run.Interrupted, getAgent(rs.run, "reviewer"))
 	}
+	rs.closing.Done()
 	rs.closing.Wait()
 
 	// a terminal that the user closed, or a program that already worked, isn't one that couldn't start

@@ -90,15 +90,24 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 });
 `;
 
+async function openNewOffice() {
+  await page
+    .getByRole("button", { name: /^Office/, expanded: false })
+    .last()
+    .click();
+  await page.getByRole("button", { name: /^New office/ }).click();
+}
+
 async function createOffice(click) {
-  await click("New office");
+  await openNewOffice();
   await page.getByText("From scratch", { exact: true }).click();
-  await page.getByLabel("Name of the office").fill("Small things");
+  await page.getByText("The main agent creates them", { exact: true }).click();
   await page.getByLabel("Name of the main agent").fill("Clara");
+  await page.getByLabel("Name of the office").fill("Small things");
   await page.getByLabel(/What kind of work is it for/).fill("Small libraries, as files.");
   await shoot("own-new");
-  await click("Create office");
-  await page.getByText("Clara", { exact: true }).first().click();
+  await click("Open the office");
+  await click("Settings of Clara");
   await click("Add or change tools");
   await click("Another one");
   await page.getByLabel("Name", { exact: true }).last().fill("Say");
@@ -111,6 +120,7 @@ async function createOffice(click) {
   await page.getByRole("checkbox", { name: "Say" }).check();
   await sleep(1500);
   await shoot("own-agent");
+  await click("Ready");
 }
 
 function checkOwn(run) {
@@ -234,7 +244,9 @@ async function pickServerProject(click) {
   await page.getByPlaceholder("/home/me/project").fill(Project);
   await shoot("server");
   await click("Read the project");
-  await page.getByRole("button", { name: "Read it again", exact: true }).waitFor({ timeout: 40000 });
+  await click("Another project", 40000);
+  await page.getByRole("button", { name: "Read it again", exact: true }).waitFor();
+  await openLobbyTab("Home");
 }
 
 function findText(dir, text) {
@@ -273,6 +285,8 @@ function prepareGithub() {
   const gh = [
     "#!/bin/sh",
     'case "$1 $2" in',
+    `"issue list") echo '[{"number":4,"title":"Sum is wrong","url":"https://github.com/dev/shop/issues/4","body":"It says 5.",` +
+      `"labels":[{"name":"bug"}]},{"number":5,"title":"Add a total","url":"https://github.com/dev/shop/issues/5","body":"","labels":[]}]';;`,
     '"pr create") echo https://github.com/dev/shop/pull/7;;',
     '"run view") echo "sum(2, 2) was 5 on the server";;',
     `"pr view") sha=$(git --git-dir="${Remote}" for-each-ref --format="%(objectname)" "refs/heads/office/*")`,
@@ -439,9 +453,68 @@ async function checkEntry() {
   }
 }
 
+async function openLobbyTab(name) {
+  await page.getByRole("navigation", { name: "Lobby" }).getByRole("button", { name, exact: true }).click();
+  await sleep(500);
+}
+
+// Everything of the lobby that doesn't start a goal.
+async function tourLobby(click) {
+  await page.getByText("Tests of the project").waitFor();
+  await shoot("home");
+  if (process.env.PR) {
+    await click("Choose from the issues on GitHub");
+    await page.getByRole("checkbox", { name: /Sum is wrong/ }).check();
+    await shoot("issues");
+    await click("Use as the goal");
+    await page.getByText("From issue #4 of GitHub").waitFor();
+    await sleep(500);
+    await shoot("issue");
+    await click("Unlink");
+  }
+  await page
+    .getByRole("button", { name: /^Team ./ })
+    .last()
+    .click();
+  await shoot("menu");
+  await page.getByRole("button", { name: /^Reinforced/ }).click();
+  await openLobbyTab("Team");
+  await sleep(5000);
+  if (process.env.WIDE) {
+    await page.clock.setFixedTime(new Date(2026, 5, 10, 10, 20));
+    await openLobbyTab("Home");
+    await page.keyboard.press("Alt+m");
+    await sleep(3000);
+    await shoot("wide");
+    return;
+  }
+  await shoot("team");
+  await click("Settings of Caio");
+  await click("Look");
+  await click("Clothes");
+  await click("Tie");
+  await shoot("look");
+  await click("Kind");
+  await click("Robot");
+  await click("Ready");
+  await sleep(1500);
+  await shoot("robot");
+  await openLobbyTab("Project");
+  await shoot("project");
+  await openNewOffice();
+  await shoot("new");
+  await page.getByText("From scratch", { exact: true }).click();
+  await page.getByText("I create them now", { exact: true }).click();
+  await sleep(4000);
+  await shoot("leader");
+  const look = JSON.parse(fs.readFileSync(path.join(Home, "data dir", "office", "offices.json"), "utf8"));
+  console.log(JSON.stringify(look).match(/robot-[a-z0-9-]*/)?.[0]);
+}
+
 async function acceptRules(click) {
-  await page.getByText("Rules and memory of this project").click();
+  await openLobbyTab("Project");
   await shoot("memory");
+  await openLobbyTab("Home");
   await click("Start");
   await page.getByText("are new or changed. Read them").waitFor({ timeout: 10000 });
   await page.getByRole("checkbox", { name: /I read them/ }).check();
@@ -482,7 +555,7 @@ async function openGoal(click, goal) {
 }
 
 async function queueGoal(click, goal, isAfter) {
-  await page.getByPlaceholder(/What should the team/).fill(goal);
+  await page.getByPlaceholder(/Write as you would to a person/).fill(goal);
   const after = page.getByRole("checkbox", { name: /wait for the result of the goal before/ });
   await after.setChecked(isAfter);
   await click("Add to the queue");
@@ -563,7 +636,7 @@ let failed = false;
 const shoot = (name) => page?.screenshot({ path: path.join(OutDir, `${name}.png`) }).catch(() => {});
 try {
   page = await findOffice(app);
-  const click = (name) => page.getByRole("button", { name, exact: true }).last().click({ timeout: 10000 });
+  const click = (name, timeout = 10000) => page.getByRole("button", { name, exact: true }).last().click({ timeout });
   for (const name of ["Skip", "Continue", "Got it", "Get Started"]) {
     await click(name).catch(() => {});
   }
@@ -574,20 +647,28 @@ try {
   } else {
     await page.getByPlaceholder("/path/to/project").fill(Project);
   }
-  await page.getByPlaceholder(/What should the team/).fill("Add a sum function");
+  await page.getByPlaceholder(/Write as you would to a person/).fill("Add a sum function");
   await sleep(8000);
   if (process.env.AUTONOMOUS) {
-    await page.getByRole("checkbox", { name: /Autonomous mode/ }).check();
+    await page.getByRole("button", { name: /^Approvals/ }).click();
+    await page.getByRole("button", { name: /^Only the delivery/ }).click();
   }
   if (process.env.ENTRY) {
+    await openLobbyTab("Project");
     await page.getByPlaceholder("npm test").fill("");
     await page.getByPlaceholder("Optional").first().fill("");
+    await openLobbyTab("Home");
   }
   if (process.env.OWN) {
     await createOffice(click);
   }
   if (process.env.DOCS) {
     await acceptRules(click);
+  }
+  if (process.env.TOUR) {
+    await tourLobby(click);
+    await app.close();
+    process.exit(0);
   }
   await shoot("form");
   await click("Start");
@@ -671,6 +752,7 @@ try {
   await shoot("done");
   await click("Back to lobby");
   await sleep(1500);
+  await openLobbyTab("Project");
   await page.getByText("Free up space").click();
   await sleep(3000);
   await page.getByText("Free up space").scrollIntoViewIfNeeded();

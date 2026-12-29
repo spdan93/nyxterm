@@ -94,10 +94,10 @@ export const Storage = ({ model }: { model: OfficeViewModel }) => {
                                         checked={isChosen(item)}
                                         onChange={() => toggle(item.id)}
                                     />
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-secondary" title={item.detail || item.dir}>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="truncate text-secondary" title={item.detail || item.dir}>
                                             {isBlank(item.name) ? t(label) : item.name}
-                                        </span>
+                                        </div>
                                         <span className="text-muted">
                                             {[
                                                 item.kind !== "mirror" && item.dir?.split("/").pop(),
@@ -107,13 +107,13 @@ export const Storage = ({ model }: { model: OfficeViewModel }) => {
                                                 .filter(Boolean)
                                                 .join(" · ")}
                                         </span>
-                                        {item.inuse && <span className="block text-muted">{t("In use")}</span>}
+                                        {item.inuse && <div className="text-muted">{t("In use")}</div>}
                                         {item.haswork && (
-                                            <span className="block text-warning">
+                                            <div className="text-warning">
                                                 {t("It has work that you have nowhere else")}
-                                            </span>
+                                            </div>
                                         )}
-                                    </span>
+                                    </div>
                                 </label>
                             ))}
                         </fieldset>

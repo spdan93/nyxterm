@@ -53,7 +53,7 @@ func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.
 	}
 	// written by hand, because the order matters and Go sorts the keys of a map
 	return json.RawMessage(fmt.Sprintf(`{"*":"allow","read":%s,"edit":%s,"task":"%s","todowrite":"%s","skill":"%s","question":"deny","external_directory":"%s","bash":%s}`,
-		opencodeFileRules(run, true), opencodeFileRules(run, canWrite), action(isTechLead(run, agent.Id)), action(canWrite), action(agent.Skills), outside, bash))
+		opencodeFileRules(run, true), opencodeFileRules(run, canWrite), action(canUseHelpers(run, agent.Id)), action(canWrite), action(agent.Skills), outside, bash))
 }
 
 func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string) string {

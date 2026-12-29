@@ -88,7 +88,7 @@ var profiles = []*profile{
 		rules: `You are the tech lead. You implement the approved plan and answer for all the code, also what the others wrote.
 ` + codingRules + `
 - When another developer or the designer has a part of the plan, stay out of it.
-- Subagents are only for you, and only when strictly necessary: work that would fill your context and that nobody else can take, such as searching a very large project. They are never a way to go faster.`,
+- Use subagents only when strictly necessary: work that would fill your context and that nobody else can take, such as searching a very large project. They are never a way to go faster.`,
 	},
 	{
 		info: wshrpc.OfficeProfile{
@@ -277,7 +277,7 @@ var oldPersonaStarts = []string{"A calm architect who asks", "A hands-on develop
 
 // The id is also the name of the agent's folder.
 var customIdRe = regexp.MustCompile(`^custom-[a-z0-9-]{1,40}$`)
-var lookRe = regexp.MustCompile(`^[a-z0-9]{1,20}$`)
+var lookRe = regexp.MustCompile(`^[a-z0-9-]{1,100}$`)
 
 var presences = []string{wshrpc.OfficePresence_Always, wshrpc.OfficePresence_Needed, wshrpc.OfficePresence_Never}
 
@@ -325,6 +325,9 @@ func cleanAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
 		Model: resolveModel(agent.Engine, agent.Model), Effort: agent.Effort, Persona: persona, Presence: agent.Presence, Skills: agent.Skills, Tools: cleanToolIds(agent.Tools),
 		Status: wshrpc.OfficeAgentStatus_Offline,
 	}
+	if lookRe.MatchString(agent.Look) {
+		rtn.Look = agent.Look
+	}
 	fillModel(rtn)
 	return rtn, nil
 }
@@ -367,9 +370,6 @@ func cleanCustomAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
 	rtn.Title = firstLine(agent.Title, 40)
 	if rtn.Name == "" || rtn.Title == "" {
 		return nil, fmt.Errorf("every agent needs a name and a role")
-	}
-	if lookRe.MatchString(agent.Look) {
-		rtn.Look = agent.Look
 	}
 	for _, moment := range customMoments {
 		if slices.Contains(agent.Moments, moment) {

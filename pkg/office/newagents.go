@@ -23,7 +23,27 @@ const (
 )
 
 // The characters of the screen for the user's own agents.
-var newAgentLooks = []string{"green", "gold", "blue", "pink", "red", "violet"}
+// the parts are in the order of the AvatarLook type of the frontend
+var newAgentLooks = []string{
+	"person-1-long-0-plain-thick-none-blazer-8-tablet-1",
+	"person-5-dreads-1-beard-none-none-tshirt-6-none-2",
+	"person-4-bun-0-plain-thin-none-labcoat-0-magnifier-1",
+	"person-1-curls-4-freckles-none-headphones-hoodie-7-none-0",
+	"person-7-bald-0-fullbeard-thin-none-blazer-2-none-4",
+	"person-2-buns-10-plain-thick-none-overalls-10-none-6",
+	"robot-0-short-4-plain-none-none-tshirt-0-none-0",
+	"cat-0-short-3-plain-none-none-hoodie-8-coffee-1",
+}
+
+// chooseLook avoids the looks that somebody there already has.
+func chooseLook(run *wshrpc.OfficeRun) string {
+	for _, look := range newAgentLooks {
+		if !slices.ContainsFunc(slices.Concat(run.Team, run.Bench), func(agent *wshrpc.OfficeAgent) bool { return agent.Look == look }) {
+			return look
+		}
+	}
+	return newAgentLooks[countNewAgents(run)%len(newAgentLooks)]
+}
 
 func countNewAgents(run *wshrpc.OfficeRun) int {
 	count := 0
@@ -52,7 +72,7 @@ func makeNewAgent(run *wshrpc.OfficeRun, args toolArgs) (*wshrpc.OfficeAgent, er
 	main := getMain(run)
 	agent := &wshrpc.OfficeAgent{Id: "custom-" + uuid.NewString()[:8], Role: wshrpc.OfficeRole_Custom, Name: firstLine(args.Name, 24), Title: firstLine(args.Title, 40),
 		Engine: main.Engine, Persona: strings.TrimSpace(args.Instructions), Why: firstLine(args.Reason, maxWhyLen), Temporary: true,
-		Look: newAgentLooks[countNewAgents(run)%len(newAgentLooks)], Status: wshrpc.OfficeAgentStatus_Offline}
+		Look: chooseLook(run), Status: wshrpc.OfficeAgentStatus_Offline}
 	switch {
 	case agent.Name == "" || agent.Title == "" || agent.Persona == "":
 		return nil, fmt.Errorf("name, title and instructions are required")

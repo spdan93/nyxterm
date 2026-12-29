@@ -420,10 +420,10 @@ func takeNotes(run *wshrpc.OfficeRun, agentId string) string {
 }
 
 // askForHelper decides if an agent may open one more subagent, and returns why not. Work is split by calling other
-// developers, so subagents are only for the tech lead.
+// developers, so subagents are only for the main agent and the tech lead.
 func (rs *runState) askForHelper(run *wshrpc.OfficeRun, agentId string) string {
-	if !isTechLead(run, agentId) {
-		return "Only the tech lead can open subagents. Do this part yourself."
+	if !canUseHelpers(run, agentId) {
+		return "Only the main agent and the tech lead can open subagents. Do this part yourself."
 	}
 	rt := rs.agents[agentId]
 	now := time.Now()

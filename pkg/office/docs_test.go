@@ -82,6 +82,9 @@ func makeDocsRun(t *testing.T, local bool) *runState {
 	}
 	rs.run.Plan = &wshrpc.OfficePlan{Summary: "plan", Tasks: []string{"a"}, Criteria: []string{"b"}}
 	writeWork(t, rs, "app.txt", "two\n")
+	// no terminal can open here, and that failure must not arrive before the checks
+	rs.closing.Add(1)
+	t.Cleanup(rs.closing.Done)
 	rs.run.Stage = wshrpc.OfficeStage_Testing
 	rs.runTests(rs.epoch)
 	rs.enterReporting(rs.run)

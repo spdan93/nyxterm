@@ -1,15 +1,19 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
+import { isPartsLook, makeAvatar, parseLook } from "./avatar";
+
 export const PortraitSize = 32;
 
-type Rect = (color: string, x: number, y: number, w: number, h: number) => void;
+export type Rect = (color: string, x: number, y: number, w: number, h: number) => void;
 
 export type Character = {
     shirt: string;
     hair: string;
     skin: string;
     backdrop: string;
+    // a robot or an animal, which draws its whole head by itself
+    ownHead?: boolean;
     drawPortraitBack: (r: Rect) => void;
     drawPortraitFront: (r: Rect) => void;
     // details of the small figure in the room; x is its center and head and top are where its head and shirt start
@@ -521,8 +525,23 @@ const Characters: Record<string, Character> = {
     coo: Coo,
 };
 
-// The looks that the user can choose for their own agents.
-export const CustomLooks: Record<string, Character> = {
+// The app's own characters, which any agent can look like.
+export const OriginalLooks = [
+    "planner",
+    "builder",
+    "reviewer",
+    "developer",
+    "violet",
+    "manager",
+    "architect",
+    "designer",
+    "cto",
+    "cmo",
+    "coo",
+];
+
+// The looks of the agents from before avatars had parts.
+const CustomLooks: Record<string, Character> = {
     violet: Violet,
     red: makeCasual("#c7443a", "#9c332b", ["#2b2f37", "#1a1c21", "#4a505c"], "#c98f62", "#4a2320"),
     green: makeCasual("#3f8f5b", "#2f6f46", ["#a8622e", "#824a20", "#c98246"], "#f3cda9", "#1f3f2c"),
@@ -531,7 +550,38 @@ export const CustomLooks: Record<string, Character> = {
     pink: makeCasual("#ee6fae", "#c04f88", ["#3a2618", "#281910", "#5a3d2a"], "#7d4f34", "#4f2440"),
 };
 
+// The parts that come closest to each character, for when somebody changes only some of them.
+const StartingParts: Record<string, string> = {
+    planner: "person-1-bun-1-plain-thin-none-blazer-0-none-0",
+    builder: "person-3-short-0-beard-none-headphones-hoodie-5-none-4",
+    reviewer: "person-5-afro-3-plain-none-none-blazer-7-magnifier-2",
+    developer: "person-0-curls-5-plain-none-none-tshirt-8-none-1",
+    violet: "person-1-short-1-freckles-none-beanie-hoodie-2-none-7",
+    manager: "person-1-long-3-plain-none-none-overalls-6-clipboard-3",
+    architect: "person-0-short-7-fullbeard-thick-none-tshirt-1-none-7",
+    designer: "person-2-buns-8-plain-none-none-tshirt-9-brush-6",
+    cto: "person-1-long-0-lipstick-none-none-blazer-1-none-1",
+    cmo: "person-0-wavy-4-lipstick-none-none-blazer-4-megaphone-5",
+    coo: "person-6-bald-0-mustache-none-none-tie-2-none-7",
+};
+
+export function getStartingParts(look: string): string {
+    return StartingParts[look === "thirddev" ? "violet" : look] ?? StartingParts.violet;
+}
+
+const Avatars = new Map<string, Character>();
+
+function getAvatar(look: string): Character {
+    if (!Avatars.has(look)) {
+        Avatars.set(look, makeAvatar(parseLook(look)));
+    }
+    return Avatars.get(look);
+}
+
 export function getCharacter(look: string): Character {
+    if (isPartsLook(look)) {
+        return getAvatar(look);
+    }
     return Characters[look] ?? CustomLooks[look] ?? CustomLooks.violet;
 }
 
@@ -549,15 +599,17 @@ export function drawPortrait(canvas: HTMLCanvasElement, look: string) {
     r(character.shirt, 3, 28, 26, 4);
     r(character.skin, 13, 21, 6, 5);
     r("#0003", 13, 22, 6, 1);
-    r(character.skin, 9, 7, 14, 15);
-    r(character.skin, 7, 13, 2, 4);
-    r(character.skin, 23, 13, 2, 4);
-    r("#14161a", 11, 14, 2, 3);
-    r("#14161a", 19, 14, 2, 3);
-    r("#fff", 11, 14, 1, 1);
-    r("#fff", 19, 14, 1, 1);
-    r("#e8837a", 10, 18, 2, 1);
-    r("#e8837a", 20, 18, 2, 1);
-    r("#7a3b34", 14, 20, 4, 1);
+    if (!character.ownHead) {
+        r(character.skin, 9, 7, 14, 15);
+        r(character.skin, 7, 13, 2, 4);
+        r(character.skin, 23, 13, 2, 4);
+        r("#14161a", 11, 14, 2, 3);
+        r("#14161a", 19, 14, 2, 3);
+        r("#fff", 11, 14, 1, 1);
+        r("#fff", 19, 14, 1, 1);
+        r("#e8837a", 10, 18, 2, 1);
+        r("#e8837a", 20, 18, 2, 1);
+        r("#7a3b34", 14, 20, 4, 1);
+    }
     character.drawPortraitFront(r);
 }

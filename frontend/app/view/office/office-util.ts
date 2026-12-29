@@ -4,6 +4,7 @@
 import { formatDecimal, getLanguage, t, tMessage } from "@/app/i18n/i18n";
 import { isBlank } from "@/util/util";
 import { getCharacter } from "./characters";
+import { hashText } from "./officeroom";
 import type { ScenePose, SceneTask } from "./officescene";
 import { getScreenKind, type MonitorInfo, type ScreenKind } from "./officescreens";
 
@@ -91,6 +92,10 @@ export function hasDuty(agent: OfficeAgent, duty: string): boolean {
         return duty === "check";
     }
     return agent.duties?.includes(duty) ?? false;
+}
+
+export function getMainName(office: OfficeSetup): string {
+    return office.team.find((agent) => agent.id === office.coreid)?.name ?? "";
 }
 
 // The duties that nobody in the office has fall back to the main agent and to the user.
@@ -744,4 +749,9 @@ export function getProjectName(dir: string, remote: string): string {
     const { conn, path } = splitRemoteDir(isBlank(remote) ? dir : remote);
     const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
     return isBlank(conn) ? name : `${name} (${conn})`;
+}
+
+// The same office always looks the same in the same project.
+export function getRoomSeed(officeId: string, projectName: string): number {
+    return hashText(`${officeId}:${projectName}`) % 1000;
 }

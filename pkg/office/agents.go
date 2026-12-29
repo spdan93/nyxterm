@@ -194,7 +194,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	if canEdit(run, agent) {
 		args = append(args, permissions("acceptEdits")...)
 		args = append(args, "--disallowedTools")
-		if !isTechLead(run, agent.Id) {
+		if !canUseHelpers(run, agent.Id) {
 			args = append(args, "Agent", "Task")
 		}
 		args = append(args, allowCommand("git push:*")...)
@@ -203,7 +203,10 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		}
 	} else {
 		args = append(args, permissions("default")...)
-		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit", "Agent", "Task")
+		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit")
+		if !canUseHelpers(run, agent.Id) {
+			args = append(args, "Agent", "Task")
+		}
 		args = append(args, allowCommand("git push:*")...)
 	}
 	args = append(args, "--tools", strings.Join(claudeTools(run, agent), ","))
@@ -247,7 +250,7 @@ func claudeTools(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string {
 	if canEdit(run, agent) {
 		rtn = append(rtn, "Edit", "Write", "NotebookEdit")
 	}
-	if isTechLead(run, agent.Id) {
+	if canUseHelpers(run, agent.Id) {
 		rtn = append(rtn, "Agent")
 	}
 	if agent.Skills {
@@ -278,7 +281,7 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 			"-c", fmt.Sprintf("%s.tool_timeout_sec=%d", key, int(extraToolTimeout.Seconds())))
 	}
 	helpers := 1
-	if isTechLead(run, agent.Id) {
+	if canUseHelpers(run, agent.Id) {
 		helpers = maxHelpers
 	}
 	args = append(args, "-c", fmt.Sprintf("agents.max_concurrent_threads_per_session=%d", helpers),

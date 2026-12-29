@@ -7,42 +7,43 @@ import { staticTabActiveAtom } from "@/app/store/tabactive";
 import { cn, fireAndForget, HiddenPaneClass, isBlank, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
-import { Delivered, NewerBase, PlanCommands, ProjectNotes } from "./office-delivery";
-import { ProjectFolder } from "./office-folder";
-import { GoalList, IssuePicker, useOfficeGoals } from "./office-goals";
+import { Delivered, NewerBase, PlanCommands } from "./office-delivery";
+import { Lobby } from "./office-lobby";
 import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
-import { AccentButton, Field, InputClass, ModelPicker, PlainButton, Portrait } from "./office-parts";
-import { DocChanges, ProjectMemory, Proposals } from "./office-project";
+import {
+    AccentButton,
+    ActivePicker,
+    Field,
+    FindModels,
+    InputClass,
+    LimitInput,
+    ModelPicker,
+    PlainButton,
+    Portrait,
+} from "./office-parts";
+import { DocChanges, Proposals } from "./office-project";
 import { Report, ReportSummary } from "./office-report";
-import { Storage } from "./office-storage";
-import { TeamSection } from "./office-team";
+import { Room } from "./office-room";
 import {
     canResume,
     countTokens,
     countWorking,
     EngineLabels,
-    formatAgo,
     formatCost,
     formatDuration,
     formatMemory,
     formatTokens,
-    getAgentBubble,
     getAgentLook,
     getAgentPose,
-    getAgentScreen,
     getAgentTitle,
-    getBoardTasks,
     getHeadline,
     getHire,
     getLead,
     getMainAgent,
     getMember,
-    getModelErrors,
     getModelLabel,
     getMonitorInfo,
     getNewAgents,
-    getNewerPrograms,
-    getPresent,
     getRequestAction,
     getSpeakerName,
     getStageStep,
@@ -53,13 +54,11 @@ import {
     isAnswering,
     isBusy,
     isFinished,
-    isGoalFinished,
     isPlanLimit,
     MomentLabels,
     StageSteps,
     type TeamNote,
 } from "./office-util";
-import { OfficeScene, SceneHeight, SceneWidth, type ScenePosition } from "./officescene";
 import { drawMonitor, MonitorHeight, MonitorWidth } from "./officescreens";
 
 const StopButton =
@@ -69,80 +68,6 @@ const Tabs: { key: OfficeTab; label: string }[] = [
     { key: "terminals", label: "Terminals" },
     { key: "work", label: "Work" },
 ];
-
-const FindModels = ({ model }: { model: OfficeViewModel }) => {
-    const models = jotai.useAtomValue(model.modelsAtom);
-    const finding = jotai.useAtomValue(model.findingModelsAtom);
-    const requestError = jotai.useAtomValue(model.modelsErrorAtom);
-    const error = isBlank(requestError) ? getModelErrors(models) : tMessage(requestError);
-    return (
-        <div className="ml-auto flex min-w-0 items-center gap-2 text-xs text-muted">
-            {!isBlank(error) ? (
-                <span className="truncate text-warning" title={error}>
-                    {error}
-                </span>
-            ) : (
-                models?.updatedts > 0 && (
-                    <span className="truncate">{t("Models updated {0}", formatAgo(models.updatedts))}</span>
-                )
-            )}
-            <button
-                type="button"
-                className={cn(PlainButton, "shrink-0 px-2 py-0.5 text-xs text-secondary")}
-                title={t("Ask the installed programs which models your accounts can use. Uses no tokens.")}
-                disabled={finding}
-                onClick={() => fireAndForget(() => model.findModels())}
-            >
-                {t(finding ? "Finding models…" : "Find models")}
-            </button>
-        </div>
-    );
-};
-
-// An empty field means no limit, which is 0 for the office.
-const LimitInput = ({ value, onChange }: { value: number; onChange: (value: number) => void }) => {
-    const [text, setText] = React.useState(value > 0 ? String(value) : "");
-    const shown = (parseFloat(text) || 0) === (value || 0) ? text : value > 0 ? String(value) : "";
-    return (
-        <input
-            type="number"
-            min={0}
-            step="any"
-            className={InputClass}
-            placeholder={t("No limit")}
-            value={shown}
-            onChange={(e) => {
-                setText(e.target.value);
-                onChange(e.target.valueAsNumber || 0);
-            }}
-        />
-    );
-};
-
-const MaxActiveAgents = 8;
-
-const ActivePicker = ({
-    value,
-    onChange,
-    auto,
-}: {
-    value: number;
-    onChange: (value: number) => void;
-    auto?: number;
-}) => (
-    <select
-        className={cn(InputClass, "w-auto cursor-pointer")}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-    >
-        {auto != null && <option value={0}>{t("Automatic ({0} on this computer)", auto)}</option>}
-        {Array.from({ length: MaxActiveAgents }, (_, i) => (
-            <option key={i} value={i + 1}>
-                {i + 1}
-            </option>
-        ))}
-    </select>
-);
 
 const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const [open, setOpen] = jotai.useAtom(model.meterOpenAtom);
@@ -237,318 +162,6 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                     )}
                 </div>
             )}
-        </div>
-    );
-};
-
-const GoalForm = ({ model }: { model: OfficeViewModel }) => {
-    const form = jotai.useAtomValue(model.formAtom);
-    const info = jotai.useAtomValue(model.infoAtom);
-    const run = jotai.useAtomValue(model.runAtom);
-    const busy = jotai.useAtomValue(model.busyAtom);
-    const error = jotai.useAtomValue(model.errorAtom);
-    const notice = jotai.useAtomValue(model.noticeAtom);
-    const goals = useOfficeGoals();
-    const newer = getNewerPrograms(info);
-    const hasOthers = goals?.some((goal) => goal.dir === info?.root && !isGoalFinished(goal)) ?? false;
-    const ready = !isBlank(info?.root) && isBlank(info.error) && !isBlank(form.goal);
-    return (
-        <form
-            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
-            onSubmit={(e) => {
-                e.preventDefault();
-                model.start();
-            }}
-        >
-            <GoalList model={model} goals={goals} />
-            <Field label={t("Goal")}>
-                <textarea
-                    className={cn(InputClass, "min-h-20 resize-y")}
-                    autoFocus
-                    placeholder={t("What should the team deliver? Say how you will know it is right.")}
-                    value={form.goal}
-                    onChange={(e) => model.updateForm({ goal: e.target.value })}
-                />
-            </Field>
-            {!isBlank(info?.root) && isBlank(info.error) && <IssuePicker model={model} />}
-            <ProjectFolder model={model} />
-            {!isBlank(info?.root) && <ProjectNotes info={info} />}
-            <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
-                <Field label={t("Test command")} hint={t("NyxTerm runs it before the work and after each round.")}>
-                    <input
-                        className={cn(InputClass, "font-mono")}
-                        placeholder="npm test"
-                        value={form.testcmd}
-                        onChange={(e) => model.setText("testcmd", e.target.value)}
-                    />
-                </Field>
-                <Field label={t("Setup command")} hint={t("Runs once in the team's separate copy of the project.")}>
-                    <input
-                        className={cn(InputClass, "font-mono")}
-                        placeholder={t("Optional")}
-                        value={form.setupcmd}
-                        onChange={(e) => model.setText("setupcmd", e.target.value)}
-                    />
-                </Field>
-            </div>
-            <ProjectMemory model={model} />
-            <TeamSection model={model} />
-            {!isBlank(newer) && (
-                <div className="text-xs text-warning">
-                    {t(
-                        "{0} is newer than the version the office was tested with. It should work, but the office may not recognize an error or a login screen.",
-                        newer
-                    )}
-                </div>
-            )}
-            {!isBlank(form.testcmd) && (
-                <div className="max-w-80">
-                    <Field
-                        label={t("When the tests already fail before the work")}
-                        hint={t(
-                            "In autonomous mode nobody asks: the reviewer compares the failures from before and after."
-                        )}
-                    >
-                        <select
-                            className={cn(InputClass, "cursor-pointer")}
-                            value={form.oldfailures}
-                            onChange={(e) => model.updateForm({ oldfailures: e.target.value })}
-                        >
-                            <option value="">{t("Ask me")}</option>
-                            <option value="compare">{t("Go on and compare before and after")}</option>
-                            <option value="fix">{t("Fix them as part of the goal")}</option>
-                        </select>
-                    </Field>
-                </div>
-            )}
-            <label className="flex cursor-pointer items-start gap-2 text-sm">
-                <input
-                    type="checkbox"
-                    className="mt-1 cursor-pointer"
-                    checked={form.autonomous}
-                    onChange={(e) => model.updateForm({ autonomous: e.target.checked })}
-                />
-                <span>
-                    {t("Autonomous mode")}
-                    <span className={cn("flex text-xs", form.autonomous ? "text-warning" : "text-muted")}>
-                        {t(
-                            "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. The work starts without waiting for your ok on the plan. You still approve the delivery."
-                        )}
-                    </span>
-                </span>
-            </label>
-            <div className="max-w-80">
-                <Field
-                    label={t("Agents working at the same time")}
-                    hint={t("More of them finish sooner and use more memory. The others wait for a free place.")}
-                >
-                    <ActivePicker
-                        value={form.maxactive}
-                        auto={info?.autoactive ?? 0}
-                        onChange={(maxactive) => model.updateForm({ maxactive })}
-                    />
-                </Field>
-            </div>
-            <div className="max-w-80">
-                <Field
-                    label={t("When a program fails or its plan runs out")}
-                    hint={t(
-                        "The agent goes on with an equivalent model in another program, for that goal only. Never one of the most expensive models."
-                    )}
-                >
-                    <select
-                        className={cn(InputClass, "cursor-pointer")}
-                        value={form.fallback}
-                        onChange={(e) => model.updateForm({ fallback: e.target.value })}
-                    >
-                        <option value="">{t("Go on with an equivalent model")}</option>
-                        <option value="ask">{t("Stop and ask me")}</option>
-                        {Object.entries(EngineLabels)
-                            .filter(([key]) => info?.engines?.[key])
-                            .map(([key, label]) => (
-                                <option key={key} value={key}>
-                                    {t("Go on with {0}", label)}
-                                </option>
-                            ))}
-                    </select>
-                </Field>
-            </div>
-            <div className="max-w-80">
-                <Field
-                    label={t("Cost limit for this goal in US$ (optional)")}
-                    hint={t(
-                        "Leave it empty to work without a limit. With one, the office stops and asks you when what the API would charge gets there."
-                    )}
-                >
-                    <LimitInput value={form.costlimit} onChange={(costlimit) => model.updateForm({ costlimit })} />
-                </Field>
-            </div>
-            {!isBlank(error) && <div className="text-sm whitespace-pre-wrap text-error">{tMessage(error)}</div>}
-            {hasOthers && (
-                <label className="flex cursor-pointer items-start gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        className="mt-1 cursor-pointer"
-                        checked={form.afterlast}
-                        onChange={(e) => model.updateForm({ afterlast: e.target.checked })}
-                    />
-                    <span>
-                        {t("In the queue, wait for the result of the goal before")}
-                        <span className="flex text-xs text-muted">
-                            {t(
-                                "This goal then starts once you have that result in your folder, and goes on from there. Without this it starts from your folder as it is, when nobody else works on the project."
-                            )}
-                        </span>
-                    </span>
-                </label>
-            )}
-            {!isBlank(notice) && <div className="text-sm text-success">{notice}</div>}
-            <div className="flex flex-wrap items-center gap-2">
-                <button
-                    type="submit"
-                    className={AccentButton}
-                    disabled={!ready || busy}
-                    title={t("Each goal works in a copy of its own, so it can go on next to others.")}
-                >
-                    {t(busy ? "Starting…" : "Start")}
-                </button>
-                <button
-                    type="button"
-                    className={PlainButton}
-                    disabled={!ready || busy}
-                    title={t("It starts by itself when nobody else works on this project.")}
-                    onClick={() => model.addToQueue()}
-                >
-                    {t("Add to the queue")}
-                </button>
-                {run != null && (
-                    <button type="button" className={PlainButton} onClick={() => model.openGoal(run.runid)}>
-                        {t("Back")}
-                    </button>
-                )}
-                <span className="text-xs text-muted">
-                    {t("The agents use the accounts already signed in on this computer.")}
-                </span>
-            </div>
-            <Storage model={model} />
-        </form>
-    );
-};
-
-const Room = ({ model, run, visible }: { model: OfficeViewModel; run: OfficeRun; visible: boolean }) => {
-    const canvasRef = React.useRef<HTMLCanvasElement>(null);
-    const tagRefs = React.useRef<Record<string, HTMLButtonElement>>({});
-    const sceneRef = React.useRef<OfficeScene>(null);
-    const prevTurnsRef = React.useRef<string[]>(null);
-    const tabActive = jotai.useAtomValue(staticTabActiveAtom);
-    const [selected, setSelected] = jotai.useAtom(model.selectedAtom);
-    const [chat, setChat] = React.useState<{ id: string; text: string }>(null);
-
-    React.useEffect(() => {
-        const moveTags = (positions: ScenePosition[]) => {
-            for (const { id, x, y, atDesk } of positions) {
-                const tag = tagRefs.current[id];
-                if (tag == null) {
-                    continue;
-                }
-                tag.style.left = `${(x / SceneWidth) * 100}%`;
-                tag.style.top = `${(y / SceneHeight) * 100}%`;
-                // a balloon above someone at a desk would cover the monitor
-                tag.dataset.below = String(atDesk && y < SceneHeight / 2);
-                tag.dataset.side = x < 60 ? "left" : x > SceneWidth - 60 ? "right" : "middle";
-            }
-        };
-        const onChat = (id: string, text: string) => setChat(id == null ? null : { id, text });
-        const scene = new OfficeScene(canvasRef.current, moveTags, onChat);
-        sceneRef.current = scene;
-        return () => scene.dispose();
-    }, []);
-    React.useEffect(() => {
-        const scene = sceneRef.current;
-        scene.setState(
-            getPresent(run).map((agent) => ({
-                id: agent.id,
-                look: getAgentLook(agent),
-                screen: getAgentScreen(run, agent),
-                pose: getAgentPose(run, agent),
-                helpers: agent.helpers,
-                isNew:
-                    run.parts?.some((part) => part.agentid === agent.id) || run.suggestion?.agents?.includes(agent.id),
-            })),
-            getBoardTasks(run),
-            canResume(run)
-        );
-        const turns = (run.turns ?? []).map((turn) => turn.agentid);
-        if (turns.length > 0) {
-            const prevTurns = prevTurnsRef.current ?? turns;
-            const finished = prevTurns.find((id) => !turns.includes(id));
-            const started = turns.find((id) => !prevTurns.includes(id));
-            if (finished != null && started != null) {
-                scene.visit(finished, started);
-            }
-            prevTurnsRef.current = turns;
-        }
-    }, [run]);
-    React.useEffect(() => {
-        sceneRef.current.setVisible(visible && tabActive);
-    }, [visible, tabActive]);
-
-    return (
-        <div className="flex h-full items-center justify-center overflow-hidden bg-black/30 p-2 [container-type:size]">
-            <div
-                className="relative"
-                style={{
-                    width: `min(100cqw, calc(100cqh * ${SceneWidth} / ${SceneHeight}))`,
-                    aspectRatio: `${SceneWidth} / ${SceneHeight}`,
-                }}
-            >
-                <canvas
-                    ref={canvasRef}
-                    width={SceneWidth}
-                    height={SceneHeight}
-                    className="block h-full w-full rounded [image-rendering:pixelated]"
-                    role="img"
-                    aria-label={t("Office with the agents")}
-                />
-                {getPresent(run).map((agent) => {
-                    const bubble =
-                        getAgentBubble(run, agent) ?? (chat?.id === agent.id ? { text: t(chat.text) } : null);
-                    return (
-                        <button
-                            key={agent.id}
-                            ref={(elem) => {
-                                tagRefs.current[agent.id] = elem;
-                            }}
-                            className="group absolute h-[17%] w-[7%] -translate-x-1/2 -translate-y-full cursor-pointer"
-                            aria-label={`${agent.name}, ${getStatusLabel(run, agent)}`}
-                            onClick={() => setSelected(agent.id)}
-                            onDoubleClick={() => model.openTerminal(agent.id)}
-                        >
-                            <span
-                                className={cn(
-                                    "absolute top-full left-1/2 -translate-x-1/2 rounded px-1.5 text-xs whitespace-nowrap",
-                                    selected === agent.id ? "bg-accent-600" : "bg-black/80"
-                                )}
-                            >
-                                {agent.name}
-                            </span>
-                            {bubble != null && (
-                                <span
-                                    className={cn(
-                                        "absolute bottom-full left-1/2 z-10 -translate-x-1/2 rounded-md px-2 py-1 text-xs whitespace-nowrap text-black",
-                                        "group-data-[below=true]:top-[calc(100%+20px)] group-data-[below=true]:bottom-auto",
-                                        "group-data-[side=left]:left-0 group-data-[side=left]:translate-x-0",
-                                        "group-data-[side=right]:right-0 group-data-[side=right]:left-auto group-data-[side=right]:translate-x-0",
-                                        bubble.ask ? "bg-warning font-medium" : "bg-white"
-                                    )}
-                                >
-                                    {bubble.text}
-                                </span>
-                            )}
-                        </button>
-                    );
-                })}
-            </div>
         </div>
     );
 };
@@ -1804,15 +1417,7 @@ export const OfficeView = ({ model }: ViewComponentProps<OfficeViewModel>) => {
     return (
         <div className="@container relative h-full w-full overflow-hidden text-primary">
             {run != null && <RunView model={model} run={run} />}
-            {showForm && (
-                <div className="absolute inset-0 flex flex-col">
-                    <div className="flex shrink-0 items-center gap-2 border-b border-border p-1 pl-4 text-sm">
-                        {t("Lobby")}
-                        <FindModels model={model} />
-                    </div>
-                    <GoalForm model={model} />
-                </div>
-            )}
+            {showForm && <Lobby model={model} />}
         </div>
     );
 };

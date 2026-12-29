@@ -318,6 +318,11 @@ func isTechLead(run *wshrpc.OfficeRun, agentId string) bool {
 	return lead != nil && lead.Id == agentId
 }
 
+// canUseHelpers is for the ones who answer for the whole work. For the others, subagents only cost more.
+func canUseHelpers(run *wshrpc.OfficeRun, agentId string) bool {
+	return isTechLead(run, agentId) || isMain(run, agentId)
+}
+
 // getReviewer returns nobody when the user is the only one who checks.
 func getReviewer(run *wshrpc.OfficeRun) *wshrpc.OfficeAgent {
 	if reviewer := getAgentByRole(run, wshrpc.OfficeRole_Reviewer); reviewer != nil {

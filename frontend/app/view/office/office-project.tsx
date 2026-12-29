@@ -22,7 +22,7 @@ const KeptLabels: Record<string, string> = {
     ignored: "The .gitignore of this project leaves the folder out, so it stays on this computer.",
 };
 
-const NewRules = ({ model, memory }: { model: OfficeViewModel; memory: OfficeMemory }) => {
+export const NewRules = ({ model, memory }: { model: OfficeViewModel; memory: OfficeMemory }) => {
     const accepted = jotai.useAtomValue(model.acceptedRulesAtom);
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
@@ -307,12 +307,12 @@ export const ProjectMemory = ({ model }: { model: OfficeViewModel }) => {
     return (
         <>
             {!isBlank(memory.rulesstate) && <NewRules model={model} memory={memory} />}
-            <details className="rounded border border-border p-2.5">
-                <summary className="cursor-pointer text-sm">
+            <section className="flex flex-col gap-3">
+                <h3 className="text-sm font-medium">
                     {t("Rules and memory of this project")}{" "}
-                    <span className="text-xs text-muted">{getNoteCount(memory)}</span>
-                </summary>
-                <div className="mt-3 flex flex-col gap-4">
+                    <span className="text-xs font-normal text-muted">{getNoteCount(memory)}</span>
+                </h3>
+                <div className="flex flex-col gap-4">
                     <Rules key={memory.ruleshash} model={model} memory={memory} />
                     {memory.docs?.length > 0 && <Documents model={model} docs={memory.docs} />}
                     <KeepChoice model={model} memory={memory} />
@@ -323,7 +323,7 @@ export const ProjectMemory = ({ model }: { model: OfficeViewModel }) => {
                     </div>
                     <BringFromOther model={model} />
                 </div>
-            </details>
+            </section>
         </>
     );
 };

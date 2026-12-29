@@ -1,13 +1,13 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
-import { t } from "@/app/i18n/i18n";
-import { cn, isBlank } from "@/util/util";
+import { t, tMessage } from "@/app/i18n/i18n";
+import { cn, fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import { drawPortrait, PortraitSize } from "./characters";
 import type { OfficeViewModel } from "./office-model";
-import { EffortLabels, findModel, getCostWarning } from "./office-util";
+import { EffortLabels, findModel, formatAgo, getCostWarning, getModelErrors } from "./office-util";
 
 export const AccentButton =
     "bg-accent/80 text-primary rounded hover:bg-accent transition-colors cursor-pointer px-3 py-1.5 text-sm font-medium disabled:opacity-50 disabled:cursor-default";
@@ -120,5 +120,181 @@ export const Portrait = ({ look, className }: { look: string; className?: string
             className={cn("shrink-0 rounded [image-rendering:pixelated]", className)}
             aria-hidden
         />
+    );
+};
+
+export const FindModels = ({ model }: { model: OfficeViewModel }) => {
+    const models = jotai.useAtomValue(model.modelsAtom);
+    const finding = jotai.useAtomValue(model.findingModelsAtom);
+    const requestError = jotai.useAtomValue(model.modelsErrorAtom);
+    const error = isBlank(requestError) ? getModelErrors(models) : tMessage(requestError);
+    return (
+        <div className="ml-auto flex min-w-0 items-center gap-2 text-xs text-muted">
+            {!isBlank(error) ? (
+                <span className="truncate text-warning" title={error}>
+                    {error}
+                </span>
+            ) : (
+                models?.updatedts > 0 && (
+                    <span className="truncate">{t("Models updated {0}", formatAgo(models.updatedts))}</span>
+                )
+            )}
+            <button
+                type="button"
+                className={cn(PlainButton, "shrink-0 px-2 py-0.5 text-xs text-secondary")}
+                title={t("Ask the installed programs which models your accounts can use. Uses no tokens.")}
+                disabled={finding}
+                onClick={() => fireAndForget(() => model.findModels())}
+            >
+                {t(finding ? "Finding models…" : "Find models")}
+            </button>
+        </div>
+    );
+};
+
+// An empty field means no limit, which is 0 for the office.
+export const LimitInput = ({ value, onChange }: { value: number; onChange: (value: number) => void }) => {
+    const [text, setText] = React.useState(value > 0 ? String(value) : "");
+    const shown = (parseFloat(text) || 0) === (value || 0) ? text : value > 0 ? String(value) : "";
+    return (
+        <input
+            type="number"
+            min={0}
+            step="any"
+            className={InputClass}
+            placeholder={t("No limit")}
+            value={shown}
+            onChange={(e) => {
+                setText(e.target.value);
+                onChange(e.target.valueAsNumber || 0);
+            }}
+        />
+    );
+};
+
+const MaxActiveAgents = 8;
+
+export const ActivePicker = ({
+    value,
+    onChange,
+    auto,
+}: {
+    value: number;
+    onChange: (value: number) => void;
+    auto?: number;
+}) => (
+    <select
+        className={cn(InputClass, "w-auto cursor-pointer")}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+    >
+        {auto != null && <option value={0}>{t("Automatic ({0} on this computer)", auto)}</option>}
+        {Array.from({ length: MaxActiveAgents }, (_, i) => (
+            <option key={i} value={i + 1}>
+                {i + 1}
+            </option>
+        ))}
+    </select>
+);
+
+export const LinkButton = "cursor-pointer text-sm text-accent-300 hover:underline disabled:opacity-50";
+export const CardClass = "rounded-xl border border-border bg-white/3";
+
+export type MenuChoice = { key: string; label: string; hint?: string };
+
+// A small button that shows what is chosen, and opens the choices with what each one means.
+export const ChoiceMenu = ({
+    label,
+    value,
+    shown,
+    choices,
+    alignRight,
+    buttonClass,
+    children,
+    onChoose,
+}: {
+    label: string;
+    value: string;
+    // when what is chosen isn't one of the choices
+    shown?: string;
+    choices: MenuChoice[];
+    alignRight?: boolean;
+    buttonClass?: string;
+    children?: React.ReactNode;
+    onChoose: (key: string) => void;
+}) => {
+    const [open, setOpen] = React.useState(false);
+    const boxRef = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+        if (!open) {
+            return;
+        }
+        const onPointerDown = (e: PointerEvent) => {
+            if (!boxRef.current?.contains(e.target as Node)) {
+                setOpen(false);
+            }
+        };
+        document.addEventListener("pointerdown", onPointerDown, true);
+        return () => document.removeEventListener("pointerdown", onPointerDown, true);
+    }, [open]);
+    const current = choices.find((item) => item.key === value)?.label ?? shown ?? "";
+    return (
+        <div
+            ref={boxRef}
+            className="relative min-w-0"
+            onKeyDown={(e) => {
+                if (e.key === "Escape" && open) {
+                    e.stopPropagation();
+                    setOpen(false);
+                }
+            }}
+        >
+            <button
+                type="button"
+                className={cn(
+                    "flex max-w-full cursor-pointer flex-col rounded-lg px-2.5 py-1 text-left hover:bg-hover",
+                    open && "bg-hover",
+                    buttonClass
+                )}
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+            >
+                <span className="text-xs text-muted">{label}</span>
+                <span className="flex max-w-full items-center gap-1.5 text-sm">
+                    <span className="truncate">{current}</span>
+                    <i className="fa-solid fa-chevron-down text-[9px] text-secondary" aria-hidden />
+                </span>
+            </button>
+            {open && (
+                <div
+                    className={cn(
+                        "absolute top-full z-20 mt-1 flex max-h-96 w-76 flex-col gap-0.5 overflow-y-auto rounded-xl border border-border bg-modalbg p-1.5 shadow-2xl",
+                        alignRight ? "right-0" : "left-0"
+                    )}
+                    role="group"
+                    aria-label={label}
+                >
+                    {choices.map((item) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            className={cn(
+                                "flex cursor-pointer flex-col rounded-lg px-2.5 py-1.5 text-left hover:bg-hover",
+                                item.key === value && "bg-accent/20"
+                            )}
+                            aria-pressed={item.key === value}
+                            onClick={() => {
+                                setOpen(false);
+                                onChoose(item.key);
+                            }}
+                        >
+                            <span className="text-sm">{item.label}</span>
+                            {!isBlank(item.hint) && <span className="text-xs text-muted">{item.hint}</span>}
+                        </button>
+                    ))}
+                    {children}
+                </div>
+            )}
+        </div>
     );
 };

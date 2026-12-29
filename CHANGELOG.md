@@ -4,10 +4,20 @@ Each `## [version]` section becomes the notes of the GitHub release for that tag
 
 ## [Unreleased]
 
+- Office: a new lobby with three tabs, Home, Team and Project, and a living office. The windows follow the clock of your computer, with clouds, sun, moon and stars, and each office has its own furniture and plants.
+- Office: 24 more avatars, and a builder to put one together by its parts, for people, robots, cats, foxes and aliens.
+- Office: offices for any kind of work, from a ready-made model or from scratch. Every office has a main agent, who can create others when the goal needs them, within your limits. You can also ask to confirm each one.
+- Office: start in any folder, even an empty one or one without commits. At the end, bring the work to your folder, open a pull request or keep the branch. Nothing is sent before you click.
+- Office: several goals at once in the same project, a queue, and goals that come from GitHub issues.
+- Office: projects on a server over SSH. The agents work on this computer, and the project's commands run on the server.
+- Office: agents can't read `.env` files or push. The project's commands use the passwords, and the agents see the output without them. Only the main agent can ask for a change in a `.env`, and you type the values.
+- Office: rules, notes and a map of the project's documents stay in a `.office` folder of the project. The team keeps the documents up to date, and only you approve new rules.
+- Office: extra tools for each agent, such as Figma and a browser, and other tools that you add.
+- Office: tests that already failed before the goal no longer block the delivery, stopped agents and login screens reach you, and "Free up space" in the lobby removes copies that you don't need anymore.
 - Office: ClaudIA (CEO - Product Owner - Planner) runs the office and is the only one who speaks with you. She suggests who else each goal needs, and you confirm or change it. Each card says who is always there, who comes if needed and who she decides about, and you can block anyone you don't want called.
 - Office: the tech lead can have up to two more developers and the frontend designer building at the same time, each on a separate copy of the project. The plan shows who does what. The project manager only joins when three or more build at once.
 - Office: every goal ends with a complete report: what was done, how to try it, the decisions the team made and what was left out, next to the tests, cost and time. ClaudIA stays to answer your questions.
-- Office: only the tech lead can use subagents, and agents write to each other in short English to save tokens.
+- Office: only the main agent and the tech lead can use subagents, and agents write to each other in short English to save tokens.
 - Office: the reviewer answers each acceptance criterion with its evidence, and can't approve while one isn't met. You see the list before approving the delivery, with what couldn't be checked.
 - Office: before you approve, the office itself points out possible passwords, deleted or skipped tests, files that run on their own, changed dependencies and large files. This uses no tokens.
 - Office: every profile has clearer working rules, such as reproducing a bug before fixing it and confirming a problem before reporting it.

@@ -13,11 +13,12 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
-import { CustomLooks } from "./characters";
+import { getReadyLooks } from "./avatar";
 import { OfficeView } from "./office";
 import {
     applyPreset,
     getMainAgent,
+    getProjectName,
     makeIssueGoal,
     makeRemoteDir,
     splitRemoteDir,
@@ -35,6 +36,10 @@ const SaveOfficeDebounceMs = 800;
 export type OfficeTab = "room" | "terminals" | "work";
 
 export type OfficePanel = "" | "new" | "settings";
+
+export type LobbyTab = "home" | "team" | "project";
+
+export type EditorTab = "look" | "profile";
 
 export type ChatTab = "you" | "team";
 
@@ -106,6 +111,8 @@ export class OfficeViewModel implements ViewModel {
     >;
     // what is open under the list of offices
     officePanelAtom: jotai.PrimitiveAtom<OfficePanel> = jotai.atom<OfficePanel>("");
+    lobbyTabAtom: jotai.PrimitiveAtom<LobbyTab> = jotai.atom<LobbyTab>("home");
+    editorTabAtom: jotai.PrimitiveAtom<EditorTab> = jotai.atom<EditorTab>("profile");
     editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     // null while the list is closed
     issuesAtom: jotai.PrimitiveAtom<OfficeIssue[]> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeIssue[]>;
@@ -199,6 +206,11 @@ export class OfficeViewModel implements ViewModel {
 
     getRunDir(run: OfficeRun): string {
         return isBlank(run.remote) ? run.dir : run.remote;
+    }
+
+    getProjectName(): string {
+        const info = globalStore.get(this.infoAtom);
+        return isBlank(info?.root) ? "" : getProjectName(info.root, info.remote);
     }
 
     isOnServer(): boolean {
@@ -365,11 +377,24 @@ export class OfficeViewModel implements ViewModel {
         this.updateForm({ office: globalStore.get(this.infoAtom).offices.find((item) => item.id === officeId) });
     }
 
-    addOffice(office: Omit<OfficeSetup, "id" | "kind">) {
+    addOffice(office: Omit<OfficeSetup, "id" | "kind">, id: string = crypto.randomUUID()) {
         this.saveOffice();
         this.closeEditor();
         globalStore.set(this.officePanelAtom, "");
-        this.setOffice({ ...office, id: crypto.randomUUID(), kind: "own" });
+        this.setOffice({ about: "", ...office, id, kind: "own" });
+        globalStore.set(this.lobbyTabAtom, "home");
+    }
+
+    // The team and its habits come along, and what each project remembers stays there.
+    copyOffice(office: OfficeSetup) {
+        const ids = new Map(office.team.map((agent) => [agent.id, `custom-${crypto.randomUUID()}`]));
+        this.addOffice({
+            name: t("{0} (copy)", office.name),
+            about: office.about,
+            coreid: ids.get(office.coreid),
+            newagents: office.newagents,
+            team: office.team.map((agent) => ({ ...agent, id: ids.get(agent.id) })),
+        });
     }
 
     confirmDeleteOffice(office: OfficeSetup) {
@@ -406,10 +431,10 @@ export class OfficeViewModel implements ViewModel {
         return globalStore.get(this.infoAtom)?.profiles?.find((item) => item.role === "planner")?.models;
     }
 
-    makeAgent(changes: Partial<OfficeAgent>, index: number): OfficeAgent {
-        const looks = Object.keys(CustomLooks);
+    makeAgent(changes: Partial<OfficeAgent>, index: number, id = `custom-${crypto.randomUUID()}`): OfficeAgent {
+        const looks = getReadyLooks();
         return {
-            id: `custom-${crypto.randomUUID()}`,
+            id,
             role: "custom",
             name: "",
             look: looks[index % looks.length],
@@ -435,12 +460,13 @@ export class OfficeViewModel implements ViewModel {
 
     addAgent() {
         const { team } = globalStore.get(this.formAtom).office;
+        const look = getReadyLooks().find((item) => !team.some((agent) => agent.look === item));
         const agent = this.makeAgent(
-            { name: t("New agent"), title: t("Specialist"), moments: ["review"] },
+            { name: t("New agent"), title: t("Specialist"), moments: ["review"], ...(look != null && { look }) },
             team.length
         );
         this.setOffice({ team: [...team, agent] });
-        globalStore.set(this.editedAgentAtom, agent.id);
+        this.editAgent(agent.id, "look");
     }
 
     setTools(tools: OfficeExtraTool[]) {
@@ -468,6 +494,16 @@ export class OfficeViewModel implements ViewModel {
                     })
                 ),
         });
+    }
+
+    editAgent(agentId: string, tab: EditorTab = "profile") {
+        globalStore.set(this.editorTabAtom, tab);
+        globalStore.set(this.editedAgentAtom, agentId);
+    }
+
+    openLobbyTab(tab: LobbyTab) {
+        globalStore.set(this.officePanelAtom, "");
+        globalStore.set(this.lobbyTabAtom, tab);
     }
 
     closeEditor() {
