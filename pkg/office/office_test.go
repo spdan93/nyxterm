@@ -30,7 +30,11 @@ func TestMain(m *testing.M) {
 
 func makeTestRepo(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
+	// the office keeps the real path, and the temporary folder of Windows and macOS can be another name for it
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
