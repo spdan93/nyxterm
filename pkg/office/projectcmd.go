@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/spdan93/nyxterm/pkg/office/officeguard"
 	"github.com/spdan93/nyxterm/pkg/panichandler"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
@@ -42,7 +43,8 @@ var projectScriptRe = regexp.MustCompile(`^(?:(?:npm|pnpm|yarn|bun) (?:run [\w:.
 	`(?:mvn|\./mvnw|gradle|\./gradlew) [\w:.-]+|php artisan [\w:.-]+|python3? manage\.py [\w.-]+|(?:bin/)?rails [\w:.-]+|mix [\w:.-]+|composer run [\w:.-]+)(?: [\w./:=@,-]+)*$`)
 
 func isOwnCommand(run *wshrpc.OfficeRun, command string) bool {
-	return command == run.TestCmd || command == run.SetupCmd || (run.Plan != nil && run.TestCmd != "" && command == run.Plan.SetupCmd) || slices.Contains(run.Commands, command)
+	return command == run.TestCmd || command == run.SetupCmd || (run.Plan != nil && run.TestCmd != "" && command == run.Plan.SetupCmd) || slices.Contains(run.Commands, command) ||
+		slices.Contains(run.Checks, command) || isProof(run, command)
 }
 
 func (rs *runState) getCommand(agentId string) *projectCommand {
@@ -118,7 +120,7 @@ func (rs *runState) allowCommand(run *wshrpc.OfficeRun, agentId string, args too
 	if turn == nil || turn.Waiting || (run.Interrupted != "" && turn.Task != wshrpc.OfficeTask_Chat) {
 		return "", nil, fmt.Errorf("it isn't your turn, so nothing was run. Call get_task to see if there is work for you")
 	}
-	if getQuestion(run, agentId) != nil {
+	if isAsking(run, agentId) {
 		return "", nil, fmt.Errorf("you are waiting for the user's answer, so nothing was run. End your turn")
 	}
 	command := strings.TrimSpace(args.Command)
@@ -140,7 +142,7 @@ func (rs *runState) allowCommand(run *wshrpc.OfficeRun, agentId string, args too
 	if turn.Task != wshrpc.OfficeTask_Stage {
 		return "", nil, fmt.Errorf("the user didn't allow this command, and you can only ask for it during your part of the work")
 	}
-	run.Questions = append(run.Questions, &wshrpc.OfficeQuestion{AgentId: agentId, Command: command, Text: firstLine(args.Reason, 300)})
+	run.Questions = append(run.Questions, &wshrpc.OfficeQuestion{Id: uuid.NewString(), AgentId: agentId, Command: command, Text: firstLine(args.Reason, 300)})
 	getAgent(run, agentId).Status = wshrpc.OfficeAgentStatus_NeedsYou
 	addLog(run, fromOffice, "", fmt.Sprintf("%s asks to run a command: %s", getAgent(run, agentId).Name, command))
 	return "The user has to allow this command first. End your turn now; the answer arrives here as a new message.", rs.settle(run), nil

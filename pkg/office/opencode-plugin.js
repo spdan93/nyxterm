@@ -10,12 +10,15 @@ import { join } from "node:path";
 
 const HookTimeoutMs = 10000;
 const LongRetryMs = 60000;
+const PermissionPollMs = 1000;
 
-export const OfficePlugin = async () => {
+export const OfficePlugin = async ({ client }) => {
     let session = null;
     let failed = false;
     let queue = Promise.resolve();
     const counted = new Set();
+    const asked = new Set();
+    let serverNames = [];
 
     const runWsh = (args, input) =>
         new Promise((resolve) => {
@@ -69,6 +72,30 @@ export const OfficePlugin = async () => {
         failed = true;
         send(["hook", "failed"], { error: message });
     };
+    const hook = async (event, input) => {
+        const output = await runWsh(["hook", event, "--plain"], input);
+        return output.trim();
+    };
+    // the terminal shows the question too, and the first answer counts
+    const askPermission = async ({ id, sessionID, permission, patterns, metadata }) => {
+        asked.add(id);
+        const toolInput = metadata != null && Object.keys(metadata).length > 0 ? metadata : { patterns };
+        let answer = await hook("permission", { tool_name: permission, tool_input: toolInput });
+        const questionId = answer;
+        while (asked.has(id) && answer !== "" && !["allow", "allowall", "deny"].includes(answer)) {
+            await new Promise((resolve) => setTimeout(resolve, PermissionPollMs));
+            const next = await hook("permissionwait", { id: questionId });
+            answer = next === "wait" ? questionId : next;
+        }
+        if (!asked.has(id) || answer === "") {
+            return;
+        }
+        const response = { allow: "once", allowall: "always", deny: "reject" }[answer];
+        await client.postSessionIdPermissionsPermissionId({
+            path: { id: sessionID, permissionID: id },
+            body: { response },
+        });
+    };
     const isHelper = (id) => session != null && id !== session;
 
     const handlers = {
@@ -105,8 +132,13 @@ export const OfficePlugin = async () => {
             }
             fail(error?.data?.message ?? error?.name ?? "");
         },
-        "permission.asked": () => send(["hook", "permission"]),
-        "permission.replied": () => send(["hook", "working"]),
+        "permission.asked": (info) => {
+            askPermission(info).catch(() => {});
+        },
+        "permission.replied": ({ requestID, permissionID }) => {
+            asked.delete(requestID ?? permissionID);
+            send(["hook", "permissiondone"]);
+        },
         "message.updated": ({ info }) => countMessage(info),
     };
 
@@ -114,8 +146,11 @@ export const OfficePlugin = async () => {
         config: async (config) => {
             config.permission = Office.permission;
             for (const [name, server] of Object.entries(config.mcp ?? {})) {
-                server.enabled = name === "office";
+                if (Office.noServers.includes(name)) {
+                    server.enabled = false;
+                }
             }
+            serverNames = Object.keys(config.mcp ?? {}).filter((name) => name !== "office");
         },
         "chat.message": async ({ sessionID }) => {
             // the first message is always for the agent, since subagents only start from it
@@ -130,6 +165,13 @@ export const OfficePlugin = async () => {
             if (tool === "bash") {
                 // not in the queue, because it doesn't talk to the office
                 const answer = await runWsh(["guard"], { tool_input: { command: args?.command } });
+                if (answer.trim() !== "") {
+                    throw new Error(JSON.parse(answer).hookSpecificOutput.permissionDecisionReason);
+                }
+                return;
+            }
+            if (serverNames.some((name) => tool.startsWith(`${name}_`))) {
+                const answer = await runWsh(["guard"], { tool_name: `mcp__${tool}`, tool_input: args ?? {} });
                 if (answer.trim() !== "") {
                     throw new Error(JSON.parse(answer).hookSpecificOutput.permissionDecisionReason);
                 }

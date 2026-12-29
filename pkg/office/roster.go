@@ -329,7 +329,7 @@ func cleanAgent(agent *wshrpc.OfficeAgent) (*wshrpc.OfficeAgent, error) {
 	}
 	rtn := &wshrpc.OfficeAgent{
 		Id: agent.Role, Role: agent.Role, Name: firstLine(agent.Name, 24), Engine: agent.Engine,
-		Model: resolveModel(agent.Engine, agent.Model), Effort: agent.Effort, Persona: persona, Presence: agent.Presence, Skills: agent.Skills, Tools: cleanToolIds(agent.Tools),
+		Model: resolveModel(agent.Engine, agent.Model), Effort: agent.Effort, Persona: persona, Presence: agent.Presence, NoSkills: agent.NoSkills, NoServers: cleanServerNames(agent.NoServers), Skills: cleanSkillNames(agent.Skills), Tools: cleanToolIds(agent.Tools),
 		Status: wshrpc.OfficeAgentStatus_Offline,
 	}
 	if lookRe.MatchString(agent.Look) {

@@ -53,6 +53,7 @@ type diagnostics struct {
 	AutoPlan    bool                             `json:"autoplan"`
 	AutoChange  bool                             `json:"autochange"`
 	OldFailures string                           `json:"oldfailures,omitempty"`
+	Path        string                           `json:"path,omitempty"`
 	Tests       []string                         `json:"tests,omitempty"`
 	Turns       []*wshrpc.OfficeTurn             `json:"turns,omitempty"`
 	Team        []*diagnosticAgent               `json:"team"`
@@ -76,7 +77,7 @@ func makeDiagnostics(run *wshrpc.OfficeRun, programs map[string]*wshrpc.OfficePr
 	rtn := &diagnostics{
 		Created: time.Now().Format(time.RFC3339), App: wavebase.WaveVersion, System: runtime.GOOS + "/" + runtime.GOARCH, Programs: programs,
 		Format: run.Version, Stage: run.Stage, Interrupted: hidePrivate(firstLine(run.Interrupted, 300)), Blocked: hidePrivate(firstLine(run.Blocked, 300)),
-		Attempt: run.Attempt, Retests: run.Retests, ActiveMs: run.ActiveMs, Autonomous: run.Autonomous, AutoPlan: run.AutoPlan, AutoChange: run.AutoChange, OldFailures: run.OldFailures,
+		Attempt: run.Attempt, Retests: run.Retests, ActiveMs: run.ActiveMs, Autonomous: run.Autonomous, AutoPlan: run.AutoPlan, AutoChange: run.AutoChange, OldFailures: run.OldFailures, Path: run.Path,
 	}
 	for _, turn := range run.Turns {
 		item := *turn

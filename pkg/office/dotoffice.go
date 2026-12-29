@@ -329,7 +329,7 @@ func listMemory(dir string) []*wshrpc.OfficeMemoryFile {
 func makeMemory(ctx context.Context, project *projectFolder) *wshrpc.OfficeMemory {
 	root := project.root
 	saved := loadProject(root)
-	rtn := &wshrpc.OfficeMemory{Rules: readRules(root), Files: listMemory(root), Docs: listDocs(root), Local: saved.Local, Deliveries: len(listDot(root, deliveriesPath))}
+	rtn := &wshrpc.OfficeMemory{Rules: readRules(root), Files: listMemory(root), Docs: listDocs(root), Local: saved.Local, Deliveries: len(listDot(root, deliveriesPath)), Catalog: makeCatalog(root, saved)}
 	rtn.RulesHash = hashRules(rtn.Rules)
 	switch {
 	case rtn.RulesHash == "" || rtn.RulesHash == saved.RulesHash:
@@ -386,6 +386,19 @@ func SaveMemory(ctx context.Context, data wshrpc.CommandOfficeSaveMemoryData) (*
 			}
 		}
 		if err := setRemoteLocal(ctx, project.root, *data.Local); err != nil {
+			return nil, err
+		}
+	}
+	if len(data.Servers) > 0 || data.OwnConfig != nil {
+		if _, err := updateProject(project.root, func(saved *projectMemory) error {
+			for name, isAllowed := range data.Servers {
+				saved.allowServer(project.root, name, isAllowed)
+			}
+			if data.OwnConfig != nil {
+				saved.OwnConfig = *data.OwnConfig
+			}
+			return nil
+		}); err != nil {
 			return nil, err
 		}
 	}

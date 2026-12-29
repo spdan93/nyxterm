@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
@@ -45,7 +46,7 @@ func (rs *runState) changePlan(run *wshrpc.OfficeRun, agentId string, args toolA
 	if !canChangePlan(run) {
 		return "", nil, fmt.Errorf("the plan can only change while the work is being done")
 	}
-	question := &wshrpc.OfficeQuestion{AgentId: agentId, Change: cutText(args.Change, maxPlanChangeLen), Text: cutText(args.Reason, maxPlanChangeLen)}
+	question := &wshrpc.OfficeQuestion{Id: uuid.NewString(), AgentId: agentId, Change: cutText(args.Change, maxPlanChangeLen), Text: cutText(args.Reason, maxPlanChangeLen)}
 	if question.Change == "" || question.Text == "" {
 		return "", nil, fmt.Errorf("change and reason are required")
 	}

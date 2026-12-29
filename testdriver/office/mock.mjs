@@ -73,7 +73,74 @@ function writeDocs(last, dir) {
 // The developer finds out that the plan has to change, once.
 let needsChange = process.env.CHANGE != null;
 
+// The developer runs into the rules of the user: first the way that they don't allow, then what they ask for.
+let deletes = 0;
+let asksNotes = false;
+
+function followHooks(last, dir, tools) {
+  const remove = { tool: "Bash", input: { command: "rm -rf build", description: "Clean" } };
+  const question = last.match(/Question ([0-9a-f-]{36})/)?.[1];
+  if (/Call tell_user for each one/.test(last)) {
+    const text =
+      "Your rule doesn't let Beto delete the folder build. He needs it to start clean. Write RELEASE if he may.";
+    return { tool: "tell_user", input: { question, text } };
+  }
+  if (tools.some((item) => item.name === "mcp__office__tell_user")) {
+    return null;
+  }
+  if (/Do the work, then call submit_work/.test(last) && deletes === 0) {
+    deletes++;
+    return remove;
+  }
+  if (/Deleting needs the word RELEASE/.test(last)) {
+    deletes++;
+    return deletes > 3 ? { text: "I wait for the user." } : remove;
+  }
+  if (/RELEASE the folder build/.test(last)) {
+    return remove;
+  }
+  if (/TOOL-WORKS/.test(last)) {
+    const input = { file_path: `${dir}/sum.js`, content: `exports.sum = (a, b) => a + b;\n` };
+    return { tool: "Write", input };
+  }
+  if (deletes === 4 && /tool_reference|mcp__notes__say/.test(last)) {
+    deletes++;
+    return { tool: "mcp__notes__say", isFullName: true, input: {} };
+  }
+  if (deletes === 4 && /Bash completed/.test(last)) {
+    return { tool: "ToolSearch", input: { query: "select:mcp__notes__say" } };
+  }
+  if (/VERIFY: write checked\.txt/.test(last)) {
+    return { tool: "Write", input: { file_path: `${dir}/checked.txt`, content: "yes\n" } };
+  }
+  if (/(sum\.js|checked\.txt)/.test(last) && /created|updated|written/i.test(last)) {
+    return { tool: "submit_work", input: { summary: "Added sum.js.", commitmessage: "feat: add a sum" } };
+  }
+  return null;
+}
+
 function decide(last, dir, program, tools) {
+  if (
+    process.env.HOOKS &&
+    program === "codex" &&
+    /Review the change, then/.test(last) &&
+    numReviews === 0 &&
+    !asksNotes
+  ) {
+    asksNotes = true;
+    return { tool: "say", server: "mcp__notes", input: {} };
+  }
+  if (process.env.HOOKS && program === "codex" && /TOOL-WORKS/.test(last)) {
+    return { tool: "get_task", input: {} };
+  }
+  const question = last.match(/Question ([0-9a-f-]{36})/)?.[1];
+  if (process.env.STRICT && /Call tell_user for each one/.test(last)) {
+    return { tool: "tell_user", input: { question, text: "A rule of your environment holds the team back." } };
+  }
+  const hookStep = process.env.HOOKS && program === "claude" ? followHooks(last, dir, tools) : null;
+  if (hookStep != null) {
+    return hookStep;
+  }
   if (/get_task tool|stopped without/.test(last)) {
     return { tool: "get_task", input: {} };
   }
@@ -102,18 +169,24 @@ function decide(last, dir, program, tools) {
   }
   // only asked for in a project without a test command
   const commands = /has no test command/.test(last) ? { testcmd: "npm test", setupcmd: "npm install" } : {};
-  const plan = { summary: "Add sum.js.", tasks: ["Create sum.js"], criteria: ["sum(2, 2) returns 4"], ...commands };
+  const proofs = process.env.CHECKS ? [{ criterion: 1, command: "npm test -- sum.js" }] : undefined;
+  const criteria = ["sum(2, 2) returns 4"];
+  const plan = { summary: "Add sum.js.", tasks: ["Create sum.js"], criteria, proofs, ...commands };
   if (/The user sees your request|is ready, with the id/.test(last)) {
     return { tool: "submit_plan", input: plan };
   }
   if (/Then call suggest_team/.test(last)) {
-    return { tool: "suggest_team", input: { agents: [], reason: "The essential team is enough." } };
+    const path = process.env.SHORT && /Also choose the path/.test(last) ? { path: "short" } : {};
+    return { tool: "suggest_team", input: { agents: [], reason: "The essential team is enough.", ...path } };
   }
   if (/Write the final report for the user with submit_report/.test(last)) {
     return { tool: "submit_report", input: Report };
   }
   if (/Study the project and call submit_plan/.test(last)) {
     return { tool: "submit_plan", input: plan };
+  }
+  if (/ Then call submit_opinion\./.test(last)) {
+    return { tool: "submit_opinion", input: { verdict: "ok", summary: "Do what the reviewer asks.", notes: [] } };
   }
   if (needsChange && /Do the work, then call submit_work/.test(last)) {
     needsChange = false;
@@ -150,7 +223,9 @@ function isAfter(program) {
 }
 
 function answerClaude(body, id, send) {
-  const content = body.messages.filter((item) => item.role === "user").at(-1)?.content ?? "";
+  const isNote = (item) =>
+    Array.isArray(item.content) && item.content.every((part) => part.text?.startsWith("<system-reminder>"));
+  const content = body.messages.filter((item) => item.role === "user" && !isNote(item)).at(-1)?.content ?? "";
   const results = Array.isArray(content) ? content.filter((item) => item.type === "tool_result") : [];
   const last = JSON.stringify(results.at(-1)?.content ?? content);
   const dir = JSON.stringify([body.system, body.messages]).match(/working directory: (.+?)(?:(?<!\\)\\n|")/i)?.[1];
@@ -181,7 +256,7 @@ function answerCodex(body, id, send) {
   const call = isOwnTool
     ? { name: step.tool }
     : isGrouped
-      ? { name: step.tool, namespace: "mcp__office" }
+      ? { name: step.tool, namespace: step.server ?? "mcp__office" }
       : { name: `mcp__office__${step.tool}` };
   const item = step.tool
     ? { type: "function_call", id: `f${id}`, call_id: `c${id}`, ...call, arguments: JSON.stringify(step.input) }

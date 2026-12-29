@@ -6,6 +6,7 @@ import { cn, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import { AvatarStudio } from "./office-avatar";
+import { AgentEnvironment } from "./office-catalog";
 import type { EditorTab, OfficeViewModel } from "./office-model";
 import { AccentButton, EffortPicker, Field, InputClass, ModelPicker, PlainButton } from "./office-parts";
 import { getAgentTemplates } from "./office-templates";
@@ -225,17 +226,7 @@ const ProfileFields = ({
                 />
             </Field>
             <AgentTools model={model} agent={agent} />
-            {agent.engine !== "codex" && (
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        className="cursor-pointer"
-                        checked={agent.skills ?? false}
-                        onChange={(e) => model.changeDraft({ skills: e.target.checked })}
-                    />
-                    {t("Can use the skills installed on this computer. Uses more tokens.")}
-                </label>
-            )}
+            <AgentEnvironment model={model} agent={agent} />
             {!isCustom && !isOriginal && (
                 <button
                     type="button"

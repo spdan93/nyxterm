@@ -63,6 +63,9 @@ func hasNothingToDo(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
 // specialistsFor returns who still has to be heard at a moment. Whoever already agreed isn't called again after a
 // correction.
 func specialistsFor(run *wshrpc.OfficeRun, moment string) []string {
+	if isShort(run) {
+		return nil
+	}
 	var rtn []string
 	for _, agent := range run.Team {
 		if agent.Dismissed || !slices.Contains(agentMoments(agent), moment) || hasNothingToDo(run, agent) {

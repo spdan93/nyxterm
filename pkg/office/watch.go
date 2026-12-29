@@ -40,6 +40,8 @@ func watchAgents() {
 				rs.updateMeter(procs)
 				rs.checkProgress()
 				rs.checkConcern(time.Now())
+				rs.checkCodexAsks()
+				rs.dropLeftAsks()
 				rs.startFree()
 			}
 			for _, blockId := range rs.watchedBlocks() {

@@ -277,7 +277,7 @@ func (rs *runState) leaveOwnChanges(ctx context.Context) error {
 	if len(conflicts) > 0 {
 		return fmt.Errorf("the work builds on changes of yours that have no commit yet, in %s. Commit them, put the work on top of them and try again", shortList(conflicts))
 	}
-	commit, err := commitTree(ctx, run.Dir, tree, firstLine(run.Goal, 72), run.BaseHead)
+	commit, err := commitTree(ctx, run.Dir, tree, getCommitText(run), run.BaseHead)
 	if err != nil {
 		return err
 	}

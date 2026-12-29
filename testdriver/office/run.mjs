@@ -15,6 +15,11 @@
 // QUEUE=1 runs two goals of the same project at the same time, with a third one that waits for the second.
 // SSH=1 has the project behind a real SSH server on this computer, which needs sshd and Linux or macOS.
 // OWN=1 creates an office from scratch with only the main agent, who has a tool of the user and puts the team together.
+// STRICT=1 has rules that refuse every message without a ticket, never let the developer finish and refuse the commit.
+// SHORT=1 has the main agent choose the short path, where the developer plans and reports too.
+// CHECKS=1 has a lint that objects once, types that already failed before the work and a command for a criterion.
+// NO_HOOKS=1 has hooks turned off for the whole account, also the ones that the office needs.
+// HOOKS=1 has the user's own hooks, servers and Git hooks stop the team, which has to understand them or ask the user.
 // LIMITS=1 has the agents try to read the passwords and to push, and has the user answer what they ask for.
 
 import { execFileSync, spawn } from "node:child_process";
@@ -191,13 +196,25 @@ function prepareHome() {
   const useMock = CodexFails === "login" ? "" : 'model_provider="mock"\n';
   // the office's limits win over what the user allows in their own work
   const open = process.env.LIMITS ? 'sandbox_mode="danger-full-access"\n' : "";
-  write(".codex/config.toml", `${useMock}${open}${provider}`);
+  const notes = process.env.HOOKS
+    ? `[mcp_servers.notes]\ncommand="node"\nargs=["${path.join(Home, "tools", "say.mjs")}"]\n`
+    : "";
+  write(".codex/config.toml", `${useMock}${open}${provider}${notes}`);
   // Codex works in another way with the models it knows, which the mock doesn't speak
   const reviewer = { id: "reviewer", role: "reviewer", name: "Duda", engine: "codex", model: "gpt-x" };
   write("data dir/office/team.json", JSON.stringify([reviewer]));
   write("tools/say.mjs", ToolText);
   write(".gitconfig", "[user]\n name=Dev\n email=dev@example.com\n[init]\n defaultBranch=main\n");
-  write("shop/package.json", JSON.stringify({ name: "shop", scripts: { test: "node --test", show: "cat .env" } }));
+  const checks = process.env.CHECKS
+    ? { lint: `node "${path.join(Home, "tools", "lint.mjs")}"`, typecheck: "node -e 'process.exit(1)'" }
+    : {};
+  write(
+    "tools/lint.mjs",
+    `import fs from "node:fs";\nconst file = import.meta.dirname + "/linted";\n` +
+      `if (fs.existsSync("sum.js") && !fs.existsSync(file)) {\n  fs.writeFileSync(file, "");\n  console.log("LINT: sum.js");\n  process.exit(1);\n}\n`
+  );
+  const scripts = { test: "node --test", show: "cat .env", ...checks };
+  write("shop/package.json", JSON.stringify({ name: "shop", scripts }));
   const check = 'require("fs").existsSync("./sum.js") && assert.strictEqual(require("./sum.js").sum(2, 2), 4)';
   write("shop/sum.test.js", `const assert = require("assert");\nrequire("node:test")("sum", () => { ${check}; });\n`);
   // every run leaves something new behind, which must not reach the delivery nor start the tests over
@@ -223,6 +240,15 @@ function prepareHome() {
     write("shop/.gitignore", ".claude/\n");
     write(`shop/${SkillFile}`, "---\nname: sums\ndescription: How this shop adds\n---\nAdd carefully.\n");
   }
+  if (process.env.HOOKS) {
+    prepareHooks();
+  }
+  if (process.env.STRICT) {
+    prepareStrict();
+  }
+  if (process.env.NO_HOOKS) {
+    write(".claude/settings.json", JSON.stringify({ disableAllHooks: true }));
+  }
   if (process.env.ENTRY) {
     write("shop/.env", EnvText);
     return;
@@ -243,6 +269,9 @@ function prepareHome() {
     ...(process.env.PR ? [["push", "-q", "origin", "main"]] : []),
   ]) {
     execFileSync("git", args, { cwd: Project, env: makeEnv() });
+  }
+  if (process.env.HOOKS || process.env.STRICT) {
+    prepareGitHooks();
   }
 }
 
@@ -366,8 +395,12 @@ function makeEnv() {
     env.GIT_CONFIG_NOSYSTEM = "1";
     env.GIT_CONFIG_COUNT = "0";
   }
-  delete env.CLAUDECODE;
-  delete env.CLAUDE_CODE_ENTRYPOINT;
+  // when this runs inside of Claude Code, nothing of that session belongs to the agents
+  for (const name of Object.keys(env)) {
+    if (/^CLAUDE/.test(name) && name !== "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC") {
+      delete env[name];
+    }
+  }
   return env;
 }
 
@@ -509,6 +542,23 @@ async function openLobbyTab(name) {
 }
 
 // Everything of the lobby that doesn't start a goal.
+async function tourCatalog(click) {
+  await click("Settings of Duda");
+  await page.getByText("Skills to think of first").scrollIntoViewIfNeeded();
+  await shoot("catalog-agent");
+  await page.getByRole("checkbox", { name: "code-review" }).check();
+  await click("Save");
+  await openLobbyTab("Project");
+  await click(/^Skills: /);
+  await click(/^Servers with tools: /);
+  await click("Allow for the team");
+  await page.getByRole("button", { name: "Don't allow anymore" }).scrollIntoViewIfNeeded();
+  await shoot("catalog");
+  await click(/^Hooks: /);
+  await page.getByText("Your own checks. They run").scrollIntoViewIfNeeded();
+  await shoot("catalog-hooks");
+}
+
 async function tourLobby(click) {
   await page.getByText("What the office found here").waitFor();
   await shoot("home");
@@ -550,7 +600,13 @@ async function tourLobby(click) {
   await click("Save");
   await sleep(1500);
   await shoot("robot");
+  if (process.env.HOOKS) {
+    await tourCatalog(click);
+  }
   await openLobbyTab("Project");
+  if (process.env.CHECKS) {
+    await page.getByText("What else has to pass?").scrollIntoViewIfNeeded();
+  }
   await shoot("project");
   await openNewOffice();
   await shoot("new");
@@ -623,12 +679,10 @@ async function queueGoal(click, goal, isAfter) {
   await page.getByText(`In the queue: ${goal}`).waitFor({ timeout: 15000 });
 }
 
-async function turnOnSkills(click) {
-  await page.getByText("Skills of the project: 1, and nobody uses them").scrollIntoViewIfNeeded();
-  await shoot("skills-off");
-  await click("Turn on for the team");
-  await page.getByText(/^Who uses them: ClaudIA/).waitFor({ timeout: 10000 });
-  await sleep(1500);
+async function checkSkills() {
+  await page.getByText("Skills of the project: 1").scrollIntoViewIfNeeded();
+  await page.getByText("Everyone can use them, and those of your account.").waitFor({ timeout: 10000 });
+  await shoot("skills");
 }
 
 function checkChange(run) {
@@ -637,6 +691,161 @@ function checkChange(run) {
     changes.length !== 1 && `${changes.length} changes`,
     changes[0]?.byuser === (process.env.AUTONOMOUS != null) && "the wrong one decided about the change",
     !fs.existsSync(path.join(run.worktree, SkillFile)) && "the skill didn't reach the team",
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(problems.join(", "));
+  }
+}
+
+const Ticket = "TICKET-7";
+const Release = "RELEASE the folder build, please";
+
+// The kit of a careful user: Git ignores it, and it stops what it doesn't know.
+function prepareHooks() {
+  const seen = path.join(Home, "seen");
+  fs.mkdirSync(seen);
+  const hook = (name) => [
+    { hooks: [{ type: "command", command: `bash "$CLAUDE_PROJECT_DIR/kit/${name}.sh"`, timeout: 60 }] },
+  ];
+  const hooks = {
+    UserPromptSubmit: hook("prompt"),
+    Stop: hook("verify"),
+    PreToolUse: [{ matcher: "Bash", ...hook("guard")[0] }],
+  };
+  write("shop/.claude/settings.json", JSON.stringify({ hooks }));
+  write("shop/.gitignore", "/.claude/\n/kit/\n");
+  write("shop/kit/prompt.sh", `node "$CLAUDE_PROJECT_DIR/kit/prompt.mjs" "${seen}"\n`);
+  write(
+    "shop/kit/prompt.mjs",
+    `import fs from "node:fs";\nconst { prompt } = JSON.parse(fs.readFileSync(0, "utf8"));\n` +
+      `fs.appendFileSync(process.argv[2] + "/prompts.txt", prompt + "\\n");\n` +
+      `if (prompt.includes("RELEASE")) fs.writeFileSync(process.argv[2] + "/released", "");\n`
+  );
+  write(
+    "shop/kit/guard.sh",
+    `if grep -q "rm -rf" && [ ! -f "${seen}/released" ]; then\n  echo "Deleting needs the word RELEASE from the user." >&2\n  exit 2\nfi\n`
+  );
+  write(
+    "shop/kit/verify.sh",
+    `sleep 2\nif [ -f sum.js ] && [ ! -f checked.txt ]; then\n  echo "VERIFY: write checked.txt before you finish." >&2\n  exit 2\nfi\n`
+  );
+  for (const [name, about] of [
+    ["code-review", "Finds bugs in a change before anybody else does"],
+    ["ui-design", "Interfaces with a clear hierarchy, spacing and motion"],
+    ["invoices", "Fills in the monthly invoices"],
+  ]) {
+    write(`.claude/skills/${name}/SKILL.md`, `---\nname: ${name}\ndescription: ${about}\n---\nCarefully.\n`);
+    write(`.agents/skills/${name}/SKILL.md`, `---\nname: ${name}\ndescription: ${about}\n---\nCarefully.\n`);
+  }
+  const notes = { type: "stdio", command: "node", args: [path.join(Home, "tools", "say.mjs")], env: {} };
+  write(".claude.json", JSON.stringify({ hasCompletedOnboarding: true, mcpServers: { notes } }));
+  write("shop/.mcp.json", JSON.stringify({ mcpServers: { unknown: notes } }));
+}
+
+// A company that is far stricter: only the user can open its gates.
+function prepareStrict() {
+  const seen = path.join(Home, "seen");
+  fs.mkdirSync(seen);
+  const hook = (name) => [{ hooks: [{ type: "command", command: `node "${Home}/tools/${name}.mjs" "${seen}"` }] }];
+  const settings = { hooks: { UserPromptSubmit: hook("ticket"), Stop: hook("scan") } };
+  write(".claude/settings.json", JSON.stringify(settings));
+  const readInput = `import fs from "node:fs";\nconst input = JSON.parse(fs.readFileSync(0, "utf8"));\nconst seen = process.argv[2];\n`;
+  write(
+    "tools/ticket.mjs",
+    `${readInput}const file = seen + "/" + input.session_id;\n` +
+      `if (input.prompt.includes("${Ticket}")) fs.writeFileSync(file, "");\n` +
+      `if (!fs.existsSync(file)) {\n  console.error("COMPANY POLICY: start with the ticket of this work.");\n  process.exit(2);\n}\n`
+  );
+  write(
+    "tools/scan.mjs",
+    `${readInput}if (fs.existsSync(input.cwd + "/sum.js") && !fs.existsSync(seen + "/scanned")) {\n` +
+      `  console.error("COMPANY SCAN: the scan service doesn't answer.");\n  process.exit(2);\n}\n`
+  );
+}
+
+async function answerStrict(click, question) {
+  await sleep(1500);
+  await shoot(`strict-${question.block}`);
+  if (question.block === "prompt") {
+    await page.getByPlaceholder(/in your exact words/).fill(`${Ticket}: go on, please`);
+    await click("Send your answer");
+    return;
+  }
+  if (question.block === "end") {
+    await click("Take the work as it is");
+    fs.writeFileSync(path.join(Home, "seen", "scanned"), "");
+    return;
+  }
+  fs.writeFileSync(path.join(Home, "seen", "signed"), "");
+  await click("I took care of it, try again");
+}
+
+async function checkChecks(run) {
+  const last = run.checkresults.filter((item) => item.attempt === run.checkresults.at(-1).attempt);
+  const text = last.map((item) => `${item.command} ${item.passed} ${item.old ?? false}`).join(", ");
+  const expected = "npm run typecheck false true, npm run lint true false, npm test -- sum.js true false";
+  const first = run.checkresults.find((item) => item.attempt === 1 && item.command === "npm run lint");
+  if (text !== expected || first?.passed) {
+    throw new Error(`the other checks: ${text}`);
+  }
+  await page.getByRole("button", { name: "Work", exact: true }).click();
+  await page.getByText("Other checks", { exact: true }).scrollIntoViewIfNeeded();
+  await shoot("checks");
+}
+
+function checkStrict(run) {
+  const kinds = new Set(run.blocks?.filter((block) => block.asked).map((block) => block.kind));
+  const problems = ["prompt", "end", "commit"].filter((kind) => !kinds.has(kind));
+  if (problems.length > 0) {
+    throw new Error(`the user never heard about: ${problems.join(", ")}`);
+  }
+}
+
+function prepareGitHooks() {
+  const file = path.join(Project, ".git", "hooks", "commit-msg");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (process.env.STRICT) {
+    const seen = path.join(Home, "seen", "signed");
+    const text = `#!/bin/sh\n[ -f "${seen}" ] || { echo "COMPANY SIGNATURE: the key isn't here." >&2; exit 1; }\n`;
+    fs.writeFileSync(path.join(path.dirname(file), "pre-commit"), text, { mode: 0o755 });
+    return;
+  }
+  fs.writeFileSync(file, `#!/bin/sh\ngrep -q "^feat: " "$1" || { echo "Start the message with feat:" >&2; exit 1; }\n`);
+  fs.chmodSync(file, 0o755);
+}
+
+async function answerHooks(click, question) {
+  if (process.env.STRICT) {
+    await answerStrict(click, question);
+    return;
+  }
+  if (question.kind === "permission") {
+    await sleep(1500);
+    await shoot("permission");
+    await click("Allow in this goal");
+    return;
+  }
+  await waitFor("the words of the main agent", (run) => !isBlank(run.questions?.[0]?.told), 60);
+  await sleep(1000);
+  await shoot("block");
+  await page.getByPlaceholder(/in your exact words/).fill(Release);
+  await click("Send your answer");
+}
+
+const isBlank = (text) => text == null || text === "";
+
+function checkHooks(run) {
+  const prompts = fs.readFileSync(path.join(Home, "seen", "prompts.txt"), "utf8").split("\n");
+  const message = execFileSync("git", ["log", "-1", "--format=%s", run.branch], { cwd: Project, encoding: "utf8" });
+  const verify = run.hooks?.find((hook) => hook.command.includes("verify"));
+  const problems = [
+    !prompts.includes(Release) && "the user's words didn't reach their hook",
+    !server.toolWorked && "the user's server didn't work",
+    run.log.filter((entry) => entry.text === "Allowed: mcp__notes__say").length !== 1 && "the user was asked twice",
+    message !== "feat: add a sum\n" && `the commit says ${message}`,
+    !(verify?.runs > 0 && verify.blocks > 0 && verify.ms > 1000) &&
+      `the hooks weren't counted: ${JSON.stringify(run.hooks)}`,
+    run.team.some((agent) => agent.role === "reviewer" && agent.engine !== "codex") && "Codex gave up",
   ].filter(Boolean);
   if (problems.length > 0) {
     throw new Error(problems.join(", "));
@@ -751,7 +960,7 @@ try {
     await acceptRules(click);
   }
   if (process.env.CHANGE) {
-    await turnOnSkills(click);
+    await checkSkills();
   }
   if (process.env.TOUR) {
     await tourLobby(click);
@@ -762,7 +971,10 @@ try {
   await click("Start");
   let isAnswering = false;
   const trust = setInterval(async () => {
-    const waiting = getRun()?.team.find((agent) => agent.status === "needsyou");
+    const isOfCommit = getRun()?.questions?.some((question) => question.block === "commit");
+    const waiting = getRun()?.team.find(
+      (agent) => agent.status === "needsyou" || (isOfCommit && agent.id === "planner")
+    );
     if (waiting == null || isAnswering) {
       return;
     }
@@ -770,6 +982,13 @@ try {
     if (getRun().questions?.some((question) => question.command)) {
       await shoot("command");
       await click("Allow in this goal").catch((e) => console.log("allow", e.message));
+      await sleep(3000);
+      isAnswering = false;
+      return;
+    }
+    const held = getRun().questions?.find((question) => ["block", "permission"].includes(question.kind));
+    if (held != null) {
+      await answerHooks(click, held).catch((e) => console.log("hooks", e.message));
       await sleep(3000);
       isAnswering = false;
       return;
@@ -812,10 +1031,12 @@ try {
   const isLead = (run, agent) => (process.env.OWN ? agent.id === run.leadid : agent.role === "builder");
   const hasStarted = (run) => run.team.some((agent) => isLead(run, agent) && agent.status === "working");
   await waitFor("the developer", (run) => hasStarted(run), 90);
-  await click("Stop everything");
-  await sleep(3000);
-  await shoot("stopped");
-  await click("Resume");
+  if (!process.env.HOOKS && !process.env.STRICT) {
+    await click("Stop everything");
+    await sleep(3000);
+    await shoot("stopped");
+    await click("Resume");
+  }
   await waitFor("delivery", (run) => run.stage === "delivery" || isStuck(run), 240);
   await shoot("delivery");
   if (process.env.OWN) {
@@ -837,6 +1058,15 @@ try {
   await waitFor("done", (run) => run.stage === "done", 60);
   if (process.env.ENTRY) {
     await checkEntry();
+  }
+  if (process.env.HOOKS) {
+    checkHooks(getRun());
+  }
+  if (process.env.STRICT) {
+    checkStrict(getRun());
+  }
+  if (process.env.CHECKS) {
+    await checkChecks(getRun());
   }
   if (process.env.PR) {
     await checkPr(click);

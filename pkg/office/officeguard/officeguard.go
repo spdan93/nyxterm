@@ -53,6 +53,26 @@ func CheckPublish(command string) string {
 	return ""
 }
 
+// what a tool of an MCP server is called when it does what only the user does. Reading and commenting stay possible.
+var publishToolRe = regexp.MustCompile(`(?i)(^|_)(push(_files|_branch|_to_remote)?|git_push|create_or_update_file|delete_file|create_commit|merge_(pull_request|merge_request|branch)|` +
+	`create_(release|repository|pull_request|merge_request)|(publish|deploy)(_[a-z_]+)?|delete_(repository|branch))$`)
+var camelRe = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+// CheckTool returns why an agent may not use a tool of an MCP server, or an empty string. The input is its JSON.
+func CheckTool(tool string, input string) string {
+	parts := strings.Split(tool, "__")
+	name := camelRe.ReplaceAllString(strings.ReplaceAll(parts[len(parts)-1], "-", "_"), "${1}_${2}")
+	if publishToolRe.MatchString(name) {
+		return PublishReason
+	}
+	for _, word := range strings.FieldsFunc(input, func(r rune) bool { return strings.ContainsRune(nameEnds, r) }) {
+		if strings.HasPrefix(word, ".") && IsEnvFile(strings.TrimRight(word, ".")) {
+			return EnvReason
+		}
+	}
+	return ""
+}
+
 // CheckCommand returns why an agent may not run a command itself, or an empty string.
 func CheckCommand(command string) string {
 	for _, word := range strings.FieldsFunc(command, func(r rune) bool { return strings.ContainsRune(nameEnds, r) }) {

@@ -52,6 +52,8 @@ export type OfficeForm = {
     goal: string;
     testcmd: string;
     setupcmd: string;
+    // besides the tests
+    checks: string[];
     rules: string;
     myrules: string;
     office: OfficeSetup;
@@ -62,6 +64,8 @@ export type OfficeForm = {
     maxactive: number;
     fallback: string;
     oldfailures: string;
+    // short or full, and empty for the main agent to choose
+    path: string;
     issue: OfficeIssue;
     // waits for the result of the goal before it, when it goes into the queue
     afterlast: boolean;
@@ -97,6 +101,7 @@ export class OfficeViewModel implements ViewModel {
         goal: "",
         testcmd: "",
         setupcmd: "",
+        checks: [],
         rules: "",
         myrules: "",
         office: null,
@@ -105,6 +110,7 @@ export class OfficeViewModel implements ViewModel {
         maxactive: 0,
         fallback: "",
         oldfailures: "",
+        path: "",
         issue: null,
         afterlast: false,
     });
@@ -290,6 +296,11 @@ export class OfficeViewModel implements ViewModel {
         this.updateForm({ [key]: value });
     }
 
+    setChecks(checks: string[]) {
+        this.editedTexts.add("checks");
+        this.updateForm({ checks });
+    }
+
     acceptRules(accepted: boolean) {
         const { memory } = globalStore.get(this.infoAtom);
         globalStore.set(this.acceptedRulesAtom, accepted ? memory.ruleshash : "");
@@ -351,9 +362,7 @@ export class OfficeViewModel implements ViewModel {
     allowSkills() {
         const { office } = globalStore.get(this.formAtom);
         this.setOffice({
-            team: office.team.map((agent) =>
-                agent.engine === "codex" || agent.presence === "never" ? agent : { ...agent, skills: true }
-            ),
+            team: office.team.map((agent) => ({ ...agent, noskills: false })),
         });
     }
 
@@ -629,6 +638,7 @@ export class OfficeViewModel implements ViewModel {
             oldfailures: isLoaded ? form.oldfailures : (info.oldfailures ?? ""),
             testcmd: this.editedTexts.has("testcmd") ? form.testcmd : (info.testcmd ?? ""),
             setupcmd: this.editedTexts.has("setupcmd") ? form.setupcmd : (info.setupcmd ?? ""),
+            checks: this.editedTexts.has("checks") ? form.checks : (info.checks ?? []),
             rules: this.editedTexts.has("rules") ? form.rules : (info.rules ?? ""),
             myrules: this.editedTexts.has("myrules") ? form.myrules : (info.myrules ?? ""),
         });
@@ -676,7 +686,7 @@ export class OfficeViewModel implements ViewModel {
                 const run = await this.sendGoal(globalStore.get(this.formAtom), false);
                 globalStore.set(this.tabAtom, "room");
                 this.setRun(run);
-                this.updateForm({ goal: "", ...AskEverything, issue: null });
+                this.updateForm({ goal: "", ...AskEverything, path: "", issue: null });
                 this.editedTexts.clear();
                 this.closeEditor();
             })
@@ -689,7 +699,7 @@ export class OfficeViewModel implements ViewModel {
         fireAndForget(() =>
             this.runBusy(async () => {
                 const run = await this.sendGoal(globalStore.get(this.formAtom), true);
-                this.updateForm({ goal: "", issue: null });
+                this.updateForm({ goal: "", path: "", issue: null });
                 globalStore.set(this.noticeAtom, t("In the queue: {0}", run.goal.split("\n")[0]));
             })
         );

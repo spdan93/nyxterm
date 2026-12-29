@@ -62,6 +62,7 @@ type agentRuntime struct {
 	relaunch  bool // resuming needs a new terminal, because this one stopped reacting
 
 	turnTs       int64 // ms, when the current turn was handed over
+	promptTs     int64 // ms, when the last message was typed
 	outputStart  int64 // where the current turn starts in the terminal's output, or -1 for "from now on"
 	outputTs     int64
 	quietChecks  int
@@ -74,6 +75,17 @@ type agentRuntime struct {
 
 	helpers      map[string]bool // subagents at work
 	helperStarts []time.Time     // subagents that were allowed and didn't start yet
+
+	startSession string            // the id of the conversation, when the office chose it
+	hooked       bool              // the office's hooks work in this program, and not only its tools
+	reports      bool              // the program tells when its turn ends, so what it hands in can wait for that
+	endingTs     int64             // ms, when it said that it is done, while the user's own checks still run
+	words        string            // of the user, to type once the program can read them
+	stuckText    bool              // a hook refused the last message, which is still in the program's input
+	holds        int               // how often the user's checks sent the agent back in this turn
+	askStart     int64             // up to where the terminal was read for questions of the program
+	polls        map[string]int64  // ms, when the program last asked for the answer, by question
+	permissions  map[string]string // answers of the user that the program didn't get yet, by question
 }
 
 // effect is slow work started by a state change. It runs after the lock is released, and epoch tells it which
@@ -449,7 +461,7 @@ func addLog(run *wshrpc.OfficeRun, from string, kind string, text string) {
 	run.Log = append(run.Log, &wshrpc.OfficeLogEntry{Ts: time.Now().UnixMilli(), From: from, Kind: kind, Text: text})
 	if agent := getAgent(run, from); agent != nil {
 		agent.Says = firstLine(text, 140)
-		run.Log[len(run.Log)-1].Internal = !isMain(run, from)
+		run.Log[len(run.Log)-1].Internal = !speaksToUser(run, from)
 	}
 }
 
@@ -528,7 +540,8 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	if project.isRepo {
 		rtn.Branch, _ = gitLine(ctx, project.root, "symbolic-ref", "--short", "-q", "HEAD")
 	}
-	rtn.TestCmd, rtn.SetupCmd = guessCommands(project.dir)
+	found := findCommands(project.dir)
+	rtn.TestCmd, rtn.SetupCmd, rtn.Checks, rtn.Found = found.test, found.setup, found.defaults(), found.checks
 	saved := loadProject(rtn.Root)
 	rtn.Rules = saved.Rules
 	rtn.MyRules = prefs.Rules
@@ -538,6 +551,9 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	}
 	if saved.TestCmd != nil {
 		rtn.TestCmd = *saved.TestCmd
+	}
+	if saved.Checks != nil {
+		rtn.Checks = *saved.Checks
 	}
 	if saved.SetupCmd != nil {
 		rtn.SetupCmd = *saved.SetupCmd
@@ -622,6 +638,9 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err != nil {
 		return nil, err
 	}
+	if err := checkPath(data.Path); err != nil {
+		return nil, err
+	}
 	project, err := rememberStart(info.Root, folder.dir, data)
 	if err != nil {
 		return nil, err
@@ -635,9 +654,9 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	runId := uuid.NewString()
 	now := time.Now().UnixMilli()
 	run := &wshrpc.OfficeRun{
-		Version: runVersion, RunId: runId, BlockId: data.BlockId, TabId: data.TabId, OldFailures: data.OldFailures,
+		Version: runVersion, RunId: runId, BlockId: data.BlockId, TabId: data.TabId, OldFailures: data.OldFailures, Path: data.Path,
 		Dir: info.Root, Remote: info.Remote, SubDir: filepath.ToSlash(subDir), Goal: goal, Issue: issue, Rules: project.Rules, MyRules: myRules, ProjectRules: projectRules,
-		TestCmd: strings.TrimSpace(data.TestCmd), SetupCmd: strings.TrimSpace(data.SetupCmd),
+		TestCmd: strings.TrimSpace(data.TestCmd), SetupCmd: strings.TrimSpace(data.SetupCmd), Checks: cleanCommands(data.Checks),
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Branch:     fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch,
@@ -645,6 +664,10 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
+	run.Servers, run.OwnConfig = allowedServers(run.Dir, project), project.OwnConfig
+	if isShort(run) && !canShorten(run) {
+		run.Path = wshrpc.OfficePath_Full
+	}
 	if data.Queue {
 		if data.AfterLast {
 			run.AfterId = mgr.findLast(run.Dir)

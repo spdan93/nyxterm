@@ -946,4 +946,54 @@ export const OfficeServerTexts: Texts = {
     "{0} changed the plan: {1}": { pt: "{0} mudou o plano: {1}", es: "{0} cambió el plan: {1}" },
     "Plan change approved: {0}": { pt: "Mudança no plano aprovada: {0}", es: "Cambio del plan aprobado: {0}" },
     "Plan change refused: {0}": { pt: "Mudança no plano recusada: {0}", es: "Cambio del plan rechazado: {0}" },
+    "The work of {0} can't be used yet: {1}": {
+        pt: "O trabalho de {0} ainda não pode ser usado: {1}",
+        es: "El trabajo de {0} aún no se puede usar: {1}",
+    },
+    "Your own rules stopped a step of {0}: {1}": {
+        pt: "Suas próprias regras barraram um passo de {0}: {1}",
+        es: "Tus propias reglas detuvieron un paso de {0}: {1}",
+    },
+    "{0} couldn't start: {1}": { pt: "{0} não conseguiu começar: {1}", es: "{0} no pudo empezar: {1}" },
+    "I took care of it. Try again.": { pt: "Já resolvi. Tente de novo.", es: "Ya lo resolví. Inténtalo de nuevo." },
+    "Go on without it.": { pt: "Siga sem isso.", es: "Sigue sin eso." },
+    "Take the work as it is.": { pt: "Aceite o trabalho como está.", es: "Acepta el trabajo como está." },
+    "The {0} hook of the project refuses the commit: {1}": {
+        pt: "O hook {0} do projeto recusa o commit: {1}",
+        es: "El hook {0} del proyecto rechaza el commit: {1}",
+    },
+    "The project's own hooks refuse the commit": {
+        pt: "Os hooks do próprio projeto recusam o commit",
+        es: "Los hooks del propio proyecto rechazan el commit",
+    },
+    "`{0}` already fails before any change, so the reviewer compares it.": {
+        pt: "`{0}` já falha antes de qualquer mudança, então quem revisa compara.",
+        es: "`{0}` ya falla antes de cualquier cambio, así que quien revisa lo compara.",
+    },
+    "The other checks of the project failed (round {0} of {1}).": {
+        pt: "As outras conferências do projeto falharam (rodada {0} de {1}).",
+        es: "Las otras verificaciones del proyecto fallaron (ronda {0} de {1}).",
+    },
+    "The other checks still fail": {
+        pt: "As outras conferências continuam falhando",
+        es: "Las otras verificaciones siguen fallando",
+    },
+    "The other checks passed too.": {
+        pt: "As outras conferências também passaram.",
+        es: "Las otras verificaciones también pasaron.",
+    },
+    "Short path: {0} plans, does and reports this goal.": {
+        pt: "Caminho curto: {0} planeja, faz e relata este objetivo.",
+        es: "Camino corto: {0} planifica, hace e informa este objetivo.",
+    },
+    "this team has no short path for this goal": {
+        pt: "esta equipe não tem caminho curto para este objetivo",
+        es: "este equipo no tiene un camino corto para este objetivo",
+    },
+    "unknown path {0}": { pt: "caminho desconhecido {0}", es: "camino desconocido {0}" },
+    "Use the whole team for this goal.": {
+        pt: "Usar a equipe completa neste objetivo.",
+        es: "Usar el equipo completo en este objetivo.",
+    },
+    "Take the short path.": { pt: "Seguir pelo caminho curto.", es: "Seguir por el camino corto." },
 };

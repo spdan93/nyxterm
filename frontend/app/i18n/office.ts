@@ -301,10 +301,6 @@ export const OfficeTexts: Texts = {
         pt: "O que sabe, o que olha primeiro e como fala",
         es: "Qué sabe, qué mira primero y cómo habla",
     },
-    "Can use the skills installed on this computer. Uses more tokens.": {
-        pt: "Pode usar as skills instaladas neste computador. Gasta mais tokens.",
-        es: "Puede usar las skills instaladas en este ordenador. Gasta más tokens.",
-    },
     Close: { pt: "Fechar", es: "Cerrar" },
     "Restore original": { pt: "Restaurar original", es: "Restaurar original" },
     "Delete agent": { pt: "Excluir agente", es: "Eliminar agente" },
@@ -1539,15 +1535,6 @@ export const OfficeTexts: Texts = {
             es: "{0} llama a los demás cuando el objetivo los necesita. Tú confirmas antes de que vengan, salvo que dejes empezar el trabajo sin tu ok.",
         },
     "Skills of the project: {0}": { pt: "Skills do projeto: {0}", es: "Skills del proyecto: {0}" },
-    "Who uses them: {0}": { pt: "Quem usa: {0}", es: "Quién las usa: {0}" },
-    "Skills of the project: {0}, and nobody uses them": {
-        pt: "Skills do projeto: {0}, e ninguém usa",
-        es: "Skills del proyecto: {0}, y nadie las usa",
-    },
-    "They are off for each agent, because they use more tokens.": {
-        pt: "Elas vêm desligadas em cada agente, porque gastam mais tokens.",
-        es: "Vienen apagadas en cada agente, porque gastan más tokens.",
-    },
     "Turn on for the team": { pt: "Ligar para a equipe", es: "Activar para el equipo" },
     "What the office found here": { pt: "O que o Office encontrou aqui", es: "Lo que el Office encontró aquí" },
     "Tests that run before and after the work": {
@@ -1601,5 +1588,183 @@ export const OfficeTexts: Texts = {
     "The team asks to run a command": {
         pt: "A equipe pede para rodar um comando",
         es: "El equipo pide ejecutar un comando",
+    },
+    "One of your own rules doesn't let {0} do a step. {0} already tried to do what it asks for.": {
+        pt: "Uma regra sua não deixa {0} fazer um passo. {0} já tentou fazer o que ela pede.",
+        es: "Una regla tuya no deja que {0} haga un paso. {0} ya intentó hacer lo que pide.",
+    },
+    "One of your own checks keeps sending {0} back before the work counts as done.": {
+        pt: "Uma conferência sua continua mandando {0} de volta antes de o trabalho contar como pronto.",
+        es: "Una comprobación tuya sigue devolviendo a {0} antes de que el trabajo cuente como terminado.",
+    },
+    "One of your own rules refused the message that gives {0} the task.": {
+        pt: "Uma regra sua recusou a mensagem que passa a tarefa para {0}.",
+        es: "Una regla tuya rechazó el mensaje que le da la tarea a {0}.",
+    },
+    "A Git hook of the project refuses the commit of this work. Nobody here goes around it.": {
+        pt: "Um hook do Git do projeto recusa o commit deste trabalho. Ninguém aqui passa por cima dele.",
+        es: "Un hook de Git del proyecto rechaza el commit de este trabajo. Nadie aquí lo esquiva.",
+    },
+    "Go on without this step": { pt: "Seguir sem este passo", es: "Seguir sin este paso" },
+    "Take the work as it is": { pt: "Aceitar o trabalho como está", es: "Aceptar el trabajo como está" },
+    "What the team should do about it": { pt: "O que a equipe deve fazer", es: "Qué debe hacer el equipo" },
+    "Your answer. It reaches the agent in your exact words": {
+        pt: "Sua resposta. Ela chega ao agente com as suas palavras exatas",
+        es: "Tu respuesta. Llega al agente con tus palabras exactas",
+    },
+    "Send your answer": { pt: "Enviar resposta", es: "Enviar respuesta" },
+    "I took care of it, try again": { pt: "Já resolvi, tente de novo", es: "Ya lo resolví, inténtalo de nuevo" },
+    "{0} has a question in the terminal, and it can only be answered there.": {
+        pt: "{0} está com uma pergunta no terminal, e ela só pode ser respondida lá.",
+        es: "{0} tiene una pregunta en el terminal, y solo se puede responder allí.",
+    },
+    "{0} wants to use a tool that isn't allowed yet. The answer also works in the terminal.": {
+        pt: "{0} quer usar uma ferramenta que ainda não foi permitida. Você também pode responder no terminal.",
+        es: "{0} quiere usar una herramienta que aún no está permitida. También puedes responder en el terminal.",
+    },
+    "Open the terminal": { pt: "Abrir o terminal", es: "Abrir el terminal" },
+    "Allow once": { pt: "Permitir uma vez", es: "Permitir una vez" },
+    "Tool: {0}": { pt: "Ferramenta: {0}", es: "Herramienta: {0}" },
+    "Your rule: {0}": { pt: "Sua regra: {0}", es: "Tu regla: {0}" },
+    "Your own hooks in this goal": { pt: "Seus hooks neste objetivo", es: "Tus hooks en este objetivo" },
+    "ran {0} times, {1} s each": { pt: "rodou {0} vezes, {1} s cada", es: "se ejecutó {0} veces, {1} s cada una" },
+    "objected {0} times": { pt: "barrou {0} vezes", es: "objetó {0} veces" },
+    "Your own checks are running": {
+        pt: "Suas conferências estão rodando",
+        es: "Tus comprobaciones se están ejecutando",
+    },
+    "One of your rules stopped the team": { pt: "Uma regra sua parou a equipe", es: "Una regla tuya detuvo al equipo" },
+    "An agent asks for a permission": { pt: "Um agente pede uma permissão", es: "Un agente pide un permiso" },
+    "Uses the skills of your account and of the project": {
+        pt: "Usa as skills da sua conta e do projeto",
+        es: "Usa las skills de tu cuenta y del proyecto",
+    },
+    "Everyone can use them, and those of your account.": {
+        pt: "Todos podem usar essas e as da sua conta.",
+        es: "Todos pueden usar estas y las de tu cuenta.",
+    },
+    "Turned off for: {0}.": { pt: "Desligadas para: {0}.", es: "Desactivadas para: {0}." },
+    "Your account": { pt: "Sua conta", es: "Tu cuenta" },
+    "This project": { pt: "Este projeto", es: "Este proyecto" },
+    Plugin: { pt: "Plugin", es: "Plugin" },
+    "Your company": { pt: "Sua empresa", es: "Tu empresa" },
+    "Skills: {0}": { pt: "Skills: {0}", es: "Skills: {0}" },
+    "Instructions for a kind of work, which an agent opens when one fits.": {
+        pt: "Instruções para um tipo de trabalho, que o agente abre quando uma serve.",
+        es: "Instrucciones para un tipo de trabajo, que el agente abre cuando una sirve.",
+    },
+    "Servers with tools: {0}": { pt: "Servidores com ferramentas: {0}", es: "Servidores con herramientas: {0}" },
+    "Their tools ask you before the first use in a goal.": {
+        pt: "As ferramentas deles pedem o seu ok antes do primeiro uso em um objetivo.",
+        es: "Sus herramientas piden tu ok antes del primer uso en un objetivo.",
+    },
+    "Hooks: {0}": { pt: "Hooks: {0}", es: "Hooks: {0}" },
+    "Your own checks. They run for the team as they do for you, and what they stop comes to you.": {
+        pt: "As suas próprias verificações. Rodam para a equipe como rodam para você, e o que elas barram chega até você.",
+        es: "Tus propias verificaciones. Se ejecutan para el equipo como para ti, y lo que detienen llega a ti.",
+    },
+    "Allow for the team": { pt: "Liberar para a equipe", es: "Permitir para el equipo" },
+    "Don't allow anymore": { pt: "Não liberar mais", es: "Dejar de permitir" },
+    "It came with the project and runs on your computer, so it waits for your ok.": {
+        pt: "Veio com o projeto e roda no seu computador, então espera o seu ok.",
+        es: "Vino con el proyecto y se ejecuta en tu computadora, así que espera tu ok.",
+    },
+    "Only a person can call it, so the agents don't use it.": {
+        pt: "Só uma pessoa pode chamar, então os agentes não usam.",
+        es: "Solo una persona puede llamarla, así que los agentes no la usan.",
+    },
+    "something waits for your ok": { pt: "algo espera o seu ok", es: "algo espera tu ok" },
+    "What your programs bring to the team": {
+        pt: "O que os seus programas trazem para a equipe",
+        es: "Lo que tus programas traen al equipo",
+    },
+    "Every agent works with it, as you do in your own terminal. In the profile of an agent you can take a server away or point out skills.":
+        {
+            pt: "Todos os agentes trabalham com isto, como você no seu terminal. No perfil de um agente dá para tirar um servidor ou indicar skills.",
+            es: "Todos los agentes trabajan con esto, como tú en tu terminal. En el perfil de un agente puedes quitar un servidor o indicar skills.",
+        },
+    "The settings of Claude Code on this computer turn hooks off, or only allow those of your company. The office works without its own, and notices some things a little later.":
+        {
+            pt: "As configurações do Claude Code neste computador desligam os hooks, ou só aceitam os da sua empresa. O escritório funciona sem os dele e percebe algumas coisas um pouco mais tarde.",
+            es: "La configuración de Claude Code en esta computadora desactiva los hooks, o solo acepta los de tu empresa. La oficina funciona sin los suyos y nota algunas cosas un poco más tarde.",
+        },
+    "Let OpenCode use the settings that came with the project": {
+        pt: "Deixar o OpenCode usar as configurações que vieram com o projeto",
+        es: "Dejar que OpenCode use la configuración que vino con el proyecto",
+    },
+    "They can run code on your computer, so only turn it on for a project that you trust.": {
+        pt: "Elas podem rodar código no seu computador, então só ligue em um projeto em que você confia.",
+        es: "Puede ejecutar código en tu computadora, así que actívala solo en un proyecto en el que confíes.",
+    },
+    "Skills to think of first": { pt: "Skills para lembrar primeiro", es: "Skills para recordar primero" },
+    "These look right for the role. The agent can still use the others.": {
+        pt: "Estas parecem servir para o papel. O agente continua podendo usar as outras.",
+        es: "Estas parecen servir para el rol. El agente puede seguir usando las otras.",
+    },
+    "Show fewer": { pt: "Mostrar menos", es: "Mostrar menos" },
+    "Show all {0}": { pt: "Mostrar todas as {0}", es: "Mostrar las {0}" },
+    "Servers of your programs that this agent can use": {
+        pt: "Servidores dos seus programas que este agente pode usar",
+        es: "Servidores de tus programas que este agente puede usar",
+    },
+    types: { pt: "tipos", es: "tipos" },
+    "code style and common mistakes": {
+        pt: "estilo do código e erros comuns",
+        es: "estilo del código y errores comunes",
+    },
+    build: { pt: "build", es: "build" },
+    "What else has to pass?": { pt: "O que mais precisa passar?", es: "¿Qué más tiene que pasar?" },
+    "NyxTerm runs these after the tests of each round, without using tokens. One that already fails before the work doesn't stop the team, and the reviewer compares it.":
+        {
+            pt: "O NyxTerm roda estes comandos depois dos testes de cada rodada, sem gastar tokens. Um que já falha antes do trabalho não segura a equipe, e quem revisa compara.",
+            es: "NyxTerm ejecuta estos comandos después de las pruebas de cada ronda, sin gastar tokens. Uno que ya falla antes del trabajo no detiene al equipo, y quien revisa lo compara.",
+        },
+    "Another command": { pt: "Outro comando", es: "Otro comando" },
+    Add: { pt: "Adicionar", es: "Agregar" },
+    "failed, as before the work": { pt: "falhou, como antes do trabalho", es: "falló, como antes del trabajo" },
+    "criterion {0}": { pt: "critério {0}", es: "criterio {0}" },
+    "and 1 other check": { pt: "e mais 1 conferência", es: "y 1 verificación más" },
+    "and {0} other checks": { pt: "e mais {0} conferências", es: "y {0} verificaciones más" },
+    "Other checks": { pt: "Outras conferências", es: "Otras verificaciones" },
+    "{0} of {1} other checks pass": {
+        pt: "{0} de {1} outras conferências passam",
+        es: "{0} de {1} otras verificaciones pasan",
+    },
+    "The office runs the commands under the points after each round. They run as if you had typed them.": {
+        pt: "O escritório roda os comandos que estão embaixo dos pontos depois de cada rodada. Eles rodam como se você tivesse digitado.",
+        es: "La oficina ejecuta los comandos que están debajo de los puntos después de cada ronda. Se ejecutan como si los hubieras escrito tú.",
+    },
+    Path: { pt: "Caminho", es: "Camino" },
+    Full: { pt: "Completo", es: "Completo" },
+    "By the size of the goal": { pt: "Pelo tamanho do objetivo", es: "Según el tamaño del objetivo" },
+    "By the size of the goal. You can change it when the plan arrives.": {
+        pt: "Pelo tamanho do objetivo. Você pode trocar quando o plano chegar.",
+        es: "Según el tamaño del objetivo. Puedes cambiarlo cuando llegue el plan.",
+    },
+    "One agent plans, does and reports, and another one reviews. For small requests.": {
+        pt: "Um agente planeja, faz e relata, e outro revisa. Para pedidos pequenos.",
+        es: "Un agente planifica, hace e informa, y otro revisa. Para pedidos pequeños.",
+    },
+    "{0} plans with the specialists that the goal needs.": {
+        pt: "{0} planeja com os especialistas de que o objetivo precisa.",
+        es: "{0} planifica con los especialistas que el objetivo necesita.",
+    },
+    "One agent plans, does and reports. Another one reviews.": {
+        pt: "Um agente planeja, faz e relata. Outro revisa.",
+        es: "Un agente planifica, hace e informa. Otro revisa.",
+    },
+    "Short path": { pt: "Caminho curto", es: "Camino corto" },
+    "Use the whole team instead": { pt: "Usar a equipe completa", es: "Usar el equipo completo" },
+    "Approve and take the short path": {
+        pt: "Aprovar e seguir pelo caminho curto",
+        es: "Aprobar y seguir por el camino corto",
+    },
+    "{0} looks at the plan and calls who the goal needs.": {
+        pt: "{0} olha o plano e chama quem o objetivo precisar.",
+        es: "{0} mira el plan y llama a quien el objetivo necesite.",
+    },
+    "{0} does all of it, without the specialists or parallel work.": {
+        pt: "{0} faz tudo, sem os especialistas nem trabalho em paralelo.",
+        es: "{0} lo hace todo, sin los especialistas ni trabajo en paralelo.",
     },
 };

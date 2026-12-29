@@ -83,7 +83,7 @@ func canMake(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
 		return false
 	}
 	// someone who produces and also plans or gives opinions only gets the files when it is time to produce
-	return agent.Role == wshrpc.OfficeRole_Builder || run.Stage == wshrpc.OfficeStage_Building || run.Stage == wshrpc.OfficeStage_Merging
+	return (agent.Role == wshrpc.OfficeRole_Builder && !isShort(run)) || run.Stage == wshrpc.OfficeStage_Building || run.Stage == wshrpc.OfficeStage_Merging
 }
 
 func canTakePart(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
@@ -117,7 +117,7 @@ func partWorkers(run *wshrpc.OfficeRun) []*wshrpc.OfficeAgent {
 }
 
 func canSplit(run *wshrpc.OfficeRun) bool {
-	return run.MaxActive >= 2 && len(partWorkers(run)) > 0 && findPart(run, wshrpc.OfficePart_Accepted) == nil &&
+	return !isShort(run) && run.MaxActive >= 2 && len(partWorkers(run)) > 0 && findPart(run, wshrpc.OfficePart_Accepted) == nil &&
 		findPart(run, wshrpc.OfficePart_Merged) == nil
 }
 
@@ -321,25 +321,49 @@ func findBackendFiles(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.O
 	return rtn
 }
 
-func (rs *runState) submitWork(run *wshrpc.OfficeRun, agentId string, summary string, keep []string) (string, effect, error) {
+// checkWork returns what is still wrong with the files of an agent.
+func checkWork(run *wshrpc.OfficeRun, agentId string) error {
 	agent, part := getAgent(run, agentId), getPart(run, agentId)
 	if part != nil && agent.Role == wshrpc.OfficeRole_Designer {
 		if files := findBackendFiles(context.Background(), run, part); len(files) > 0 {
-			return "", nil, fmt.Errorf("you only change the frontend. Undo your changes in %s, and tell %s with send_note what is needed there",
+			return fmt.Errorf("you only change the frontend. Undo your changes in %s, and tell %s with send_note what is needed there",
 				strings.Join(files, ", "), getTechLead(run).Id)
 		}
 	}
 	if run.Stage == wshrpc.OfficeStage_Merging {
-		conflict := getConflict(run)
-		if files := findConflictMarks(run, conflict); len(files) > 0 {
-			return "", nil, fmt.Errorf("there are still conflict marks in %s", strings.Join(files, ", "))
-		}
-		if conflict != nil {
-			conflict.Solved = true
+		if files := findConflictMarks(run, getConflict(run)); len(files) > 0 {
+			return fmt.Errorf("there are still conflict marks in %s", strings.Join(files, ", "))
 		}
 	}
 	if files := findMarks(run, run.Unsolved); len(files) > 0 && part == nil {
-		return "", nil, fmt.Errorf("there are still conflict marks in %s", strings.Join(files, ", "))
+		return fmt.Errorf("there are still conflict marks in %s", strings.Join(files, ", "))
+	}
+	return nil
+}
+
+// submitWork leaves the work with the agent until its program ends the turn, because the user's own checks run then and
+// can still send it back to change something.
+func (rs *runState) submitWork(run *wshrpc.OfficeRun, agentId string, args toolArgs) (string, effect, error) {
+	if err := checkWork(run, agentId); err != nil {
+		return "", nil, err
+	}
+	if message := strings.TrimSpace(args.CommitMessage); message != "" {
+		run.CommitText = message
+	}
+	if rs.agents[agentId].reports && getAgent(run, agentId).Engine != wshrpc.OfficeEngine_OpenCode {
+		getTurn(run, agentId).Handed = &wshrpc.OfficeHanded{Summary: args.Summary, Keep: args.Keep}
+		return "Work received. The office takes it when your turn ends. If a check of the user's environment asks for something then, do it and call submit_work again." + endTurnNote, nil, nil
+	}
+	return rs.takeWork(run, agentId, args.Summary, args.Keep)
+}
+
+func (rs *runState) takeWork(run *wshrpc.OfficeRun, agentId string, summary string, keep []string) (string, effect, error) {
+	if err := checkWork(run, agentId); err != nil {
+		return "", nil, err
+	}
+	agent, part := getAgent(run, agentId), getPart(run, agentId)
+	if conflict := getConflict(run); conflict != nil && run.Stage == wshrpc.OfficeStage_Merging {
+		conflict.Solved = true
 	}
 	if part == nil {
 		run.Unsolved = nil

@@ -50,6 +50,7 @@ func TestOneProblemDoesNotStopTheOthers(t *testing.T) {
 	rs := makeTeamRun(t, wshrpc.OfficeRole_Architect, wshrpc.OfficeRole_Designer, wshrpc.OfficeRole_Coo)
 	rs.run.Fallback = wshrpc.OfficeFallback_Ask
 	rs.run.MaxActive = 2
+	rs.run.TellCalls = maxTellCalls
 	startGoal(rs)
 	rs.handleHook(rs.run, "architect", Hook_Failed, "no more credits")
 	if rs.run.Interrupted != "" || workingIds(rs.run) != "designer coo" {

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,8 +18,8 @@ import (
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
-// Many people keep the instructions and the skills of their agents out of Git. The team works on a copy of what Git
-// knows, so these are brought next to it. Git goes on ignoring them there, so they are never part of the delivery.
+// Many people keep the instructions, the skills and the rules of their agents out of Git. The team works on a copy of what
+// Git knows, so these are brought next to it. Git goes on ignoring them there, so they are never part of the delivery.
 
 const (
 	maxGuideFiles = 1000
@@ -27,12 +28,50 @@ const (
 
 var skillDirs = []string{".claude/skills", ".agents/skills"}
 
-// Settings and hooks aren't here on purpose: they run commands and change what an agent may do.
-var guidePaths = append([]string{"CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/rules"}, skillDirs...)
+// The hooks and settings of the user protect their project, so the agents work under them as in the user's own terminal.
+// Claude Code reads .claude/settings.local.json from the user's folder itself. A copy of it would run each hook twice.
+var guidePaths = append([]string{"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/rules", ".claude/settings.json", ".claude/hooks",
+	".claude/commands", ".claude/agents", ".claude/output-styles", ".mcp.json", ".codex", ".opencode", "opencode.json", "opencode.jsonc"}, skillDirs...)
+
+// a file in the command of a hook, with what stands for the project's folder
+var hookFileRe = regexp.MustCompile(`(?:\$\{?CLAUDE_PROJECT_DIR\}?"?/|\./|(?:^|[\s"'=]))((?:[\w.@-]+/)*[\w.@-]+\.\w+)`)
+
+// listHookFiles returns the scripts that the user's hooks name, which can be anywhere in the project. A script often uses
+// others next to it, so its folder comes along.
+func listHookFiles(root string) []string {
+	var commands []string
+	for _, file := range append(claudeSettingFiles(root), filepath.Join(root, ".codex", "hooks.json"), filepath.Join(codexHome(), "hooks.json")) {
+		var settings claudeSettings
+		readJson(file, &settings)
+		for _, groups := range settings.Hooks {
+			for _, group := range groups {
+				for _, hook := range group.Hooks {
+					commands = append(commands, strings.ReplaceAll(hook.Command, filepath.ToSlash(root)+"/", "./"))
+				}
+			}
+		}
+	}
+	var rtn []string
+	for _, command := range commands {
+		for _, match := range hookFileRe.FindAllStringSubmatch(command, -1) {
+			name := path.Clean(match[1])
+			if strings.HasPrefix(name, "..") || !fileExists(filepath.Join(root, filepath.FromSlash(name))) || strings.Contains(name, "node_modules/") {
+				continue
+			}
+			if dir := path.Dir(name); dir != "." {
+				name = dir
+			}
+			if !slices.Contains(rtn, name) {
+				rtn = append(rtn, name)
+			}
+		}
+	}
+	return rtn
+}
 
 // listGuides returns the ignored ones, by the path in guidePaths that they belong to.
-func listGuides(ctx context.Context, root string, subDir string) (map[string][]string, error) {
-	specs := slices.Clone(guidePaths)
+func listGuides(ctx context.Context, root string, subDir string, hookFiles []string) (map[string][]string, error) {
+	specs := append(slices.Clone(guidePaths), hookFiles...)
 	if subDir != "" && subDir != "." {
 		for _, name := range guidePaths {
 			specs = append(specs, path.Join(subDir, name))
@@ -68,7 +107,8 @@ func hasLinkedParent(root string, name string) bool {
 
 // placeGuides makes the ones in the copy the same as in the user's folder.
 func placeGuides(ctx context.Context, run *wshrpc.OfficeRun) error {
-	old, err := listGuides(ctx, run.Worktree, run.SubDir)
+	hookFiles := listHookFiles(run.Dir)
+	old, err := listGuides(ctx, run.Worktree, run.SubDir, hookFiles)
 	if err != nil {
 		return err
 	}
@@ -79,7 +119,7 @@ func placeGuides(ctx context.Context, run *wshrpc.OfficeRun) error {
 			}
 		}
 	}
-	guides, err := listGuides(ctx, run.Dir, run.SubDir)
+	guides, err := listGuides(ctx, run.Dir, run.SubDir, hookFiles)
 	if err != nil {
 		return err
 	}

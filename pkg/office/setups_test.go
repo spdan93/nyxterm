@@ -34,7 +34,7 @@ func makeOwnRun(t *testing.T, newAgents string, agents ...*wshrpc.OfficeAgent) *
 	rs.run.Bench, rs.run.Engines, rs.run.MaxActive = makeBench(setup.Team, engines), engines, 4
 	office := *setup
 	office.Team = nil
-	rs.run.Office = &office
+	rs.run.Office, rs.run.Path = &office, wshrpc.OfficePath_Full
 	rs = makeRunState(rs.run)
 	rs.enterStart(rs.run)
 	return rs

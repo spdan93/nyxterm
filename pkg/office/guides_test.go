@@ -29,21 +29,27 @@ func TestIgnoredSkillsReachTheTeamAndNotTheDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(exclude, []byte("/.claude/\n"), 0644); err != nil {
+	if err := os.WriteFile(exclude, []byte("/.claude/\n/kit/\n/notes/\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	write(rs.run.Dir, ".claude/skills/kit/SKILL.md", "kit")
 	write(rs.run.Dir, ".claude/skills/kit/.env", "KEY=1")
-	write(rs.run.Dir, ".claude/settings.json", "{}")
+	write(rs.run.Dir, ".claude/settings.json", `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/kit/verify.sh\""}]}]}}`)
+	write(rs.run.Dir, ".claude/settings.local.json", "{}")
+	write(rs.run.Dir, "kit/verify.sh", "exit 0")
+	write(rs.run.Dir, "kit/lib.sh", "true")
+	write(rs.run.Dir, "notes/mine.txt", "private")
 	write(rs.run.Worktree, ".claude/skills/old/SKILL.md", "of an earlier goal")
 	if _, err := fillCopy(ctx, rs.run); err != nil {
 		t.Fatal(err)
 	}
 	has := func(name string) bool { return fileExists(filepath.Join(rs.run.Worktree, filepath.FromSlash(name))) }
-	if !has(".claude/skills/kit/SKILL.md") {
-		t.Error("the skill isn't there")
+	for _, name := range []string{".claude/skills/kit/SKILL.md", ".claude/settings.json", "kit/verify.sh", "kit/lib.sh"} {
+		if !has(name) {
+			t.Errorf("%s isn't there", name)
+		}
 	}
-	for _, name := range []string{".claude/skills/kit/.env", ".claude/settings.json", ".claude/skills/old/SKILL.md"} {
+	for _, name := range []string{".claude/skills/kit/.env", ".claude/settings.local.json", "notes/mine.txt", ".claude/skills/old/SKILL.md"} {
 		if has(name) {
 			t.Errorf("%s is there", name)
 		}
@@ -53,7 +59,7 @@ func TestIgnoredSkillsReachTheTeamAndNotTheDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files, _ := gitLine(ctx, rs.run.Worktree, "show", "--name-only", "--format=", commit); strings.Contains(files, ".claude") {
+	if files, _ := gitLine(ctx, rs.run.Worktree, "show", "--name-only", "--format=", commit); strings.Contains(files, ".claude") || strings.Contains(files, "kit") {
 		t.Errorf("delivered %q", files)
 	}
 	if count := countSkills(rs.run.Dir); count != 1 {
@@ -63,7 +69,7 @@ func TestIgnoredSkillsReachTheTeamAndNotTheDelivery(t *testing.T) {
 	if err := describeProject(ctx, &projectFolder{root: rs.run.Dir, isRepo: true}, info); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(info.Guides, " ") != ".claude/skills" || len(info.Ignored) != 0 {
+	if strings.Join(info.Guides, " ") != ".claude/settings.json .claude/skills" || strings.Join(info.Ignored, " ") != "kit/ notes/" {
 		t.Errorf("guides=%v ignored=%v", info.Guides, info.Ignored)
 	}
 }

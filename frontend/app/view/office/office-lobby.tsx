@@ -6,6 +6,8 @@ import { cn, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
 import { AgentEditor } from "./office-agent";
+import { Catalog } from "./office-catalog";
+import { ProjectChecks } from "./office-checks";
 import { ProjectNotes } from "./office-delivery";
 import { ProjectFolder } from "./office-folder";
 import { GoalList, IssuePicker, useOfficeGoals } from "./office-goals";
@@ -36,6 +38,7 @@ import {
     getNewerPrograms,
     getPresence,
     getRoomSeed,
+    hasShortPath,
     isGoalFinished,
     matchesPreset,
     PresenceLabels,
@@ -184,6 +187,8 @@ const ApprovalChoice = ({ model, form }: { model: OfficeViewModel; form: OfficeF
     );
 };
 
+const PathLabels: Record<string, string> = { "": "By the size of the goal", short: "Short", full: "Full" };
+
 const Choices = ({ model, form }: { model: OfficeViewModel; form: OfficeForm }) => {
     const { office } = form;
     if (office == null) {
@@ -193,6 +198,31 @@ const Choices = ({ model, form }: { model: OfficeViewModel; form: OfficeForm }) 
     return (
         <div className="-ml-2.5 flex flex-wrap items-center gap-1">
             <TeamChoice model={model} office={office} />
+            {hasShortPath(office) && (
+                <ChoiceMenu
+                    label={t("Path")}
+                    value={form.path}
+                    shown={t(PathLabels[form.path])}
+                    choices={[
+                        {
+                            key: "",
+                            label: t("{0} chooses", getMainName(office)),
+                            hint: t("By the size of the goal. You can change it when the plan arrives."),
+                        },
+                        {
+                            key: "short",
+                            label: t("Short"),
+                            hint: t("One agent plans, does and reports, and another one reviews. For small requests."),
+                        },
+                        {
+                            key: "full",
+                            label: t("Full"),
+                            hint: t("{0} plans with the specialists that the goal needs.", getMainName(office)),
+                        },
+                    ]}
+                    onChoose={(path) => model.updateForm({ path })}
+                />
+            )}
             <ChoiceMenu
                 label={t("New agents")}
                 value={office.newagents ?? "free"}
@@ -428,21 +458,18 @@ const ReadyItem = ({ state, title, children }: { state: ReadyState; title: strin
 const SkillsItem = ({ model, count, team }: { model: OfficeViewModel; count: number; team: OfficeAgent[] }) => {
     // Codex finds its skills by itself, so there is nothing to turn on
     const able = team.filter((agent) => agent.engine !== "codex");
-    const users = able.filter((agent) => agent.skills);
-    if (users.length > 0) {
-        return (
-            <ReadyItem state="ok" title={t("Skills of the project: {0}", count)}>
-                {t("Who uses them: {0}", users.map((agent) => agent.name).join(", "))}
-            </ReadyItem>
-        );
-    }
+    const others = able.filter((agent) => agent.noskills);
     return (
-        <ReadyItem state="missing" title={t("Skills of the project: {0}, and nobody uses them", count)}>
-            {t("They are off for each agent, because they use more tokens.")}{" "}
-            {able.length > 0 && (
-                <button type="button" className={cn(LinkButton, "text-xs")} onClick={() => model.allowSkills()}>
-                    {t("Turn on for the team")}
-                </button>
+        <ReadyItem state="ok" title={t("Skills of the project: {0}", count)}>
+            {others.length === 0 ? (
+                t("Everyone can use them, and those of your account.")
+            ) : (
+                <>
+                    {t("Turned off for: {0}.", others.map((agent) => agent.name).join(", "))}{" "}
+                    <button type="button" className={cn(LinkButton, "text-xs")} onClick={() => model.allowSkills()}>
+                        {t("Turn on for the team")}
+                    </button>
+                </>
             )}
         </ReadyItem>
     );
@@ -479,6 +506,14 @@ const Readiness = ({ model }: { model: OfficeViewModel }) => {
                 ) : (
                     <ReadyItem state="later" title={t("Tests that run before and after the work")}>
                         <code>{form.testcmd}</code>
+                        {form.checks.length > 0 && (
+                            <span className="flex">
+                                {t(
+                                    form.checks.length === 1 ? "and 1 other check" : "and {0} other checks",
+                                    form.checks.length
+                                )}
+                            </span>
+                        )}
                     </ReadyItem>
                 )}
                 <ReadyItem
@@ -680,7 +715,9 @@ const ProjectTab = ({ model }: { model: OfficeViewModel }) => {
                 found={info?.setupcmd}
                 onChange={(value) => model.setText("setupcmd", value)}
             />
+            <ProjectChecks model={model} />
             <ProjectMemory model={model} />
+            <Catalog model={model} />
             <Defaults model={model} />
             <Storage model={model} />
         </div>

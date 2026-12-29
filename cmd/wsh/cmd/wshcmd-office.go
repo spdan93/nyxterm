@@ -13,7 +13,9 @@ import (
 	"os/exec"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/spdan93/nyxterm/pkg/office/officeguard"
 	"github.com/spdan93/nyxterm/pkg/office/officelaunch"
@@ -28,11 +30,14 @@ const (
 	officeRpcTimeoutMs       = 30000
 	officeMaxMcpLine         = 10 * 1024 * 1024
 	officeStatusTimeoutMs    = 3000
+	officeMaxHookInput       = 1500
+	officePermissionPoll     = time.Second
 )
 
 // What an agent may do now, which decides the tools that it sees. One agent can have several of these.
 type officeDuties struct {
 	isMain    bool
+	canPlan   bool
 	isLead    bool
 	canEdit   bool
 	canReview bool
@@ -41,8 +46,9 @@ type officeDuties struct {
 }
 
 var officeFlagDuties officeDuties
+var officeFlagPlain bool
 
-var officeOptionalProps = []string{"testcmd", "setupcmd", "set", "remove", "keep", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open", "proposals", "moments", "size", "tools", "tasknumbers"}
+var officeOptionalProps = []string{"testcmd", "setupcmd", "proofs", "set", "remove", "keep", "commitmessage", "issues", "notes", "document", "skip", "decision", "parts", "partsreason", "callmanager", "needswork", "try", "decisions", "open", "proposals", "moments", "size", "tools", "tasknumbers"}
 
 var officeCmd = &cobra.Command{
 	Use:    "office",
@@ -102,11 +108,13 @@ var officeToolCmd = &cobra.Command{
 func init() {
 	flags := officeMcpCmd.Flags()
 	flags.BoolVar(&officeFlagDuties.isMain, "main", false, "the agent answers to the user")
+	flags.BoolVar(&officeFlagDuties.canPlan, "plan", false, "the agent writes the plan and the report without being the main one")
 	flags.BoolVar(&officeFlagDuties.isLead, "lead", false, "the agent coordinates the team")
 	flags.BoolVar(&officeFlagDuties.canEdit, "edit", false, "the agent produces some of the work")
 	flags.BoolVar(&officeFlagDuties.canReview, "review", false, "the agent checks the work of others")
 	flags.BoolVar(&officeFlagDuties.canAdvise, "advise", false, "the agent gives opinions")
 	flags.BoolVar(&officeFlagDuties.canCreate, "create", false, "the agent can create others")
+	officeHookCmd.Flags().BoolVar(&officeFlagPlain, "plain", false, "print the answer of the office as it is")
 	officeCmd.AddCommand(officeMcpCmd, officeToolCmd, officeHookCmd, officeStatusLineCmd, officeLaunchCmd, officeGuardCmd)
 	rootCmd.AddCommand(officeCmd)
 }
@@ -132,19 +140,32 @@ func officeLaunchRun(cmd *cobra.Command, args []string) error {
 }
 
 func officeGuardRun(cmd *cobra.Command, args []string) error {
-	var data struct {
-		ToolInput struct {
-			Command string `json:"command"`
-		} `json:"tool_input"`
-	}
+	var data hookInput
 	if err := json.NewDecoder(os.Stdin).Decode(&data); err != nil {
 		return fmt.Errorf("reading the command: %w", err)
 	}
-	reason := officeguard.CheckCommand(data.ToolInput.Command)
+	var input struct {
+		Command string `json:"command"`
+	}
+	json.Unmarshal(data.ToolInput, &input)
+	reason := ""
+	if !strings.HasPrefix(data.ToolName, "mcp__") {
+		reason = officeguard.CheckCommand(input.Command)
+	} else if !strings.HasPrefix(data.ToolName, "mcp__office__") {
+		reason = officeguard.CheckTool(data.ToolName, string(data.ToolInput))
+	}
 	if reason == "" {
 		return nil
 	}
 	return json.NewEncoder(os.Stdout).Encode(makeHookOutput("helperask", reason))
+}
+
+type hookInput struct {
+	ToolName  string          `json:"tool_name"`
+	ToolInput json.RawMessage `json:"tool_input"`
+	Message   string          `json:"message"`
+	Id        string          `json:"id"`
+	AgentId   string          `json:"agent_id"`
 }
 
 type mcpRequest struct {
@@ -247,7 +268,10 @@ func getOfficeTools(duties officeDuties) []map[string]any {
 		}))
 	}
 	if duties.isMain {
-		tools = append(tools, makeOfficeTool("reply_user", "Answer what the user wrote to the team in the chat.", false, map[string]any{
+		tools = append(tools, makeOfficeTool("tell_user", "Explain to the user what the office can't go on without, when your task or a note says that a question waits for them.", false, map[string]any{
+			"question": str("The id of the question"),
+			"text":     str("Two to four sentences in the user's language and in plain words: what happened, what it means for the goal, what they can do and what you recommend"),
+		}), makeOfficeTool("reply_user", "Answer what the user wrote to the team in the chat.", false, map[string]any{
 			"text":      str("Your answer, in the user's language"),
 			"needswork": map[string]any{"type": "boolean", "description": "true when the user asks for something that has to be changed or built and nobody is working on it"},
 		}))
@@ -269,11 +293,12 @@ func getOfficeTools(duties officeDuties) []map[string]any {
 	}
 	if duties.canEdit {
 		tools = append(tools, makeOfficeTool("submit_work", "Report that your work is ready to be joined, tested and reviewed.", false, map[string]any{
-			"summary": str("In short English: what you changed and where, what you checked, and what you could not do"),
-			"keep":    list("Only for files of your work that the office would leave out: the ones your task lists as left out, and results in a place that .gitignore names, such as a rendered video"),
+			"summary":       str("In short English: what you changed and where, what you checked, and what you could not do"),
+			"commitmessage": str("Only when your task names a rule about the message of the commit"),
+			"keep":          list("Only for files of your work that the office would leave out: the ones your task lists as left out, and results in a place that .gitignore names, such as a rendered video"),
 		}))
 	}
-	if duties.isMain {
+	if duties.isMain || duties.canPlan {
 		planProps := map[string]any{
 			"summary":  str("What will be done and why, what is left out, and any risk"),
 			"tasks":    list("Tasks in order, each naming the files involved"),
@@ -283,12 +308,23 @@ func getOfficeTools(duties officeDuties) []map[string]any {
 		}
 		planProps["testcmd"] = str("Only when your task says there is no test command: the one that the team will create")
 		planProps["setupcmd"] = str("Only together with testcmd: what has to run before it, such as npm install")
-		maps.Copy(planProps, partProps)
-		planProps["callmanager"] = map[string]any{"type": "boolean", "description": "Only when your task mentions it"}
-		tools = append(tools, opinionTool(), makeOfficeTool("suggest_team", "Say who this goal needs besides the ones who are always there.", false, map[string]any{
-			"agents": list("Ids from your task, or an empty list"),
-			"reason": str("Why, for the user, in one or two sentences in the language of the goal"),
-		}), makeOfficeTool("submit_report", "Hand in the final report for the user. Everything in the language of the goal and in plain words.", false, map[string]any{
+		planProps["proofs"] = map[string]any{"type": "array", "description": "Commands that pass only when a criterion is met. The office runs them after each round, in the project folder", "items": map[string]any{
+			"type": "object", "required": []string{"criterion", "command"}, "properties": map[string]any{
+				"criterion": map[string]any{"type": "integer", "description": "The criterion's number"},
+				"command":   str("One line that ends by itself, needs no answer and changes nothing outside of the project"),
+			},
+		}}
+		if duties.isMain {
+			maps.Copy(planProps, partProps)
+			planProps["callmanager"] = map[string]any{"type": "boolean", "description": "Only when your task mentions it"}
+			tools = append(tools, opinionTool(), makeOfficeTool("suggest_team", "Say who this goal needs besides the ones who are always there.", false, map[string]any{
+				"agents": list("Ids from your task, or an empty list"),
+				"reason": str("Why, for the user, in one or two sentences in the language of the goal"),
+				"path": map[string]any{"type": "string", "enum": []string{wshrpc.OfficePath_Short, wshrpc.OfficePath_Full},
+					"description": "Only when your task asks for the path"},
+			}))
+		}
+		tools = append(tools, makeOfficeTool("submit_report", "Hand in the final report for the user. Everything in the language of the goal and in plain words.", false, map[string]any{
 			"summary":   str("What the user has now that they didn't have before, in two or three sentences"),
 			"done":      list("What was done: one item for each result, saying what changed for the user"),
 			"try":       list("Steps to see it working, in order"),
@@ -502,6 +538,15 @@ func makeHookOutput(event string, reply string) map[string]any {
 	switch event {
 	case "tooluse":
 		return map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PostToolUse", "additionalContext": reply}}
+	case "permission":
+		if reply != "allow" && reply != "allowall" && reply != "deny" {
+			return nil
+		}
+		decision := map[string]any{"behavior": "allow"}
+		if reply == "deny" {
+			decision = map[string]any{"behavior": "deny", "message": "The user didn't allow this. Go on without it, and don't look for another way to do the same."}
+		}
+		return map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PermissionRequest", "decision": decision}}
 	case "helperask":
 		return map[string]any{"hookSpecificOutput": map[string]any{
 			"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reply,
@@ -510,21 +555,66 @@ func makeHookOutput(event string, reply string) map[string]any {
 	return nil
 }
 
+func makeHookText(event string, data hookInput) string {
+	switch event {
+	case "permission", "tooluse":
+		text, _ := json.Marshal(map[string]string{"tool": data.ToolName, "input": cutHookInput(string(data.ToolInput))})
+		return string(text)
+	case "asks":
+		return data.Message
+	case "permissionwait":
+		return data.Id
+	}
+	return data.AgentId
+}
+
+// a change of a file can be very long, and its beginning is enough to know what it is about
+func cutHookInput(input string) string {
+	if len(input) <= officeMaxHookInput {
+		return input
+	}
+	return strings.ToValidUTF8(input[:officeMaxHookInput], "")
+}
+
+// waitForUser asks the office for the answer to a question. Meanwhile the user can also answer in the terminal, and
+// then the program ends this one.
+func waitForUser(reply string) string {
+	switch reply {
+	case "", "allow", "allowall", "deny":
+		return reply
+	}
+	for {
+		time.Sleep(officePermissionPoll)
+		answer, err := sendOfficeHook("permissionwait", reply)
+		if err != nil {
+			return ""
+		}
+		if answer != "wait" {
+			return answer
+		}
+	}
+}
+
 func officeHookRun(cmd *cobra.Command, args []string) error {
 	var text string
 	switch args[0] {
 	case "failed":
 		text = readFailureText()
-	case "helperstart", "helperstop":
-		var data struct {
-			AgentId string `json:"agent_id"`
-		}
+	case "helperstart", "helperstop", "permission", "tooluse", "asks", "permissionwait":
+		var data hookInput
 		json.NewDecoder(os.Stdin).Decode(&data)
-		text = data.AgentId
+		text = makeHookText(args[0], data)
 	}
 	reply, err := sendOfficeHook(args[0], text)
 	if err != nil {
 		return fmt.Errorf("reporting to the office: %w", err)
+	}
+	if officeFlagPlain {
+		fmt.Printf("%s\n", reply)
+		return nil
+	}
+	if args[0] == "permission" {
+		reply = waitForUser(reply)
 	}
 	if output := makeHookOutput(args[0], reply); output != nil {
 		return json.NewEncoder(os.Stdout).Encode(output)

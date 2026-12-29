@@ -13,7 +13,7 @@ import (
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
-// The main agent closes every goal with a report for the user, who reads it before approving the delivery. What the
+// Whoever planned a goal closes it with a report for the user, who reads it before approving the delivery. What the
 // office knows by itself, such as tests, files, time and cost, goes next to it on the screen and costs no tokens.
 
 func (rs *runState) enterReporting(run *wshrpc.OfficeRun) effect {
@@ -23,12 +23,12 @@ func (rs *runState) enterReporting(run *wshrpc.OfficeRun) effect {
 	rs.setStage(run, wshrpc.OfficeStage_Reporting)
 	run.DocTries, run.DocsObjection = 0, ""
 	openDocs(run)
-	main := getMain(run)
-	if !rs.agents[main.Id].launched {
+	planner := getPlanner(run)
+	if !rs.agents[planner.Id].launched {
 		// the task has what the report needs, and what the user asks later continues from it
-		forgetSession(main)
+		forgetSession(planner)
 	}
-	return rs.giveTurns(run, main)
+	return rs.giveTurns(run, planner)
 }
 
 // skipReport hands over the work without a report, because the work is ready and shouldn't wait for it.

@@ -331,7 +331,7 @@ func describeProject(ctx context.Context, project *projectFolder, info *wshrpc.O
 		info.State = wshrpc.OfficeProject_NoGit
 		return nil
 	}
-	guides, err := listGuides(ctx, project.root, "")
+	guides, err := listGuides(ctx, project.root, "", nil)
 	if err != nil {
 		return err
 	}

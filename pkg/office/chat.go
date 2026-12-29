@@ -171,6 +171,9 @@ func makeChatBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	if run.DiffStat != "" {
 		sections = append(sections, "# Files changed\n"+run.DiffStat)
 	}
+	if waiting := makeWaitingSection(run, agent.Id); len(waiting) > 0 {
+		sections = append(sections, waiting...)
+	}
 	sections = append(sections, makeChatHistory(run), "# What the user wrote now\n"+bulletList(listMessages(run)))
 	do := "You answer for the whole office. Answer the user with reply_user: in the user's language, straight to the point, in plain words. Look into the project when the answer isn't above, and never guess. Don't edit files.\n"
 	if slices.ContainsFunc(run.Turns, func(turn *wshrpc.OfficeTurn) bool { return turn.Task == wshrpc.OfficeTask_Stage }) {

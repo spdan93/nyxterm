@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
@@ -218,7 +219,7 @@ func (rs *runState) admitAgent(run *wshrpc.OfficeRun, agentId string) effect {
 }
 
 func addOfficeNote(run *wshrpc.OfficeRun, agentId string, text string) {
-	run.Notes = append(run.Notes, &wshrpc.OfficeNote{From: fromOffice, To: agentId, Text: text, Attempt: run.Attempt})
+	run.Notes = append(run.Notes, &wshrpc.OfficeNote{Ts: time.Now().UnixMilli(), From: fromOffice, To: agentId, Text: text, Attempt: run.Attempt})
 }
 
 // bringNewAgents takes in whoever the user approved with the plan. Without a list, that is everyone.

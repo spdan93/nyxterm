@@ -237,7 +237,7 @@ func openDocs(run *wshrpc.OfficeRun) {
 
 // canWriteDocs is the only time when someone who doesn't produce the work gets to change files.
 func canWriteDocs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
-	return run.Stage == wshrpc.OfficeStage_Reporting && run.DocsOpen && isMain(run, agent.Id)
+	return run.Stage == wshrpc.OfficeStage_Reporting && run.DocsOpen && isPlanner(run, agent.Id)
 }
 
 type docsResult struct {
@@ -582,7 +582,7 @@ func (rs *runState) reopenReport(run *wshrpc.OfficeRun, feedback string) effect 
 	rs.setStage(run, wshrpc.OfficeStage_Reporting)
 	openDocs(run)
 	run.Feedback = feedback
-	return rs.giveTurns(run, getMain(run))
+	return rs.giveTurns(run, getPlanner(run))
 }
 
 func (rs *runState) enterDocsCheck(run *wshrpc.OfficeRun) effect {
@@ -691,7 +691,7 @@ func makeRulesSections(run *wshrpc.OfficeRun) []string {
 // about names, because every person can have another team.
 func isForAgent(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, readers string) bool {
 	readers = strings.ToLower(readers)
-	if readers == "" || strings.Contains(readers, docsForAll) || isMain(run, agent.Id) {
+	if readers == "" || strings.Contains(readers, docsForAll) || isMain(run, agent.Id) || isPlanner(run, agent.Id) {
 		return true
 	}
 	isKnown := false
@@ -741,13 +741,13 @@ func makeMemorySection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []strin
 			items = append(items, fmt.Sprintf("%s: %s", doc.Path, doc.About))
 		}
 	}
-	if len(docs) == 0 && isMain(run, agent.Id) {
+	if len(docs) == 0 && isPlanner(run, agent.Id) {
 		items = scanDocs(run.Worktree)
 	}
 	if len(items) > 0 {
 		parts = append(parts, "Documents:\n"+bulletList(items[:min(len(items), maxDocsShown)]))
 	}
-	if isMain(run, agent.Id) {
+	if isPlanner(run, agent.Id) {
 		names := listDot(run.Worktree, deliveriesPath)
 		slices.Reverse(names)
 		var last []string
@@ -783,7 +783,7 @@ Use "proposals" of submit_report for what only the user decides, and only when i
 
 func makeDocsSection(run *wshrpc.OfficeRun) string {
 	sections := []string{"# Documents\n" + fmt.Sprintf(docsRules, memoryPath, maxMemoryFileLen, mapPath, rulesPath)}
-	if notes := listNotes(run, getMain(run)); len(notes) > 0 {
+	if notes := listNotes(run, getPlanner(run)); len(notes) > 0 {
 		sections = append(sections, "Notes that are there:\n"+bulletList(notes))
 	}
 	docs := listDocs(run.Worktree)

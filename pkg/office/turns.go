@@ -100,7 +100,7 @@ func removeTurn(run *wshrpc.OfficeRun, agentId string) {
 
 func getQuestion(run *wshrpc.OfficeRun, agentId string) *wshrpc.OfficeQuestion {
 	for _, question := range run.Questions {
-		if question.AgentId == agentId {
+		if isWaitingFor(question, agentId) {
 			return question
 		}
 	}
@@ -155,6 +155,11 @@ func (rs *runState) startWaiting(run *wshrpc.OfficeRun) effect {
 		if turn.Task != wshrpc.OfficeTask_Chat && (run.Interrupted != "" || !hasFreePlace(run)) {
 			continue
 		}
+		if rt := rs.agents[turn.AgentId]; rt.launched && rt.reports && !rt.idle && rt.canEdit != canEdit(run, getAgent(run, turn.AgentId)) {
+			// its program has to close for this, and the end of the last turn isn't through all checks yet
+			effects = append(effects, rs.closeBusy(turn.AgentId, rt.launchId))
+			continue
+		}
 		turn.Waiting = false
 		turn.SinceMs = run.ActiveMs
 		rt := rs.agents[turn.AgentId]
@@ -174,8 +179,24 @@ func (rs *runState) startWaiting(run *wshrpc.OfficeRun) effect {
 	return joinEffects(effects...)
 }
 
+// closeBusy is for a program that never says that its last turn is over.
+func (rs *runState) closeBusy(agentId string, launchId int) effect {
+	return func(epoch int) {
+		time.Sleep(pendingFallback)
+		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+			turn, rt := getTurn(run, agentId), rs.agents[agentId]
+			if turn == nil || !turn.Waiting || rt.launchId != launchId || rt.endingTs != 0 {
+				return nil, errNothingNew
+			}
+			rt.idle = true
+			return rs.startWaiting(run), nil
+		})
+	}
+}
+
 func (rs *runState) endTurn(run *wshrpc.OfficeRun, agentId string) effect {
 	removeTurn(run, agentId)
+	dropBlockQuestions(run, agentId)
 	rs.setCommand(agentId, nil)
 	return rs.settle(run)
 }
@@ -253,9 +274,10 @@ func (rs *runState) agentRecovered(run *wshrpc.OfficeRun, agentId string) {
 
 // restartTurns tells everyone who stopped to go on. Whoever waits for an answer of the user keeps waiting.
 func (rs *runState) restartTurns(run *wshrpc.OfficeRun) effect {
+	taken := rs.takeAllHanded(run)
 	for _, turn := range run.Turns {
 		rt := rs.agents[turn.AgentId]
-		if getQuestion(run, turn.AgentId) != nil {
+		if getQuestion(run, turn.AgentId) != nil || turn.Handed != nil {
 			continue
 		}
 		if rt.relaunch {
@@ -269,7 +291,7 @@ func (rs *runState) restartTurns(run *wshrpc.OfficeRun) effect {
 		turn.Waiting = true
 		rt.again = true
 	}
-	return rs.startWaiting(run)
+	return joinEffects(taken, rs.startWaiting(run))
 }
 
 // resetAgent forgets the terminal of an agent.
@@ -284,6 +306,9 @@ func keepsOpen(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) bool {
 	case hasOpenCopy(run, agent.Id):
 		return getPart(run, agent.Id).Summary == ""
 	case isMain(run, agent.Id):
+		if isShort(run) {
+			return run.Stage == wshrpc.OfficeStage_Delivery
+		}
 		return canEdit(run, agent) || run.Plan == nil || run.DocsCheck || run.Moment == wshrpc.OfficeMoment_Decision ||
 			slices.Contains([]string{wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_PlanApproval, wshrpc.OfficeStage_Reporting, wshrpc.OfficeStage_Delivery}, run.Stage)
 	}

@@ -6,7 +6,6 @@ package office
 import (
 	"context"
 	"crypto/sha1"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -359,22 +358,17 @@ func commitWork(ctx context.Context, run *wshrpc.OfficeRun, message string, skip
 		return "", err
 	}
 	if run.MergeParent != "" && !skipHooks {
-		tree, err := gitLine(ctx, run.Worktree, "write-tree")
+		// Git takes this for the end of a merge, so that the hooks of the project run as in any other commit
+		file, err := gitLine(ctx, run.Worktree, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD")
 		if err != nil {
 			return "", err
 		}
-		head, err := gitLine(ctx, run.Worktree, "rev-parse", "HEAD")
-		if err != nil {
+		if err := os.WriteFile(file, []byte(run.MergeParent+"\n"), 0600); err != nil {
 			return "", err
 		}
-		commit, err := commitTree(ctx, run.Worktree, tree, message, head, run.MergeParent)
-		if err != nil {
-			return "", err
-		}
-		_, err = runGit(ctx, run.Worktree, "reset", "-q", "--soft", commit)
-		return commit, err
+		defer os.Remove(file)
 	}
-	if staged != "" {
+	if staged != "" || (run.MergeParent != "" && !skipHooks) {
 		args := []string{"commit", "-q", "-m", message}
 		if skipHooks {
 			args = append(args, "--no-verify")
@@ -389,38 +383,4 @@ func commitWork(ctx context.Context, run *wshrpc.OfficeRun, message string, skip
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
-}
-
-func guessCommands(dir string) (testCmd string, setupCmd string) {
-	if data, err := os.ReadFile(filepath.Join(dir, "package.json")); err == nil {
-		var pkg struct {
-			Scripts map[string]string `json:"scripts"`
-		}
-		json.Unmarshal(data, &pkg)
-		runner := "npm"
-		setupCmd = "npm install --no-package-lock"
-		if fileExists(filepath.Join(dir, "package-lock.json")) {
-			setupCmd = "npm ci"
-		}
-		if fileExists(filepath.Join(dir, "pnpm-lock.yaml")) {
-			runner, setupCmd = "pnpm", "pnpm install --frozen-lockfile"
-		} else if fileExists(filepath.Join(dir, "yarn.lock")) {
-			runner, setupCmd = "yarn", "yarn install"
-		}
-		script := pkg.Scripts["test"]
-		if script != "" && !strings.Contains(script, "no test specified") {
-			testCmd = runner + " test"
-		}
-		return testCmd, setupCmd
-	}
-	if fileExists(filepath.Join(dir, "go.mod")) {
-		return "go test ./...", ""
-	}
-	if fileExists(filepath.Join(dir, "Cargo.toml")) {
-		return "cargo test", ""
-	}
-	if fileExists(filepath.Join(dir, "pytest.ini")) || fileExists(filepath.Join(dir, "pyproject.toml")) {
-		return "pytest", ""
-	}
-	return "", ""
 }

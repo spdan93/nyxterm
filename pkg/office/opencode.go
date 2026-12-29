@@ -49,11 +49,16 @@ func opencodePermissions(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) json.
 		if canWrite && run.TestCmd != "" {
 			bash += fmt.Sprintf(`,%s:"allow"`, jsonStr(run.TestCmd))
 		}
+		for _, command := range run.Checks {
+			if canWrite {
+				bash += fmt.Sprintf(`,%s:"allow"`, jsonStr(command))
+			}
+		}
 		bash += `,"git push*":"deny"}`
 	}
 	// written by hand, because the order matters and Go sorts the keys of a map
 	return json.RawMessage(fmt.Sprintf(`{"*":"allow","read":%s,"edit":%s,"task":"%s","todowrite":"%s","skill":"%s","question":"deny","external_directory":"%s","bash":%s}`,
-		opencodeFileRules(run, true), opencodeFileRules(run, canWrite), action(canUseHelpers(run, agent.Id)), action(canWrite), action(agent.Skills), outside, bash))
+		opencodeFileRules(run, true), opencodeFileRules(run, canWrite), action(canUseHelpers(run, agent.Id)), action(canWrite), action(!agent.NoSkills), outside, bash))
 }
 
 func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string) string {
@@ -92,7 +97,7 @@ func makeOpencodeConfig(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentD
 }
 
 func makeOpencodeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir string, prompt string) ([]string, error) {
-	settings := jsonStr(map[string]any{"wsh": getWshPath(), "dir": agentDir, "permission": opencodePermissions(run, agent)})
+	settings := jsonStr(map[string]any{"wsh": getWshPath(), "dir": agentDir, "permission": opencodePermissions(run, agent), "noServers": append([]string{}, agent.NoServers...)})
 	files := map[string]string{
 		opencodePluginName: "const Office = " + settings + ";\n" + opencodePlugin,
 		"prompt.md":        makeSystemPrompt(run, agent),

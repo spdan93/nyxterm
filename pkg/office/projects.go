@@ -29,9 +29,13 @@ type projectMemory struct {
 	RulesHash string `json:"ruleshash,omitempty"` // the rules in .office that the user accepted
 	Local     bool   `json:"local,omitempty"`     // the user doesn't want the .office folder in Git
 	OfficeId  string `json:"officeid,omitempty"`  // the last one that worked here
+	// what the user allowed of what the project itself brings: MCP servers with what they ran then, and its own OpenCode settings
+	Servers   map[string]string `json:"servers,omitempty"`
+	OwnConfig bool              `json:"ownconfig,omitempty"`
 	// set when the user chose something else than what the office guesses
-	TestCmd  *string `json:"testcmd,omitempty"`
-	SetupCmd *string `json:"setupcmd,omitempty"`
+	TestCmd  *string   `json:"testcmd,omitempty"`
+	SetupCmd *string   `json:"setupcmd,omitempty"`
+	Checks   *[]string `json:"checks,omitempty"`
 }
 
 var projectsLock sync.Mutex
@@ -97,10 +101,14 @@ func chosenCommand(cmd string, guess string) *string {
 }
 
 func rememberStart(root string, dir string, data wshrpc.CommandOfficeStartData) (projectMemory, error) {
-	testCmd, setupCmd := guessCommands(dir)
+	found := findCommands(dir)
 	return updateProject(root, func(project *projectMemory) error {
-		project.TestCmd = chosenCommand(strings.TrimSpace(data.TestCmd), testCmd)
-		project.SetupCmd = chosenCommand(strings.TrimSpace(data.SetupCmd), setupCmd)
+		project.TestCmd = chosenCommand(strings.TrimSpace(data.TestCmd), found.test)
+		project.SetupCmd = chosenCommand(strings.TrimSpace(data.SetupCmd), found.setup)
+		project.Checks = nil
+		if checks := cleanCommands(data.Checks); !slices.Equal(checks, found.defaults()) {
+			project.Checks = &checks
+		}
 		if data.Office != nil {
 			project.OfficeId = data.Office.Id
 		}

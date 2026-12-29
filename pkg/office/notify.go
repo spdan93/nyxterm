@@ -30,6 +30,8 @@ const (
 	notify_Command  = "command"
 	notify_Change   = "change"
 	notify_Env      = "env"
+	notify_Block    = "block"
+	notify_Permit   = "permit"
 
 	maxNotifyGoalLen = 80
 )
@@ -58,6 +60,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Command:  "The team asks to run a command",
 		notify_Change:   "The team asks to change the plan",
 		notify_Env:      "The team asks to change a file with passwords",
+		notify_Block:    "One of your own rules or hooks stopped the team, and you decide",
+		notify_Permit:   "An agent asks if it may use a tool",
 	},
 	"pt": {
 		notify_Question: "A equipe tem uma pergunta para você",
@@ -72,6 +76,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Command:  "A equipe pede para rodar um comando",
 		notify_Change:   "A equipe pede para mudar o plano",
 		notify_Env:      "A equipe pede para mudar um arquivo com senhas",
+		notify_Block:    "Uma regra ou hook seu barrou a equipe, e você decide",
+		notify_Permit:   "Um agente pede para usar uma ferramenta",
 	},
 	"es": {
 		notify_Question: "El equipo tiene una pregunta para ti",
@@ -86,6 +92,8 @@ var notifyTexts = map[string]map[string]string{
 		notify_Command:  "El equipo pide ejecutar un comando",
 		notify_Change:   "El equipo pide cambiar el plan",
 		notify_Env:      "El equipo pide cambiar un archivo con contraseñas",
+		notify_Block:    "Una regla o hook tuyo detuvo al equipo, y tú decides",
+		notify_Permit:   "Un agente pide usar una herramienta",
 	},
 }
 
@@ -104,6 +112,12 @@ func getNeed(run *wshrpc.OfficeRun) (string, string) {
 		}
 		if last.Change != "" {
 			return notify_Change, last.AgentId + last.Change
+		}
+		if last.Kind == wshrpc.OfficeAsk_Block {
+			return notify_Block, last.Id
+		}
+		if last.Kind == wshrpc.OfficeAsk_Permission {
+			return notify_Permit, last.Id
 		}
 		return notify_Question, last.AgentId + last.Text
 	}

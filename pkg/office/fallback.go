@@ -113,6 +113,7 @@ func (rs *runState) switchAgent(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent
 	stop := rs.stopAgent(run, agent.Id)
 	if turn := getTurn(run, agent.Id); turn != nil && !turn.Waiting && getQuestion(run, agent.Id) == nil {
 		turn.Problem = ""
+		turn.Handed = nil
 		turn.Waiting = true
 		rs.agents[agent.Id].again = true
 	}

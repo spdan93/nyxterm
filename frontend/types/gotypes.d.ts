@@ -359,6 +359,7 @@ declare global {
         agentid?: string;
         agents?: string[];
         askid?: string;
+        questionid?: string;
         env?: {[key: string]: string};
         model?: string;
         engine?: string;
@@ -426,6 +427,8 @@ declare global {
         rules?: string;
         docs?: OfficeDoc[];
         local?: boolean;
+        servers?: {[key: string]: boolean};
+        ownconfig?: boolean;
     };
 
     // wshrpc.CommandOfficeSaveSetupData
@@ -440,6 +443,7 @@ declare global {
         dir: string;
         goal: string;
         testcmd?: string;
+        checks?: string[];
         setupcmd?: string;
         rules?: string;
         myrules?: string;
@@ -455,6 +459,7 @@ declare global {
         maxactive?: number;
         fallback?: string;
         oldfailures?: string;
+        path?: string;
     };
 
     // wshrpc.CommandOfficeToolData
@@ -1297,7 +1302,9 @@ declare global {
         model?: string;
         effort?: string;
         persona?: string;
-        skills?: boolean;
+        noskills?: boolean;
+        noservers?: string[];
+        skills?: string[];
         blockid?: string;
         status?: string;
         says?: string;
@@ -1312,6 +1319,22 @@ declare global {
         memorybytes?: number;
     };
 
+    // wshrpc.OfficeBlock
+    type OfficeBlock = {
+        id: string;
+        agentid?: string;
+        kind: string;
+        hook?: string;
+        tool?: string;
+        text: string;
+        count: number;
+        ts: number;
+        lastts: number;
+        stage: string;
+        attempt: number;
+        asked?: boolean;
+    };
+
     // wshrpc.OfficeBring
     type OfficeBring = {
         state: string;
@@ -1320,11 +1343,41 @@ declare global {
         commit?: string;
     };
 
+    // wshrpc.OfficeCatalog
+    type OfficeCatalog = {
+        items: OfficeCatalogItem[];
+        hooksoff?: boolean;
+        hasownconfig?: boolean;
+        ownconfig?: boolean;
+    };
+
+    // wshrpc.OfficeCatalogItem
+    type OfficeCatalogItem = {
+        kind: string;
+        name: string;
+        about?: string;
+        scope: string;
+        engines: string[];
+        state?: string;
+    };
+
     // wshrpc.OfficeCheck
     type OfficeCheck = {
         criterion: number;
         result: string;
         evidence: string;
+    };
+
+    // wshrpc.OfficeCheckResult
+    type OfficeCheckResult = {
+        attempt: number;
+        passed: boolean;
+        output?: string;
+        durationms: number;
+        unreachable?: boolean;
+        command: string;
+        criterion?: number;
+        old?: boolean;
     };
 
     // wshrpc.OfficeConcern
@@ -1386,6 +1439,13 @@ declare global {
         more?: number;
     };
 
+    // wshrpc.OfficeFoundCheck
+    type OfficeFoundCheck = {
+        kind: string;
+        command: string;
+        on?: boolean;
+    };
+
     // wshrpc.OfficeGoal
     type OfficeGoal = {
         remote?: string;
@@ -1407,6 +1467,12 @@ declare global {
         error?: string;
     };
 
+    // wshrpc.OfficeHanded
+    type OfficeHanded = {
+        summary: string;
+        keep?: string[];
+    };
+
     // wshrpc.OfficeHire
     type OfficeHire = {
         askedby: string;
@@ -1418,6 +1484,14 @@ declare global {
         branch?: string;
         summary?: string;
         conflicts?: string[];
+    };
+
+    // wshrpc.OfficeHook
+    type OfficeHook = {
+        command: string;
+        runs: number;
+        ms: number;
+        blocks?: number;
     };
 
     // wshrpc.OfficeIssue
@@ -1458,6 +1532,7 @@ declare global {
         files?: OfficeMemoryFile[];
         deliveries?: number;
         docs?: OfficeDoc[];
+        catalog?: OfficeCatalog;
     };
 
     // wshrpc.OfficeMemoryFile
@@ -1547,6 +1622,7 @@ declare global {
         criteria: string[];
         skip?: string[];
         decision?: string;
+        proofs?: OfficeProof[];
         testcmd?: string;
         setupcmd?: string;
         coordinator?: string;
@@ -1624,6 +1700,8 @@ declare global {
         branch?: string;
         testcmd?: string;
         setupcmd?: string;
+        checks?: string[];
+        foundchecks?: OfficeFoundCheck[];
         rules?: string;
         myrules?: string;
         memory?: OfficeMemory;
@@ -1649,6 +1727,12 @@ declare global {
         large?: string[];
     };
 
+    // wshrpc.OfficeProof
+    type OfficeProof = {
+        criterion: number;
+        command: string;
+    };
+
     // wshrpc.OfficeProposal
     type OfficeProposal = {
         id: string;
@@ -1664,6 +1748,14 @@ declare global {
         text: string;
         command?: string;
         change?: string;
+        id?: string;
+        kind?: string;
+        block?: string;
+        hook?: string;
+        tool?: string;
+        input?: string;
+        told?: string;
+        also?: string[];
     };
 
     // wshrpc.OfficeReport
@@ -1714,6 +1806,7 @@ declare global {
         interrupted?: string;
         blocked?: string;
         canaccept?: boolean;
+        path?: string;
         moment?: string;
         opinions?: OfficeOpinion[];
         cyclestart?: number;
@@ -1745,6 +1838,15 @@ declare global {
         notes?: OfficeNote[];
         messages?: OfficeMessage[];
         leadcalls?: number;
+        tellcalls?: number;
+        blocks?: OfficeBlock[];
+        allowedtools?: string[];
+        hooks?: OfficeHook[];
+        servers?: string[];
+        ownconfig?: boolean;
+        commitrule?: string;
+        committext?: string;
+        committries?: number;
         stagems?: number;
         checked?: boolean;
         feedback?: string;
@@ -1752,6 +1854,8 @@ declare global {
         planchanges?: OfficePlanChange[];
         worksummary?: string;
         tests?: OfficeTestResult[];
+        checks?: string[];
+        checkresults?: OfficeCheckResult[];
         reviews?: OfficeReview[];
         questions?: OfficeQuestion[];
         envasks?: OfficeEnvAsk[];
@@ -1838,6 +1942,7 @@ declare global {
         reason?: string;
         sincems?: number;
         waits?: number;
+        handed?: OfficeHanded;
     };
 
     // wshrpc.OfficeUsage

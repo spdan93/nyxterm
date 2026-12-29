@@ -7,6 +7,7 @@ import { staticTabActiveAtom } from "@/app/store/tabactive";
 import { cn, fireAndForget, HiddenPaneClass, isBlank, makeIconClass } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
+import { CheckResults, getLastChecks } from "./office-checks";
 import { Delivered, NewerBase, PlanCommands } from "./office-delivery";
 import { Lobby } from "./office-lobby";
 import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
@@ -45,6 +46,7 @@ import {
     getModelLabel,
     getMonitorInfo,
     getNewAgents,
+    getOtherPath,
     getRequestAction,
     getSpeakerName,
     getStageStep,
@@ -52,10 +54,12 @@ import {
     getStoppedTurn,
     getTeamNotes,
     getTotalUsage,
+    getTurn,
     isAnswering,
     isBusy,
     isFinished,
     isPlanLimit,
+    joinNames,
     MomentLabels,
     StageSteps,
     type TeamNote,
@@ -289,6 +293,34 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
     </section>
 );
 
+// The hooks of the user that took part, so that a slow one or one that keeps objecting is easy to find.
+const UserHooks = ({ run }: { run: OfficeRun }) => {
+    if (!run.hooks?.length) {
+        return null;
+    }
+    const hooks = run.hooks.toSorted((a, b) => b.blocks - a.blocks || b.ms - a.ms);
+    return (
+        <Section title={t("Your own hooks in this goal")}>
+            <ul className="flex flex-col gap-1 text-xs">
+                {hooks.map((hook) => (
+                    <li key={hook.command}>
+                        <code className="font-mono break-all">{hook.command}</code>
+                        <div className="text-muted">
+                            {[
+                                hook.runs > 0 &&
+                                    t("ran {0} times, {1} s each", hook.runs, (hook.ms / hook.runs / 1000).toFixed(1)),
+                                hook.blocks > 0 && t("objected {0} times", hook.blocks),
+                            ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </Section>
+    );
+};
+
 function getDiffLineClass(line: string): string {
     if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ")) {
         return "text-primary font-bold";
@@ -436,7 +468,16 @@ const PlanTasks = ({ run }: { run: OfficeRun }) => (
 const PlanCriteria = ({ run }: { run: OfficeRun }) => (
     <ul className="list-disc pl-5 text-secondary">
         {run.plan.criteria.map((item, idx) => (
-            <li key={idx}>{item}</li>
+            <li key={idx}>
+                {item}
+                {run.plan.proofs
+                    ?.filter((proof) => proof.criterion === idx + 1)
+                    .map((proof) => (
+                        <code key={proof.command} className="flex text-xs break-all text-muted">
+                            {proof.command}
+                        </code>
+                    ))}
+            </li>
         ))}
     </ul>
 );
@@ -476,6 +517,8 @@ const Verdict = ({ run }: { run: OfficeRun }) => {
     const checks = review?.checks ?? [];
     const met = checks.filter((check) => check.result === "met").length;
     const test = run.tests?.at(-1);
+    const others = getLastChecks(run);
+    const passed = others.filter((check) => check.passed).length;
     const wasTested = test != null && test.attempt > 0;
     const changes = run.planchanges?.length ?? 0;
     const rows = [
@@ -485,6 +528,10 @@ const Verdict = ({ run }: { run: OfficeRun }) => {
         wasTested
             ? { ok: test.passed, text: t(test.passed ? "The tests pass" : "The tests fail") }
             : { ok: false, text: t("No test ran") },
+        others.length > 0 && {
+            ok: passed === others.length,
+            text: t("{0} of {1} other checks pass", passed, others.length),
+        },
         changes > 0
             ? { ok: false, text: t(changes === 1 ? "1 change to the plan" : "{0} changes to the plan", changes) }
             : { ok: true, text: t("No change to the plan") },
@@ -551,6 +598,7 @@ const PartList = ({ run }: { run: OfficeRun }) => {
 const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const diff = jotai.useAtomValue(model.diffAtom);
     const busy = jotai.useAtomValue(model.busyAtom);
+    const lastChecks = getLastChecks(run);
     const diffLines = React.useMemo(() => (isBlank(diff) ? null : diff.split("\n")), [diff]);
     return (
         <div className="flex h-full flex-col gap-4 overflow-y-auto p-4 text-sm select-text">
@@ -587,6 +635,11 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                     ))}
                 </Section>
             )}
+            {lastChecks.length > 0 && (
+                <Section title={t("Other checks")}>
+                    <CheckResults run={run} />
+                </Section>
+            )}
             {run.reviews?.length > 0 && (
                 <Section title={t("Reviews")}>
                     {run.reviews.map((review, idx) => (
@@ -607,6 +660,7 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                     ))}
                 </Section>
             )}
+            <UserHooks run={run} />
             {!isBlank(run.diffstat) && (
                 <Section title={t("Changes")}>
                     <Findings run={run} />
@@ -665,6 +719,10 @@ type AskProps = {
     placeholder?: string;
     main?: { label: string; action: string; needsText?: boolean };
     other?: { label: string; action: string; needsText?: boolean };
+    // a last way out, which is a smaller button
+    extra?: { label: string; action: string; remember?: boolean; hint?: string };
+    // what the agent's program or one of the user's own rules said, as it came
+    question?: OfficeQuestion;
     needsLimit?: boolean;
     // the ones that the user can leave out
     agents?: string[];
@@ -723,6 +781,7 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
             placeholder: "What should change in the plan?",
             main: { label: "Approve plan", action: "approve" },
             other: { label: "Ask for changes", action: "reject", needsText: true },
+            extra: getOtherPath(run),
         };
     }
     if (run.stage === "delivery") {
@@ -754,6 +813,9 @@ function getQuestionText(run: OfficeRun, question: OfficeQuestion): string {
     if (main == null || main.id === question.agentid) {
         return `${getSpeakerName(run, question.agentid)}: ${question.text}`;
     }
+    if (!isBlank(question.told)) {
+        return `${main.name}: ${question.told}\n\n${getSpeakerName(run, question.agentid)}: ${question.text}`;
+    }
     return `${main.name}: ${t("{0} needs to know:", getSpeakerName(run, question.agentid))} ${question.text}`;
 }
 
@@ -781,7 +843,67 @@ function getChangeAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
     };
 }
 
+const BlockTexts: Record<string, string> = {
+    tool: "One of your own rules doesn't let {0} do a step. {0} already tried to do what it asks for.",
+    end: "One of your own checks keeps sending {0} back before the work counts as done.",
+    prompt: "One of your own rules refused the message that gives {0} the task.",
+    commit: "A Git hook of the project refuses the commit of this work. Nobody here goes around it.",
+};
+
+// The main agent brings everything that needs the user, in its own words once it wrote them.
+function getBlockAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
+    const ids = [question.agentid, ...(question.also ?? [])];
+    const names = joinNames(ids.map((id) => getSpeakerName(run, id)));
+    const told = isBlank(question.told) ? t(BlockTexts[question.block] ?? BlockTexts.tool, names) : question.told;
+    const extras: Record<string, AskProps["extra"]> = {
+        tool: { label: "Go on without this step", action: "deny" },
+        end: ids.every((id) => getTurn(run, id)?.handed != null)
+            ? { label: "Take the work as it is", action: "deny" }
+            : undefined,
+    };
+    return {
+        key: `block:${question.id}`,
+        agentId: question.agentid,
+        text: `${getMainAgent(run).name}: ${told}`,
+        question,
+        placeholder:
+            question.block === "commit"
+                ? "What the team should do about it"
+                : "Your answer. It reaches the agent in your exact words",
+        main: { label: "Send your answer", action: "answer", needsText: true },
+        other: { label: "I took care of it, try again", action: "retry" },
+        extra: extras[question.block],
+    };
+}
+
+function getPermissionAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
+    const name = getSpeakerName(run, question.agentid);
+    const isInTerminal = isBlank(question.tool);
+    const text = isInTerminal
+        ? t("{0} has a question in the terminal, and it can only be answered there.", name)
+        : t("{0} wants to use a tool that isn't allowed yet. The answer also works in the terminal.", name);
+    return {
+        key: `permission:${question.id}`,
+        agentId: question.agentid,
+        text: `${getMainAgent(run).name}: ${text}`,
+        question,
+        main: isInTerminal
+            ? { label: "Open the terminal", action: "terminal" }
+            : { label: "Allow once", action: "allow" },
+        other: isInTerminal ? undefined : { label: "Don't allow", action: "deny" },
+        extra: question.tool?.startsWith("mcp__")
+            ? { label: "Allow in this goal", action: "allow", remember: true }
+            : undefined,
+    };
+}
+
 function getQuestionAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
+    if (question.kind === "block") {
+        return getBlockAsk(run, question);
+    }
+    if (question.kind === "permission") {
+        return getPermissionAsk(run, question);
+    }
     if (!isBlank(question.command)) {
         return getCommandAsk(run, question);
     }
@@ -791,6 +913,7 @@ function getQuestionAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
     return {
         key: `question:${question.agentid}:${question.text}`,
         agentId: question.agentid,
+        question,
         text: getQuestionText(run, question),
         placeholder: "Your answer",
         main: { label: "Answer", action: "answer", needsText: true },
@@ -963,6 +1086,37 @@ const EnvFields = ({
     </div>
 );
 
+// "mcp__issues__create" is the tool "create" of the server "issues"
+function getToolLabel(tool: string): string {
+    const [, server, name] = tool.match(/^mcp__(.+?)__(.+)$/) ?? [];
+    return server == null ? tool : `${server} · ${name}`;
+}
+
+const QuestionDetails = ({ question }: { question: OfficeQuestion }) => {
+    const isPermission = question.kind === "permission";
+    const said = question.kind === "block" ? question.text : question.input;
+    if (isBlank(said) && isBlank(question.hook) && isBlank(question.tool)) {
+        return isPermission && !isBlank(question.text) ? (
+            <div className="text-xs text-secondary select-text">{question.text}</div>
+        ) : null;
+    }
+    return (
+        <div className="flex flex-col gap-1 text-xs select-text">
+            {!isBlank(question.tool) && (
+                <div className="text-secondary">{t("Tool: {0}", getToolLabel(question.tool))}</div>
+            )}
+            {!isBlank(question.hook) && (
+                <div className="break-all text-secondary">{t("Your rule: {0}", question.hook)}</div>
+            )}
+            {!isBlank(said) && (
+                <code className="max-h-40 overflow-y-auto rounded bg-black/30 p-1.5 font-mono break-words whitespace-pre-wrap">
+                    {said}
+                </code>
+            )}
+        </div>
+    );
+};
+
 const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; ask: AskProps }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
     const setTab = jotai.useSetAtom(model.tabAtom);
@@ -992,13 +1146,18 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     const engine = newEngine ?? stoppedAgent?.engine;
     const isNewEngine = engine !== stoppedAgent?.engine;
     const limit = newLimit ?? run.costlimit * 2;
-    const send = (action: string) =>
+    const send = (action: string, isForGoal?: boolean) => {
+        if (action === "terminal") {
+            model.openTerminal(ask.agentId);
+            return;
+        }
         model.act(
             action,
             {
                 text,
-                remember: action === "reject" && remember,
+                remember: isForGoal || (action === "reject" && remember),
                 agentid: ask.agentId,
+                questionid: ask.question?.id,
                 agents: ask.agents?.filter((id) => !leftOut.includes(id)),
                 engine: isNewEngine ? engine : undefined,
                 model: stoppedAgent != null && newModel != null ? newModel : undefined,
@@ -1009,12 +1168,14 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             },
             onSent
         );
+    };
     const checks = run.reviews?.at(-1)?.checks;
     const hasWork = ["planapproval", "delivery", "blocked"].includes(ask.key);
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
             {ask.key === "delivery" && <Verdict run={run} />}
             <div className="max-h-72 overflow-y-auto whitespace-pre-wrap select-text">{ask.text}</div>
+            {ask.question != null && <QuestionDetails question={ask.question} />}
             {ask.change != null && (
                 <div className="flex flex-col gap-1 select-text">
                     <div className="border-l-2 border-warning pl-2 break-words">{ask.change}</div>
@@ -1060,6 +1221,13 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 </ul>
             )}
             {ask.key === "planapproval" && <PartList run={run} />}
+            {ask.key === "planapproval" && run.plan?.proofs?.length > 0 && (
+                <div className="text-xs text-muted">
+                    {t(
+                        "The office runs the commands under the points after each round. They run as if you had typed them."
+                    )}
+                </div>
+            )}
             {!isBlank(plan?.testcmd) && (
                 <PlanCommands
                     testCmd={planCmds?.testcmd ?? plan.testcmd}
@@ -1200,6 +1368,16 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                         onClick={() => send(ask.other.action)}
                     >
                         {t(ask.other.label)}
+                    </button>
+                )}
+                {ask.extra != null && (
+                    <button
+                        className="cursor-pointer text-xs text-accent-300 hover:underline"
+                        disabled={busy}
+                        title={ask.extra.hint}
+                        onClick={() => send(ask.extra.action, ask.extra.remember)}
+                    >
+                        {t(ask.extra.label)}
                     </button>
                 )}
             </div>
@@ -1384,6 +1562,14 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
                 <div className="flex items-center gap-2 text-sm font-medium">
                     <span className="min-w-0 flex-1">{getHeadline(run)}</span>
+                    {run.path === "short" && (
+                        <span
+                            className="shrink-0 rounded bg-accent/20 px-1.5 text-xs text-accent-300"
+                            title={t("One agent plans, does and reports. Another one reviews.")}
+                        >
+                            {t("Short path")}
+                        </span>
+                    )}
                     {freedoms.length > 0 && (
                         <span
                             className="shrink-0 rounded bg-warning/20 px-1.5 text-xs text-warning"

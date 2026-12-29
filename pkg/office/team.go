@@ -85,7 +85,11 @@ func canSuggest(run *wshrpc.OfficeRun) []*wshrpc.OfficeAgent {
 
 // enterStart is where a goal begins, after the project's copy is ready.
 func (rs *runState) enterStart(run *wshrpc.OfficeRun) effect {
-	if run.Suggestion == nil && len(canSuggest(run)) > 0 {
+	if isShort(run) {
+		addLog(run, fromOffice, "", fmt.Sprintf("Short path: %s plans, does and reports this goal.", getPlanner(run).Name))
+		return rs.enterPlanning(run, run.Feedback)
+	}
+	if run.Suggestion == nil && (len(canSuggest(run)) > 0 || canOfferShort(run)) {
 		return rs.enterChoosing(run)
 	}
 	return rs.enterAdvising(run, wshrpc.OfficeMoment_BeforePlan, specialistsFor(run, wshrpc.OfficeMoment_BeforePlan))
@@ -100,6 +104,9 @@ func (rs *runState) suggestTeam(run *wshrpc.OfficeRun, agentId string, args tool
 	reason := strings.TrimSpace(args.Reason)
 	if reason == "" {
 		return "", nil, fmt.Errorf("reason is required")
+	}
+	if err := takePath(run, args); err != nil {
+		return "", nil, err
 	}
 	known := canSuggest(run)
 	var agents []string

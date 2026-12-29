@@ -76,6 +76,12 @@ type usageReader struct {
 	messages map[string]claudeUsage
 	total    codexUsage
 	failure  *turnFailure
+	// what happened since the last look, and what it takes to tell
+	events     []programEvent
+	heldBy     string
+	gotPrompt  bool
+	lastCall   string // of a tool, in Codex
+	lastCallId string // empty once it has an answer
 }
 
 // turnFailure is why the last turn of a Codex conversation ended without an answer.
@@ -154,19 +160,18 @@ func (ur *usageReader) read() error {
 			ur.readOpencodeLine(line)
 		default:
 			ur.readCodexLine(line)
+			ur.readCodexEvent(line)
 		}
 	}
 }
 
 func (ur *usageReader) readClaudeLine(line []byte) {
-	var entry struct {
-		Type    string `json:"type"`
-		Message struct {
-			Id    string       `json:"id"`
-			Usage *claudeUsage `json:"usage"`
-		} `json:"message"`
+	var entry claudeEntry
+	if json.Unmarshal(line, &entry) != nil {
+		return
 	}
-	if json.Unmarshal(line, &entry) != nil || entry.Type != "assistant" || entry.Message.Usage == nil {
+	ur.readClaudeEvent(&entry)
+	if entry.Type != "assistant" || entry.Message.Usage == nil {
 		return
 	}
 	prev := ur.messages[entry.Message.Id]
@@ -441,30 +446,53 @@ func listSubagentFiles(agent *wshrpc.OfficeAgent, sinceTs int64) []string {
 	return rtn
 }
 
-// readUsage brings the tokens of an agent up to date from the files of its conversation.
+// readUsage brings the tokens of an agent up to date from the files of its conversation, and acts on what they say.
 func (rs *runState) readUsage(agentId string) {
+	if events := rs.readFiles(agentId); len(events) > 0 {
+		rs.handleEvents(agentId, events)
+	}
+}
+
+func (rs *runState) readFiles(agentId string) []programEvent {
 	rs.meterLock.Lock()
 	defer rs.meterLock.Unlock()
 	run, agent, launchTs := rs.getAgentInfo(agentId)
 	if agent.Engine == wshrpc.OfficeEngine_Codex && agent.SessionId == "" {
 		if launchTs == 0 {
-			return
+			return nil
 		}
 		agent.SessionId, agent.Transcript = findCodexSession(run, agent, launchTs)
 	}
+	if startId := rs.getStartSession(agentId); agent.Engine == wshrpc.OfficeEngine_Claude && startId != "" && !hasConversation(agent) {
+		// normally the status line tells, but a company can turn it off
+		if file := findClaudeSession(startId); file != "" {
+			setSession(agent, startId, file)
+		}
+	}
 	if !hasConversation(agent) {
-		return
+		return nil
 	}
 	var usage wshrpc.OfficeUsage
 	main := rs.getReader_nolock(agent.Engine, agent.Transcript)
 	for _, path := range append([]string{agent.Transcript}, listSubagentFiles(agent, run.CreatedTs)...) {
 		reader := rs.getReader_nolock(agent.Engine, path)
 		if err := reader.read(); err != nil {
-			return
+			return nil
 		}
 		addUsage(&usage, &reader.usage)
+		if reader != main {
+			reader.takeEvents()
+		}
 	}
 	rs.setSessionUsage(agentId, agent.SessionId, agent.Transcript, usage, main.limits)
+	return main.takeEvents()
+}
+
+// getStartSession is the id that the office gave to a new conversation of Claude Code.
+func (rs *runState) getStartSession(agentId string) string {
+	rs.lock.Lock()
+	defer rs.lock.Unlock()
+	return rs.agents[agentId].startSession
 }
 
 func (rs *runState) setSessionUsage(agentId string, sessionId string, transcript string, usage wshrpc.OfficeUsage, limits []*wshrpc.OfficePlanLimit) {

@@ -81,7 +81,7 @@ func claudeDenyRules(run *wshrpc.OfficeRun) []string {
 }
 
 // makeClaudeSandbox limits the commands of Claude Code. When a command needs more, there is run_command.
-func makeClaudeSandbox(run *wshrpc.OfficeRun) map[string]any {
+func makeClaudeSandbox(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) map[string]any {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
@@ -91,6 +91,8 @@ func makeClaudeSandbox(run *wshrpc.OfficeRun) map[string]any {
 	}
 	denyRead = append(denyRead, existingDirs(wavebase.GetHomeDir(), privateDirs)...)
 	gitDir := filepath.Join(run.Dir, ".git")
+	// what runs outside of the sandbox later, when the office does the commit, and the rules of the user
+	denyWrite := append([]string{filepath.Join(gitDir, "hooks"), filepath.Join(gitDir, "config")}, guardedFiles(agentRoot(run, agent))...)
 	return map[string]any{
 		"enabled": true,
 		// with the limits in place there is nothing left to ask, as in Codex. Autonomous mode has its own check.
@@ -99,8 +101,7 @@ func makeClaudeSandbox(run *wshrpc.OfficeRun) map[string]any {
 		"filesystem": map[string]any{
 			"allowWrite": existingDirs(wavebase.GetHomeDir(), packageCaches),
 			"denyRead":   denyRead,
-			// what runs outside of the sandbox later, when the office does the commit
-			"denyWrite": []string{filepath.Join(gitDir, "hooks"), filepath.Join(gitDir, "config")},
+			"denyWrite":  denyWrite,
 		},
 		"network": map[string]any{"allowedDomains": packageHosts, "allowLocalBinding": true},
 	}
@@ -124,6 +125,11 @@ func makeCodexLimits(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string 
 	for _, name := range denied {
 		if fileExists(name) {
 			outside = append(outside, fmt.Sprintf(`%s="deny"`, jsonStr(name)))
+		}
+	}
+	if canEdit(run, agent) {
+		for _, name := range guardedFiles(agentRoot(run, agent)) {
+			outside = append(outside, fmt.Sprintf(`%s="read"`, jsonStr(name)))
 		}
 	}
 	filesystem := append(outside, fmt.Sprintf(`":workspace_roots"={%s}`, strings.Join(inside, ",")), fmt.Sprintf("glob_scan_max_depth=%d", maxEnvDepth))

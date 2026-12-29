@@ -104,6 +104,44 @@ export function getMissingDuties(office: OfficeSetup): string[] {
     return ["make", "check"].filter((duty) => !team.some((agent) => hasDuty(agent, duty)));
 }
 
+// Without somebody besides the main agent who does the work, both paths are the same.
+export function hasShortPath(office: OfficeSetup): boolean {
+    return office.team.some(
+        (agent) => agent.id !== office.coreid && getPresence(agent) === "always" && hasDuty(agent, "make")
+    );
+}
+
+// What the user can do with the plan besides approving it: let the whole team in, or go on with only one agent.
+export function getOtherPath(run: OfficeRun): { label: string; action: string; hint: string } {
+    const lead = getLead(run);
+    if (run.path === "short") {
+        return {
+            label: "Use the whole team instead",
+            action: "path",
+            hint: t("{0} looks at the plan and calls who the goal needs.", getMainAgent(run)?.name),
+        };
+    }
+    const isBigger = run.parts?.length > 0 || run.team.some((agent) => isSpecialist(run, agent));
+    const hasNew = run.bench?.some((agent) => agent.temporary) ?? false;
+    if (lead == null || lead.id === getMainAgent(run)?.id || !isBigger || hasNew) {
+        return null;
+    }
+    return {
+        label: "Approve and take the short path",
+        action: "path",
+        hint: t("{0} does all of it, without the specialists or parallel work.", lead.name),
+    };
+}
+
+function isSpecialist(run: OfficeRun, agent: OfficeAgent): boolean {
+    return (
+        !agent.dismissed &&
+        agent.id !== getMainAgent(run)?.id &&
+        agent.id !== getLead(run)?.id &&
+        !isReviewer(run, agent)
+    );
+}
+
 export function getAgentTitle(agent: OfficeAgent): string {
     return t(isBlank(agent.title) ? (RoleTitles[agent.role] ?? agent.role) : agent.title);
 }
@@ -250,8 +288,13 @@ export function getStoppedTurn(run: OfficeRun): OfficeTurn {
     return run.turns?.find((turn) => !isBlank(turn.problem));
 }
 
+// At a refused commit it is the office itself that waits.
+export function isWaitingFor(question: OfficeQuestion, agentId: string): boolean {
+    return question.block !== "commit" && (question.agentid === agentId || (question.also?.includes(agentId) ?? false));
+}
+
 function isWorkingTurn(run: OfficeRun, turn: OfficeTurn): boolean {
-    return !turn.waiting && isBlank(turn.problem) && !run.questions?.some((item) => item.agentid === turn.agentid);
+    return !turn.waiting && isBlank(turn.problem) && !run.questions?.some((item) => isWaitingFor(item, turn.agentid));
 }
 
 export function countWorking(run: OfficeRun): number {
@@ -418,7 +461,10 @@ export function getFreedoms(item: { autonomous?: boolean; autoplan?: boolean; au
 }
 
 function hasQuestion(run: OfficeRun, agent: OfficeAgent): boolean {
-    return isBlank(run.interrupted) && (run.questions?.some((item) => item.agentid === agent.id) ?? false);
+    // the main agent speaks for the office itself, which waits when a rule of the project refuses the commit
+    const isMine = (item: OfficeQuestion) =>
+        isWaitingFor(item, agent.id) || (item.block === "commit" && isMainAgent(run, agent));
+    return isBlank(run.interrupted) && (run.questions?.some(isMine) ?? false);
 }
 
 export function getStatusLabel(run: OfficeRun, agent: OfficeAgent): string {
@@ -430,6 +476,9 @@ export function getStatusLabel(run: OfficeRun, agent: OfficeAgent): string {
     }
     if (isBlank(run.interrupted) && getTurn(run, agent.id)?.waiting) {
         return t("Waiting for a place");
+    }
+    if (isBlank(run.interrupted) && getTurn(run, agent.id)?.handed != null) {
+        return t("Your own checks are running");
     }
     return t(StatusLabels[agent.status] ?? "Resting");
 }
@@ -613,7 +662,7 @@ export function getBoardTasks(run: OfficeRun): SceneTask[] {
     return Array.from({ length: count }, () => state);
 }
 
-function joinNames(names: string[]): string {
+export function joinNames(names: string[]): string {
     return new Intl.ListFormat(getLanguage(), { type: "conjunction" }).format(names);
 }
 
@@ -639,6 +688,12 @@ export function getHeadline(run: OfficeRun): string {
         const last = run.questions.at(-1);
         if (!isBlank(last.change)) {
             return t("The team asks to change the plan");
+        }
+        if (last.kind === "block") {
+            return t("One of your rules stopped the team");
+        }
+        if (last.kind === "permission") {
+            return t("An agent asks for a permission");
         }
         return t(isBlank(last.command) ? "The team has a question for you" : "The team asks to run a command");
     }

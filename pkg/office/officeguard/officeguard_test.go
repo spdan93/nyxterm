@@ -31,3 +31,17 @@ func TestCheckCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckTool(t *testing.T) {
+	for tool, blocked := range map[string]bool{
+		"mcp__github__push_files": true, "mcp__github__merge_pull_request": true, "mcp__github__createOrUpdateFile": true, "mcp__git__git_push": true, "mcp__vercel__deploy_to_vercel": true,
+		"mcp__github__get_file_contents": false, "mcp__github__list_pull_requests": false, "mcp__figma__get_design": false, "mcp__db__list_deployments": false, "mcp__notes__push_notifications_list": false,
+	} {
+		if got := CheckTool(tool, `{"a":"b"}`) != ""; got != blocked {
+			t.Errorf("%s: blocked=%v", tool, got)
+		}
+	}
+	if CheckTool("mcp__files__read_file", `{"path":"/work/app/.env"}`) != EnvReason || CheckTool("mcp__files__read_file", `{"path":"/work/app/.env.example"}`) != "" {
+		t.Error("the names of files with passwords count in any tool")
+	}
+}
