@@ -546,6 +546,7 @@ func (rs *runState) startFixingChecks(run *wshrpc.OfficeRun, place string) (effe
 	}
 	addPrLog(run, place, fromUser, "", "Fix the checks that failed.")
 	run.Attempt = 1
+	addRework(run, wshrpc.OfficeRework_Server, strings.Join(checkNames(pr.Failed), ", "))
 	run.Feedback = "The automatic checks of the pull request failed on the server: " + strings.Join(checkNames(pr.Failed), ", ")
 	rs.setStage(run, wshrpc.OfficeStage_Building)
 	return func(epoch int) { rs.fixChecks(epoch, place) }, nil

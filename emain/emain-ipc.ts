@@ -12,7 +12,7 @@ import { RpcApi } from "../frontend/app/store/wshclientapi";
 import { getWebServerEndpoint, WebServerEndpointVarName, WSServerEndpointVarName } from "../frontend/util/endpoints";
 import { WaveDevVarName, WaveDevViteVarName } from "../frontend/util/isdev";
 import * as keyutil from "../frontend/util/keyutil";
-import { fireAndForget, parseDataUrl } from "../frontend/util/util";
+import { fireAndForget, isBlank, parseDataUrl } from "../frontend/util/util";
 import {} from "./emain-activity";
 import { getWaveVersion } from "./emain-nyxtermsrv";
 import { callWithOriginalXdgCurrentDesktopAsync, unamePlatform } from "./emain-platform";
@@ -428,20 +428,26 @@ export function initIpcHandlers() {
         if (ww == null) {
             return false;
         }
+        const isScrollback = isBlank(fileName) || /\.(txt|log)$/.test(fileName);
+        const extension = path.extname(fileName ?? "").slice(1);
         const result = await electron.dialog.showSaveDialog(ww, {
-            title: "Save Scrollback",
+            title: isScrollback ? "Save Scrollback" : "Save File",
             defaultPath: fileName || "session.log",
-            filters: [{ name: "Text Files", extensions: ["txt", "log"] }],
+            filters: [
+                isScrollback
+                    ? { name: "Text Files", extensions: ["txt", "log"] }
+                    : { name: extension.toUpperCase(), extensions: [extension] },
+            ],
         });
         if (result.canceled || !result.filePath) {
             return false;
         }
         try {
             await fs.promises.writeFile(result.filePath, content, "utf-8");
-            console.log("saved scrollback to", result.filePath);
+            console.log("saved text file to", result.filePath);
             return true;
         } catch (err) {
-            console.error("error saving scrollback file", err);
+            console.error("error saving text file", err);
             return false;
         }
     });

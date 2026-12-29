@@ -101,6 +101,7 @@ type runState struct {
 	stageCtx    context.Context
 	stageCancel context.CancelFunc
 	launches    int
+	recordShown string // the numbers that were kept last
 	needKey     string // what the user was last told that the office needs
 	// terminals that are being closed
 	closing sync.WaitGroup
@@ -370,6 +371,10 @@ func (rs *runState) saveAndPublish_nolock() {
 		rs.run.Log = rs.run.Log[len(rs.run.Log)-maxLogEntries:]
 	}
 	clone := cloneRun(rs.run)
+	if shown := recordShown(clone); isFinishedStage(clone.Stage) && shown != rs.recordShown {
+		rs.recordShown = shown
+		keepRecord(clone)
+	}
 	data, err := json.MarshalIndent(clone, "", "  ")
 	if err == nil {
 		err = os.MkdirAll(getRunDir(clone.RunId), 0700)
@@ -410,6 +415,7 @@ func (rs *runState) lockedUpdate(epoch int, fn func(run *wshrpc.OfficeRun) (effe
 	if epoch >= 0 && epoch != rs.epoch {
 		return nil, 0, fmt.Errorf("the office has moved on")
 	}
+	countStep(rs.run)
 	eff, err := fn(rs.run)
 	if err != nil {
 		return nil, 0, err
@@ -478,6 +484,8 @@ func firstLine(text string, maxLen int) string {
 }
 
 type officePrefs struct {
+	PlanLimit   float64 `json:"planlimit,omitempty"`
+	WaitForMe   bool    `json:"waitforme,omitempty"` // a goal that paused for the plan doesn't go on by itself
 	CostLimit   float64 `json:"costlimit"`
 	MaxActive   int     `json:"maxactive"`
 	Fallback    string  `json:"fallback,omitempty"`
@@ -518,7 +526,7 @@ func GetRunForBlock(blockId string) *wshrpc.OfficeRun {
 
 func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	prefs := loadPrefs()
-	rtn := &wshrpc.OfficeProjectInfo{Offices: loadSetups(), OfficeId: softwareId, Tools: listExtraTools(), Profiles: listProfiles(), CustomModels: suggestModels(wshrpc.OfficeRole_Custom), CostLimit: prefs.CostLimit,
+	rtn := &wshrpc.OfficeProjectInfo{Offices: loadSetups(), OfficeId: softwareId, Tools: listExtraTools(), Profiles: listProfiles(), CustomModels: suggestModels(wshrpc.OfficeRole_Custom), CostLimit: prefs.CostLimit, PlanLimit: prefs.PlanLimit, PlanResume: !prefs.WaitForMe,
 		MaxActive: prefs.MaxActive, AutoActive: autoActive()}
 	dir, err := openRemote(ctx, dir, true)
 	if err != nil {
@@ -583,6 +591,9 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	}
 	if data.CostLimit < 0 {
 		return nil, fmt.Errorf("the cost limit can't be negative")
+	}
+	if err := checkPlanLimit(data.PlanLimit); err != nil {
+		return nil, err
 	}
 	maxActive, err := cleanMaxActive(data.MaxActive)
 	if err != nil {
@@ -664,7 +675,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Branch:     fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
 		BaseBranch: info.Branch, Repos: repos,
-		Team: team, Bench: makeBench(setup.Team, info.Engines), Office: &office, Autonomous: data.Autonomous, AutoPlan: data.AutoPlan, AutoChange: data.AutoChange, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
+		Team: team, Bench: makeBench(setup.Team, info.Engines), Office: &office, Autonomous: data.Autonomous, AutoPlan: data.AutoPlan, AutoChange: data.AutoChange, CostLimit: data.CostLimit, PlanLimit: data.PlanLimit, PlanResume: data.PlanResume, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()
@@ -684,7 +695,7 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if _, err := SaveSetup(setup); err != nil {
 		log.Printf("[office] error saving the office: %v\n", err)
 	}
-	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, MaxActive: data.MaxActive, Fallback: data.Fallback, OldFailures: data.OldFailures, Rules: myRules})
+	saveOfficeFile(prefsFileName, officePrefs{CostLimit: data.CostLimit, PlanLimit: data.PlanLimit, WaitForMe: !data.PlanResume, MaxActive: data.MaxActive, Fallback: data.Fallback, OldFailures: data.OldFailures, Rules: myRules})
 	for _, oldRun := range ended {
 		removeAgentBlocks(oldRun)
 	}

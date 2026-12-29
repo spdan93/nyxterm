@@ -11,6 +11,7 @@ import { CheckResults, getLastChecks } from "./office-checks";
 import { Delivered, NewerBase, PlanCommands } from "./office-delivery";
 import { Lobby } from "./office-lobby";
 import type { ChatTab, OfficeTab, OfficeViewModel } from "./office-model";
+import { StepTable } from "./office-numbers";
 import {
     AccentButton,
     ActivePicker,
@@ -22,6 +23,7 @@ import {
     PlainButton,
     Portrait,
 } from "./office-parts";
+import { RunPlanLimit } from "./office-plan";
 import { DocChanges, Proposals } from "./office-project";
 import { Report, ReportSummary } from "./office-report";
 import { Room } from "./office-room";
@@ -34,6 +36,7 @@ import {
     formatDuration,
     formatMemory,
     formatTokens,
+    formatWhen,
     getAgentLook,
     getAgentPose,
     getAgentTitle,
@@ -132,6 +135,7 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                             ))}
                         </tbody>
                     </table>
+                    <StepTable steps={run.steps} reworks={run.reworks} />
                     <div className="text-muted">
                         {t(
                             "The cost is what the API would charge. On a plan you don't pay it; the plan percentages are what counts."
@@ -148,6 +152,7 @@ const Meter = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
                             />
                         </label>
                     )}
+                    {!isFinished(run) && <RunPlanLimit model={model} run={run} />}
                     {!isFinished(run) && (
                         <form
                             className="flex items-center gap-2"
@@ -965,13 +970,24 @@ function getAsks(run: OfficeRun): AskProps[] {
     return stageAsk == null ? asks : [...asks, { ...stageAsk, key: run.stage }];
 }
 
+function describeRenewal(run: OfficeRun): string {
+    if (run.resumets > 0) {
+        return t("It goes on by itself {0}, if NyxTerm is open.", formatWhen(run.resumets));
+    }
+    return t(
+        "The plan renews {0}. The work waits for you until then and after it.",
+        formatWhen(run.planreached?.resetsts)
+    );
+}
+
 function getResumeAsk(run: OfficeRun, text: string): AskProps {
     const overLimit = run.costlimit > 0 && getTotalUsage(run).costusd >= run.costlimit;
+    const isPlan = run.stopped === "plan";
     return {
         key: "resume",
         agentId: getStoppedTurn(run)?.agentid ?? run.turns?.[0]?.agentid,
-        text: tMessage(text),
-        main: { label: "Resume", action: "resume" },
+        text: isPlan ? `${tMessage(text)}\n${describeRenewal(run)}` : tMessage(text),
+        main: { label: isPlan ? "Go on anyway" : "Resume", action: "resume" },
         needsLimit: overLimit,
     };
 }

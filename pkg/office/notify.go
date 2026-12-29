@@ -25,6 +25,7 @@ const (
 	notify_Delivery = "delivery"
 	notify_Blocked  = "blocked"
 	notify_Stopped  = "stopped"
+	notify_Paused   = "paused"
 	notify_Slow     = "slow"
 	notify_Tests    = "tests"
 	notify_Command  = "command"
@@ -55,6 +56,7 @@ var notifyTexts = map[string]map[string]string{
 		notify_Delivery: "The work and its report are ready for you",
 		notify_Blocked:  "The team is stuck and needs your decision",
 		notify_Stopped:  "The work stopped and needs you",
+		notify_Paused:   "The work paused at the limit that you set for your plan",
 		notify_Slow:     "Somebody is taking long. Have a look",
 		notify_Tests:    "The tests already fail, and you decide what to do",
 		notify_Command:  "The team asks to run a command",
@@ -71,6 +73,7 @@ var notifyTexts = map[string]map[string]string{
 		notify_Delivery: "O trabalho e o relatório estão prontos para você",
 		notify_Blocked:  "A equipe travou e precisa da sua decisão",
 		notify_Stopped:  "O trabalho parou e precisa de você",
+		notify_Paused:   "O trabalho pausou no limite que você definiu para o seu plano",
 		notify_Slow:     "Alguém está demorando. Dê uma olhada",
 		notify_Tests:    "Os testes já falham, e você decide o que fazer",
 		notify_Command:  "A equipe pede para rodar um comando",
@@ -87,6 +90,7 @@ var notifyTexts = map[string]map[string]string{
 		notify_Delivery: "El trabajo y su informe están listos para ti",
 		notify_Blocked:  "El equipo está atascado y necesita tu decisión",
 		notify_Stopped:  "El trabajo se detuvo y te necesita",
+		notify_Paused:   "El trabajo se pausó en el límite que definiste para tu plan",
 		notify_Slow:     "Alguien está tardando. Echa un vistazo",
 		notify_Tests:    "Las pruebas ya fallan, y tú decides qué hacer",
 		notify_Command:  "El equipo pide ejecutar un comando",
@@ -101,6 +105,9 @@ var notifyTexts = map[string]map[string]string{
 func getNeed(run *wshrpc.OfficeRun) (string, string) {
 	if isFinishedStage(run.Stage) || run.Stopped == wshrpc.OfficeStopped_User {
 		return "", ""
+	}
+	if run.Stopped == wshrpc.OfficeStopped_Plan && run.Interrupted != "" {
+		return notify_Paused, run.Interrupted
 	}
 	if run.Interrupted != "" {
 		return notify_Stopped, run.Interrupted

@@ -12,6 +12,7 @@ import { ProjectNotes, Repositories } from "./office-delivery";
 import { ProjectFolder } from "./office-folder";
 import { GoalList, IssuePicker, useOfficeGoals } from "./office-goals";
 import type { LobbyTab, OfficeForm, OfficeViewModel } from "./office-model";
+import { Numbers } from "./office-numbers";
 import {
     AccentButton,
     ActivePicker,
@@ -24,6 +25,7 @@ import {
     PlainButton,
     Portrait,
 } from "./office-parts";
+import { PlanLimitChoice, PlanWarning } from "./office-plan";
 import { NewRules, ProjectMemory } from "./office-project";
 import { LobbyRoom } from "./office-room";
 import { NewAgentChoices, NewOffice } from "./office-setup";
@@ -254,6 +256,7 @@ const Choices = ({ model, form }: { model: OfficeViewModel; form: OfficeForm }) 
                     </Field>
                 </div>
             </ChoiceMenu>
+            <PlanLimitChoice model={model} form={form} />
             <ApprovalChoice model={model} form={form} />
         </div>
     );
@@ -324,6 +327,7 @@ const Composer = ({ model, hasOthers }: { model: OfficeViewModel; hasOthers: boo
             )}
             {hasProject && <IssuePicker model={model} />}
             {hasProject ? <ProjectLine model={model} info={info} /> : <ProjectFolder model={model} />}
+            <PlanWarning model={model} />
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
                 <div className="min-w-0 flex-1 basis-full @min-[860px]:basis-80">
                     <Choices model={model} form={form} />
@@ -722,6 +726,7 @@ const ProjectTab = ({ model }: { model: OfficeViewModel }) => {
             <ProjectMemory model={model} />
             <Catalog model={model} />
             <Defaults model={model} />
+            <Numbers model={model} />
             <Storage model={model} />
         </div>
     );

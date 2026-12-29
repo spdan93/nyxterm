@@ -16,6 +16,8 @@
 // SSH=1 has the project behind a real SSH server on this computer, which needs sshd and Linux or macOS.
 // OWN=1 creates an office from scratch with only the main agent, who has a tool of the user and puts the team together.
 // STRICT=1 has rules that refuse every message without a ticket, never let the developer finish and refuse the commit.
+// SHARE=1 suggests a team in the project, saves it as a file and takes both, without a goal.
+// PLAN=1 starts with an account that is close to the limit of its plan, where the goal pauses until the user goes on.
 // GROUP=1 has the project in a folder with two repositories, and one with a hook of its own.
 // SHORT=1 has the main agent choose the short path, where the developer plans and reports too.
 // CHECKS=1 has a lint that objects once, types that already failed before the work and a command for a criterion.
@@ -205,6 +207,10 @@ function prepareHome() {
   const reviewer = { id: "reviewer", role: "reviewer", name: "Duda", engine: "codex", model: "gpt-x" };
   write("data dir/office/team.json", JSON.stringify([reviewer]));
   write("tools/say.mjs", ToolText);
+  if (process.env.PLAN) {
+    const limit = { engine: "claude", window: "5h", usedpct: 92, resetsts: Date.now() + 2 * 3600 * 1000 };
+    write("data dir/office/planlimits.json", JSON.stringify([limit]));
+  }
   write(".gitconfig", "[user]\n name=Dev\n email=dev@example.com\n[init]\n defaultBranch=main\n");
   const checks = process.env.CHECKS
     ? { lint: `node "${path.join(Home, "tools", "lint.mjs")}"`, typecheck: "node -e 'process.exit(1)'" }
@@ -678,6 +684,58 @@ async function tourLobby(click) {
   }
 }
 
+// tourShare suggests the team in the project, saves it as a file, and takes both as somebody else would.
+async function tourShare(click) {
+  const readOffices = () => JSON.parse(fs.readFileSync(path.join(Home, "data dir", "office", "offices.json"), "utf8"));
+  const teamFile = path.join(Project, ".office", "team.json");
+  const exported = path.join(Home, "team.json");
+  await openLobbyTab("Team");
+  await page.getByText("Share this team").scrollIntoViewIfNeeded();
+  await click("Suggest it in this project");
+  await page.getByText("It is in .office/team.json.").waitFor();
+  await shoot("shared");
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, exported);
+  await click("Save as a file");
+  for (let idx = 0; idx < 20 && !fs.existsSync(exported); idx++) {
+    await sleep(250);
+  }
+  if (fs.readFileSync(exported, "utf8") !== fs.readFileSync(teamFile, "utf8")) {
+    throw new Error("the file differs from the suggestion of the project");
+  }
+  const team = JSON.parse(fs.readFileSync(teamFile, "utf8"));
+  team.office.name = "Team of the shop";
+  team.office.team.find((agent) => agent.role === "builder").tools = ["orders"];
+  team.tools = [{ id: "orders", name: "Orders", kind: "command", command: "npx orders", secrets: ["ORDERS_KEY"] }];
+  fs.writeFileSync(teamFile, JSON.stringify(team));
+  await openNewOffice();
+  await page.getByLabel("File with a team").setInputFiles(teamFile);
+  await page.getByText("Team of the shop").waitFor();
+  await shoot("import");
+  await click("Use this team");
+  await page.getByText("What the office found here").waitFor();
+  await page.reload();
+  await page.locator(OfficeButton).first().click();
+  await page.getByPlaceholder("/path/to/project").fill(Project);
+  await page.getByText("The team that this project suggests changed").waitFor();
+  await click("See the team");
+  await page.getByRole("checkbox", { name: /Orders/ }).check();
+  await page.getByText("Read the instructions of each one").click();
+  await shoot("suggested");
+  await click("Use this team");
+  await page.getByText("The team that this project suggests changed").waitFor({ state: "detached" });
+  await sleep(1000);
+  await shoot("taken");
+  const offices = readOffices();
+  const own = offices.find((office) => office.id.startsWith("project-"));
+  const names = offices.map((office) => office.name).join(", ");
+  console.log("offices: " + names);
+  if (offices.length !== 3 || own?.team.find((agent) => agent.role === "builder").tools?.[0] !== "orders") {
+    throw new Error("the team of the project didn't arrive: " + names);
+  }
+}
+
 async function acceptRules(click) {
   await openLobbyTab("Project");
   await shoot("memory");
@@ -1025,6 +1083,18 @@ try {
     await app.close();
     process.exit(0);
   }
+  if (process.env.SHARE) {
+    await tourShare(click);
+    await app.close();
+    process.exit(0);
+  }
+  if (process.env.PLAN) {
+    await page.getByText("Claude Code already used 92% of the plan (5h)").waitFor();
+    await page.getByRole("button", { name: /^Pause to save the plan/ }).click();
+    await shoot("plan-menu");
+    await page.getByRole("button", { name: /^At 90% of the plan/ }).click();
+    await page.getByText("With your limit of 90%").waitFor();
+  }
   await shoot("form");
   await click("Start");
   let isAnswering = false;
@@ -1063,6 +1133,13 @@ try {
     await sleep(4000);
     isAnswering = false;
   }, 1000);
+  if (process.env.PLAN) {
+    await waitFor("the pause", (run) => run.stopped === "plan" && run.resumets > 0, 60);
+    await page.getByText("It goes on by itself").waitFor();
+    await shoot("paused");
+    await click("Go on anyway");
+    await waitFor("the work again", (run) => run.stopped == null && run.turns?.length > 0, 30);
+  }
   if (process.env.OLD_FAILURE) {
     await waitFor("the question about the tests", (run) => run.stage === "baseline", 60);
     await sleep(1000);
@@ -1143,6 +1220,10 @@ try {
   await click("Back to lobby");
   await sleep(1500);
   await openLobbyTab("Project");
+  await page.getByText("Numbers of the goals").scrollIntoViewIfNeeded();
+  await page.locator("summary", { hasText: "Delivered" }).first().click();
+  await page.getByRole("button", { name: "Delete the numbers" }).scrollIntoViewIfNeeded();
+  await shoot("numbers");
   await page.getByText("Free up space").click();
   await sleep(3000);
   await page.getByRole("button", { name: "Refresh" }).last().scrollIntoViewIfNeeded();

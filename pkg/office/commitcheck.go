@@ -124,7 +124,7 @@ func (rs *runState) commitRefused(run *wshrpc.OfficeRun, refusal *commitRefusal)
 		run.CommitRule = refusal.text
 	}
 	if !isSame && run.CommitTries <= maxCommitTries && run.Attempt < run.MaxAttempts {
-		return rs.enterCorrection(run, "The project's own hooks refuse the commit", formatRefusal(refusal))
+		return rs.enterCorrection(run, wshrpc.OfficeRework_Hook, "The project's own hooks refuse the commit", formatRefusal(refusal))
 	}
 	// those rounds weren't about the work itself
 	run.Attempt = max(run.Attempt-run.CommitTries+1, 1)
@@ -165,6 +165,7 @@ func (rs *runState) answerCommitBlock(run *wshrpc.OfficeRun, question *wshrpc.Of
 		addLog(run, fromUser, "", text)
 		dropQuestion(run, question)
 		run.Attempt = 1
+		addRework(run, wshrpc.OfficeRework_Hook, text)
 		return rs.enterBuilding(run, strings.TrimSpace(run.Feedback+"\n\nThe user saw this and says: "+text)), nil
 	}
 	return nil, fmt.Errorf("the hooks of the project always run on the commit, so the work can't go on without this")

@@ -366,6 +366,8 @@ declare global {
         engine?: string;
         costlimit?: number;
         maxactive?: number;
+        planlimit?: number;
+        planresume?: boolean;
         testcmd?: string;
         setupcmd?: string;
     };
@@ -460,6 +462,8 @@ declare global {
         autoplan?: boolean;
         autochange?: boolean;
         costlimit?: number;
+        planlimit?: number;
+        planresume?: boolean;
         maxactive?: number;
         fallback?: string;
         oldfailures?: string;
@@ -1398,6 +1402,16 @@ declare global {
         text: string;
     };
 
+    // wshrpc.OfficeCounted
+    type OfficeCounted = {
+        inputtokens: number;
+        cachedtokens: number;
+        outputtokens: number;
+        costusd: number;
+        noprice?: boolean;
+        ms: number;
+    };
+
     // wshrpc.OfficeDoc
     type OfficeDoc = {
         path: string;
@@ -1729,6 +1743,8 @@ declare global {
         profiles: OfficeProfile[];
         custommodels?: {[key: string]: OfficeModelChoice};
         costlimit: number;
+        planlimit?: number;
+        planresume?: boolean;
         maxactive: number;
         fallback?: string;
         oldfailures?: string;
@@ -1775,6 +1791,44 @@ declare global {
         also?: string[];
     };
 
+    // wshrpc.OfficeRecord
+    type OfficeRecord = {
+        inputtokens: number;
+        cachedtokens: number;
+        outputtokens: number;
+        costusd: number;
+        noprice?: boolean;
+        runid: string;
+        dir: string;
+        remote?: string;
+        goal: string;
+        officename: string;
+        path?: string;
+        delivered?: boolean;
+        createdts: number;
+        endedts: number;
+        ms: number;
+        rounds: number;
+        steps?: OfficeStep[];
+        reworks?: OfficeRework[];
+        blocks?: number;
+        agents?: OfficeRecordAgent[];
+        criteria?: number;
+        criteriamet?: number;
+    };
+
+    // wshrpc.OfficeRecordAgent
+    type OfficeRecordAgent = {
+        inputtokens: number;
+        cachedtokens: number;
+        outputtokens: number;
+        costusd: number;
+        noprice?: boolean;
+        name: string;
+        engine: string;
+        model?: string;
+    };
+
     // wshrpc.OfficeRepo
     type OfficeRepo = {
         path: string;
@@ -1814,6 +1868,13 @@ declare global {
         checks?: OfficeCheck[];
         issues?: string[];
         overruled?: boolean;
+    };
+
+    // wshrpc.OfficeRework
+    type OfficeRework = {
+        kind: string;
+        stage: string;
+        text?: string;
     };
 
     // wshrpc.OfficeRun
@@ -1923,6 +1984,14 @@ declare global {
         costlimit?: number;
         activems?: number;
         limits?: OfficePlanLimit[];
+        planlimit?: number;
+        planresume?: boolean;
+        planreached?: OfficePlanLimit;
+        planallowed?: OfficePlanLimit[];
+        resumets?: number;
+        steps?: OfficeStep[];
+        counted?: OfficeCounted;
+        reworks?: OfficeRework[];
         createdts: number;
         openedts: number;
         updatedts: number;
@@ -1947,6 +2016,18 @@ declare global {
         state?: string;
         officeid?: string;
         error?: string;
+    };
+
+    // wshrpc.OfficeStep
+    type OfficeStep = {
+        inputtokens: number;
+        cachedtokens: number;
+        outputtokens: number;
+        costusd: number;
+        noprice?: boolean;
+        stage: string;
+        round: number;
+        ms: number;
     };
 
     // wshrpc.OfficeStorage

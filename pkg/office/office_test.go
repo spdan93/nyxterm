@@ -162,7 +162,7 @@ func TestPlanNeedsTheUser(t *testing.T) {
 func TestCorrectionRoundsAreLimited(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Testing)
 	for round := 2; round <= maxAttempts; round++ {
-		rs.enterCorrection(rs.run, "The tests still fail", "log")
+		rs.enterCorrection(rs.run, wshrpc.OfficeRework_Tests, "The tests still fail", "log")
 		if round == maxAttempts {
 			if rs.run.Moment != wshrpc.OfficeMoment_Direction || onTurn(rs.run) != wshrpc.OfficeRole_Planner {
 				t.Fatalf("the leader wasn't called before the last round: %s", rs.run.Stage)
@@ -178,7 +178,7 @@ func TestCorrectionRoundsAreLimited(t *testing.T) {
 			t.Fatalf("round %d: stage=%s attempt=%d", round, rs.run.Stage, rs.run.Attempt)
 		}
 	}
-	rs.enterCorrection(rs.run, "The tests still fail", "log")
+	rs.enterCorrection(rs.run, wshrpc.OfficeRework_Tests, "The tests still fail", "log")
 	if err := playTurn(rs, "planner", nil); err != nil {
 		t.Fatal(err)
 	}

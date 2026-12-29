@@ -596,6 +596,12 @@ func OfficeDeleteExtraToolCommand(w *wshutil.WshRpc, data string, opts *wshrpc.R
 	return resp, err
 }
 
+// command "officedeleterecords", wshserver.OfficeDeleteRecordsCommand
+func OfficeDeleteRecordsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "officedeleterecords", data, opts)
+	return err
+}
+
 // command "officedeletesetup", wshserver.OfficeDeleteSetupCommand
 func OfficeDeleteSetupCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "officedeletesetup", data, opts)
@@ -650,6 +656,12 @@ func OfficeIssuesCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeIssuesData,
 	return resp, err
 }
 
+// command "officelistrecords", wshserver.OfficeListRecordsCommand
+func OfficeListRecordsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeRecord, error) {
+	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeRecord](w, "officelistrecords", data, opts)
+	return resp, err
+}
+
 // command "officemodels", wshserver.OfficeModelsCommand
 func OfficeModelsCommand(w *wshutil.WshRpc, data bool, opts *wshrpc.RpcOpts) (*wshrpc.OfficeModels, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeModels](w, "officemodels", data, opts)
@@ -665,6 +677,12 @@ func OfficeOpenGoalCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeOpenGoalD
 // command "officeotherprojects", wshserver.OfficeOtherProjectsCommand
 func OfficeOtherProjectsCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeOtherProject, error) {
 	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeOtherProject](w, "officeotherprojects", data, opts)
+	return resp, err
+}
+
+// command "officeplanlimits", wshserver.OfficePlanLimitsCommand
+func OfficePlanLimitsCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficePlanLimit, error) {
+	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficePlanLimit](w, "officeplanlimits", nil, opts)
 	return resp, err
 }
 

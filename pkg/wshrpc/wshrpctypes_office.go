@@ -97,6 +97,20 @@ const (
 	OfficeFinding_BigFile     = "bigfile"
 	OfficeFinding_Document    = "document" // the project's map says that only the user changes it
 
+	OfficeRework_Tests    = "tests"
+	OfficeRework_Checks   = "checks"
+	OfficeRework_Review   = "review"
+	OfficeRework_Advice   = "advice" // of a specialist
+	OfficeRework_Hook     = "hook"   // of the project, on the commit
+	OfficeRework_Secret   = "secret"
+	OfficeRework_Empty    = "empty" // nothing was changed
+	OfficeRework_User     = "user"
+	OfficeRework_Plan     = "plan"     // the user wanted another plan, which isn't a round of work
+	OfficeRework_Server   = "server"   // the checks of the pull request
+	OfficeRework_Conflict = "conflict" // with newer work of the user
+)
+
+const (
 	OfficeCheck_Met    = "met"
 	OfficeCheck_NotMet = "notmet"
 	OfficeCheck_Unsure = "unsure" // couldn't be checked, so the user is told
@@ -266,6 +280,7 @@ const (
 const (
 	OfficeStopped_User  = "user"
 	OfficeStopped_Limit = "limit"
+	OfficeStopped_Plan  = "plan" // the plan of the account got to the percentage that the user set
 )
 
 type WshRpcOfficeInterface interface {
@@ -276,6 +291,9 @@ type WshRpcOfficeInterface interface {
 	OfficeBringMemoryCommand(ctx context.Context, data CommandOfficeBringMemoryData) (*OfficeMemory, error)
 	OfficeModelsCommand(ctx context.Context, refresh bool) (*OfficeModels, error)
 	OfficeSaveSetupCommand(ctx context.Context, data CommandOfficeSaveSetupData) (*OfficeSetup, error)
+	OfficePlanLimitsCommand(ctx context.Context) ([]*OfficePlanLimit, error)
+	OfficeListRecordsCommand(ctx context.Context, dir string) ([]*OfficeRecord, error)
+	OfficeDeleteRecordsCommand(ctx context.Context, dir string) error
 	OfficeExportTeamCommand(ctx context.Context, officeId string) (string, error)
 	OfficeReadTeamCommand(ctx context.Context, text string) (*OfficeSharedTeam, error)
 	OfficeTakeTeamCommand(ctx context.Context, data CommandOfficeTakeTeamData) (*OfficeTakenTeam, error)
@@ -484,6 +502,8 @@ type OfficeProjectInfo struct {
 	CustomModels map[string]*OfficeModelChoice `json:"custommodels,omitempty"`
 	// the user's last choice. What the agents may do without asking isn't here on purpose: it is chosen again for each goal.
 	CostLimit   float64 `json:"costlimit"`
+	PlanLimit   float64 `json:"planlimit,omitempty"`
+	PlanResume  bool    `json:"planresume,omitempty"`
 	MaxActive   int     `json:"maxactive"` // 0 for automatic
 	Fallback    string  `json:"fallback,omitempty"`
 	OldFailures string  `json:"oldfailures,omitempty"`
@@ -677,6 +697,8 @@ type CommandOfficeStartData struct {
 	// lets the agents change the approved plan without the user's ok
 	AutoChange bool    `json:"autochange,omitempty"`
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
+	PlanLimit  float64 `json:"planlimit,omitempty"`
+	PlanResume bool    `json:"planresume,omitempty"`
 	MaxActive  int     `json:"maxactive,omitempty"` // agents working at once, 0 for automatic
 	Fallback   string  `json:"fallback,omitempty"`  // a program or OfficeFallback_*
 	// OfficeOldFailures_*
@@ -702,9 +724,11 @@ type CommandOfficeActionData struct {
 	// a new model for the agent that stopped, used when resuming
 	Model *string `json:"model,omitempty"`
 	// another program for everyone who uses the one that stopped, used when resuming
-	Engine    string   `json:"engine,omitempty"`
-	CostLimit *float64 `json:"costlimit,omitempty"`
-	MaxActive *int     `json:"maxactive,omitempty"`
+	Engine     string   `json:"engine,omitempty"`
+	CostLimit  *float64 `json:"costlimit,omitempty"`
+	MaxActive  *int     `json:"maxactive,omitempty"`
+	PlanLimit  *float64 `json:"planlimit,omitempty"`
+	PlanResume *bool    `json:"planresume,omitempty"`
 	// the plan's commands as the user approved them
 	TestCmd  *string `json:"testcmd,omitempty"`
 	SetupCmd *string `json:"setupcmd,omitempty"`
@@ -741,6 +765,55 @@ type OfficeUsage struct {
 	OutputTokens int64   `json:"outputtokens"`
 	CostUsd      float64 `json:"costusd"`           // what the API would charge, also for accounts with a plan
 	NoPrice      bool    `json:"noprice,omitempty"` // some tokens are missing from the cost
+}
+
+// OfficeStep is what a goal took in one stage of one round.
+type OfficeStep struct {
+	OfficeUsage
+	Stage string `json:"stage"`
+	Round int    `json:"round"` // starting at 1
+	Ms    int64  `json:"ms"`
+}
+
+// OfficeCounted is what already is in the steps.
+type OfficeCounted struct {
+	OfficeUsage
+	Ms int64 `json:"ms"`
+}
+
+type OfficeRework struct {
+	Kind  string `json:"kind"`  // OfficeRework_*
+	Stage string `json:"stage"` // where it was found
+	Text  string `json:"text,omitempty"`
+}
+
+type OfficeRecordAgent struct {
+	OfficeUsage
+	Name   string `json:"name"`
+	Engine string `json:"engine"`
+	Model  string `json:"model,omitempty"`
+}
+
+// OfficeRecord is what a goal took. It stays when the goal is deleted.
+type OfficeRecord struct {
+	OfficeUsage
+	RunId       string               `json:"runid"`
+	Dir         string               `json:"dir"`
+	Remote      string               `json:"remote,omitempty"`
+	Goal        string               `json:"goal"`
+	OfficeName  string               `json:"officename"`
+	Path        string               `json:"path,omitempty"`
+	Delivered   bool                 `json:"delivered,omitempty"` // or else cancelled
+	CreatedTs   int64                `json:"createdts"`
+	EndedTs     int64                `json:"endedts"`
+	Ms          int64                `json:"ms"` // of work, without waiting for the user
+	Rounds      int                  `json:"rounds"`
+	Steps       []*OfficeStep        `json:"steps,omitempty"`
+	Reworks     []*OfficeRework      `json:"reworks,omitempty"`
+	Blocks      int                  `json:"blocks,omitempty"` // by hooks and rules of the user
+	Agents      []*OfficeRecordAgent `json:"agents,omitempty"`
+	Criteria    int                  `json:"criteria,omitempty"`
+	CriteriaMet int                  `json:"criteriamet,omitempty"`
 }
 
 type OfficePlanLimit struct {
@@ -1164,6 +1237,14 @@ type OfficeRun struct {
 	CostLimit     float64              `json:"costlimit,omitempty"`
 	ActiveMs      int64                `json:"activems,omitempty"`
 	Limits        []*OfficePlanLimit   `json:"limits,omitempty"`
+	PlanLimit     float64              `json:"planlimit,omitempty"`   // percentage of a plan where the goal pauses, 0 for never
+	PlanResume    bool                 `json:"planresume,omitempty"`  // goes on by itself when the plan renews
+	PlanReached   *OfficePlanLimit     `json:"planreached,omitempty"` // why it is paused
+	PlanAllowed   []*OfficePlanLimit   `json:"planallowed,omitempty"` // the user went on in spite of these
+	ResumeTs      int64                `json:"resumets,omitempty"`
+	Steps         []*OfficeStep        `json:"steps,omitempty"`
+	Counted       *OfficeCounted       `json:"counted,omitempty"`
+	Reworks       []*OfficeRework      `json:"reworks,omitempty"`
 	CreatedTs     int64                `json:"createdts"`
 	OpenedTs      int64                `json:"openedts"`
 	UpdatedTs     int64                `json:"updatedts"`

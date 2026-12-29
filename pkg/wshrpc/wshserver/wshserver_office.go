@@ -38,6 +38,18 @@ func (ws *WshServer) OfficeSaveSetupCommand(ctx context.Context, data wshrpc.Com
 	return office.SaveSetup(data.Office)
 }
 
+func (ws *WshServer) OfficePlanLimitsCommand(ctx context.Context) ([]*wshrpc.OfficePlanLimit, error) {
+	return office.ListPlanLimits(), nil
+}
+
+func (ws *WshServer) OfficeListRecordsCommand(ctx context.Context, dir string) ([]*wshrpc.OfficeRecord, error) {
+	return office.ListRecords(dir)
+}
+
+func (ws *WshServer) OfficeDeleteRecordsCommand(ctx context.Context, dir string) error {
+	return office.DeleteRecords(dir)
+}
+
 func (ws *WshServer) OfficeExportTeamCommand(ctx context.Context, officeId string) (string, error) {
 	return office.ExportTeam(officeId)
 }

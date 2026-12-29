@@ -354,6 +354,17 @@ export function formatDuration(ms: number): string {
     return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+// The day only shows when it isn't today. No plan renews more than a week from now.
+export function formatWhen(ts: number): string {
+    const date = new Date(ts);
+    const time = date.toLocaleTimeString(getLanguage(), { hour: "2-digit", minute: "2-digit" });
+    if (date.toDateString() === new Date().toDateString()) {
+        return t("at {0}", time);
+    }
+    const day = date.toLocaleDateString(getLanguage(), { weekday: "long" });
+    return t("on {0}, at {1}", day, time);
+}
+
 export function formatAgo(ts: number): string {
     const minutes = Math.floor((Date.now() - ts) / 60000);
     if (minutes < 1) {
@@ -682,6 +693,9 @@ export function getHeadline(run: OfficeRun): string {
         .map((turn) => getSpeakerName(run, turn.agentid));
     const describe = (missing: string, action: string) => describeAction(names, missing, action);
     if (canResume(run) && !isWorking(run)) {
+        if (run.stopped === "plan") {
+            return t("Paused to save your plan");
+        }
         return t(run.stopped === "user" ? "The office is stopped" : "The office paused");
     }
     if (run.questions?.length > 0 && !isWorking(run)) {

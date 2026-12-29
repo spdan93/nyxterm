@@ -4,6 +4,7 @@
 package office
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,10 @@ var autoPlanPause = 3 * time.Second
 
 func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
 	checkMove(run, stage)
+	if !rs.meterTs.IsZero() {
+		rs.moveClock(run, time.Now())
+	}
+	countStep(run)
 	rs.epoch++
 	if rs.stageCancel != nil {
 		rs.stageCancel()
@@ -37,6 +42,7 @@ func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
 	run.Blocked = ""
 	run.CanAccept = false
 	run.Moment = ""
+	run.PlanReached, run.ResumeTs = nil, 0
 	run.StageMs = run.ActiveMs
 	run.Checked = false
 	run.Concern = nil
@@ -258,11 +264,12 @@ func (rs *runState) enterReviewing(run *wshrpc.OfficeRun) effect {
 }
 
 // enterCorrection sends the work back to the builder, or stops and calls the user when the rounds are used up.
-func (rs *runState) enterCorrection(run *wshrpc.OfficeRun, reason string, feedback string) effect {
+func (rs *runState) enterCorrection(run *wshrpc.OfficeRun, kind string, reason string, feedback string) effect {
 	if run.Attempt >= run.MaxAttempts {
 		return rs.enterStuck(run, fmt.Sprintf("%s after %d rounds.", reason, run.Attempt), feedback)
 	}
 	run.Attempt++
+	addRework(run, kind, getObjection(run, kind, reason))
 	if leader := getCoordinator(run); leader != nil && run.Attempt == run.MaxAttempts {
 		run.Feedback = feedback
 		return rs.enterAdvising(run, wshrpc.OfficeMoment_Direction, []string{leader.Id})
@@ -362,7 +369,7 @@ func (rs *runState) runTests(epoch int) {
 		run.Findings = findings
 		if len(leaks) > 0 {
 			addLog(run, fromOffice, logBad, fmt.Sprintf("A password from the user's files is in the work: %s. It goes back before anything else.", shortList(leaks)))
-			return rs.enterCorrection(run, "A password from the user's files is in the work", fmt.Sprintf("These files have a value from the user's files with passwords: %s. "+
+			return rs.enterCorrection(run, wshrpc.OfficeRework_Secret, "A password from the user's files is in the work", fmt.Sprintf("These files have a value from the user's files with passwords: %s. "+
 				"Take it out and read it from the environment by its name. Put only the name in the example file.", strings.Join(leaks, ", "))), nil
 		}
 		if result != nil {
@@ -372,7 +379,7 @@ func (rs *runState) runTests(epoch int) {
 				addLog(run, fromOffice, logBad, "The tests fail, as they did before the work. The reviewer compares the failures.")
 			case !result.Passed:
 				addLog(run, fromOffice, logBad, fmt.Sprintf("Tests failed (round %d of %d).", run.Attempt, run.MaxAttempts))
-				return rs.enterCorrection(run, "The tests still fail", fmt.Sprintf("The test command `%s` failed. End of its output:\n\n%s", run.TestCmd, result.Output)), nil
+				return rs.enterCorrection(run, wshrpc.OfficeRework_Tests, "The tests still fail", fmt.Sprintf("The test command `%s` failed. End of its output:\n\n%s", run.TestCmd, result.Output)), nil
 			}
 			if result.Passed {
 				addLog(run, fromOffice, logGood, "Tests passed.")
@@ -380,13 +387,13 @@ func (rs *runState) runTests(epoch int) {
 		}
 		if toFix := takeChecks(run, checks); toFix != "" {
 			addLog(run, fromOffice, logBad, fmt.Sprintf("The other checks of the project failed (round %d of %d).", run.Attempt, run.MaxAttempts))
-			return rs.enterCorrection(run, "The other checks still fail", toFix), nil
+			return rs.enterCorrection(run, wshrpc.OfficeRework_Checks, "The other checks still fail", toFix), nil
 		}
 		if len(checks) > 0 && !slices.ContainsFunc(checks, func(check *wshrpc.OfficeCheckResult) bool { return !check.Passed }) {
 			addLog(run, fromOffice, logGood, "The other checks passed too.")
 		}
 		if stat == "" && len(changedLarge(run)) == 0 {
-			return rs.enterCorrection(run, "Nothing was changed", "There are no changes in the project folder. Make sure you edit the files in your current folder."), nil
+			return rs.enterCorrection(run, wshrpc.OfficeRework_Empty, "Nothing was changed", "There are no changes in the project folder. Make sure you edit the files in your current folder."), nil
 		}
 		return rs.enterReviewing(run), nil
 	})
@@ -410,7 +417,7 @@ func (rs *runState) applyReview(run *wshrpc.OfficeRun, review *wshrpc.OfficeRevi
 		if countRejections(run) >= maxObjections && canRule(run) {
 			return rs.enterRuling(run, objection, formatReview(review))
 		}
-		return rs.enterCorrection(run, objection, formatReview(review))
+		return rs.enterCorrection(run, wshrpc.OfficeRework_Review, objection, formatReview(review))
 	}
 	if tree != workId(run.TestedTree, run.Large) {
 		return rs.retest(run, "Files changed after the tests, so I'm running them again.")
@@ -578,6 +585,7 @@ func (rs *runState) stopAll(run *wshrpc.OfficeRun, kind string, reason string) e
 		run.Interrupted = reason
 		run.Stopped = kind
 	}
+	run.ResumeTs = 0
 	dropChat(run)
 	return rs.stopAgents(run)
 }
@@ -653,6 +661,7 @@ func (rs *runState) resume(run *wshrpc.OfficeRun, engine string, model *string) 
 	}
 	run.Interrupted = ""
 	run.Stopped = ""
+	run.PlanReached, run.ResumeTs = nil, 0
 	if len(stageTurns(run)) > 0 {
 		return joinEffects(stops, rs.restartTurns(run)), nil
 	}
@@ -753,6 +762,9 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_FixChecks:
 		return rs.startFixingChecks(run, data.Repo)
 	case action == wshrpc.OfficeAction_Resume:
+		if agent := stoppedAgent(run); data.Engine == "" || agent == nil || data.Engine == agent.Engine {
+			allowPlan(run, time.Now())
+		}
 		return rs.resume(run, data.Engine, model)
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
 		addLog(run, fromUser, logGood, planApprovedText)
@@ -792,14 +804,17 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		return rs.chat(run, text)
 	case action == wshrpc.OfficeAction_Reject && run.Stage == wshrpc.OfficeStage_PlanApproval:
 		addLog(run, fromUser, "", text)
+		addRework(run, wshrpc.OfficeRework_Plan, text)
 		return rs.enterPlanning(run, "The user wants the plan changed: "+text), nil
 	case action == wshrpc.OfficeAction_Reject && run.Stage == wshrpc.OfficeStage_Delivery:
 		addLog(run, fromUser, "", text)
 		run.Attempt = 1
 		run.CycleStart = len(run.Opinions)
+		addRework(run, wshrpc.OfficeRework_User, text)
 		return rs.enterBuilding(run, "The user looked at the result and asks for changes: "+text), nil
 	case action == wshrpc.OfficeAction_Continue && run.Stage == wshrpc.OfficeStage_Blocked:
 		run.Attempt = 1
+		addRework(run, wshrpc.OfficeRework_User, cmp.Or(text, run.Blocked))
 		feedback := run.Feedback
 		if text != "" {
 			addLog(run, fromUser, "", text)
@@ -892,6 +907,15 @@ func Act(data wshrpc.CommandOfficeActionData) (*wshrpc.OfficeRun, error) {
 	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		if data.CostLimit != nil {
 			run.CostLimit = *data.CostLimit
+		}
+		if data.PlanLimit != nil {
+			if err := checkPlanLimit(*data.PlanLimit); err != nil {
+				return nil, err
+			}
+			run.PlanLimit = *data.PlanLimit
+		}
+		if data.PlanResume != nil {
+			run.PlanResume = *data.PlanResume
 		}
 		if data.MaxActive != nil {
 			maxActive, err := cleanMaxActive(*data.MaxActive)

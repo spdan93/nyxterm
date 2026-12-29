@@ -253,6 +253,7 @@ func (rs *runState) catchUp(epoch int) {
 			return rs.enterTesting(run), nil
 		}
 		run.Unsolved = files
+		addRework(run, wshrpc.OfficeRework_Conflict, shortList(files))
 		addLog(run, fromOffice, "", fmt.Sprintf("You and the team changed the same lines, so %s puts them together: %s.", getTechLead(run).Name, shortList(files)))
 		return rs.enterBuilding(run, fmt.Sprintf("The user changed the project in the meantime. The office put your work on top of it, and these files have conflict marks (<<<<<<<, =======, >>>>>>>):\n%s\n"+
 			"Keep the intention of both sides, remove every mark and check that everything works.", bulletList(files))), nil

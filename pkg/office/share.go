@@ -187,7 +187,7 @@ func pickTeamName(setup *wshrpc.OfficeSetup, root string) string {
 	}
 	if root != "" {
 		// cleanSetup cuts at 40 characters
-		if name := firstLine(setup.Name+" "+filepath.Base(root), 40); !isTaken(name) {
+		if name := firstLine(fmt.Sprintf("%s (%s)", setup.Name, filepath.Base(root)), 40); !isTaken(name) {
 			return name
 		}
 	}

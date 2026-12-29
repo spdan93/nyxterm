@@ -372,6 +372,7 @@ func setLimits(run *wshrpc.OfficeRun, engine string, limits []*wshrpc.OfficePlan
 		}
 	}
 	run.Limits = append(rtn, limits...)
+	plans.remember(limits, time.Now())
 }
 
 func (rs *runState) handleStatusLine(agentId string, text string) error {
@@ -549,13 +550,17 @@ func (rs *runState) setProcs(agentId string, blockId string, procs map[int32]int
 	procBook.setOwned(blockId, rt.procs)
 }
 
+func (rs *runState) moveClock(run *wshrpc.OfficeRun, now time.Time) {
+	if isRunning(run) && !rs.meterTs.IsZero() {
+		// a computer that slept wasn't working
+		run.ActiveMs += max(min(now.Sub(rs.meterTs), maxMeterStep), 0).Milliseconds()
+	}
+	rs.meterTs = now
+}
+
 func (rs *runState) tickMeter(now time.Time) {
 	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-		if isRunning(run) && !rs.meterTs.IsZero() {
-			// a computer that slept wasn't working
-			run.ActiveMs += min(now.Sub(rs.meterTs), maxMeterStep).Milliseconds()
-		}
-		rs.meterTs = now
+		rs.moveClock(run, now)
 		if isRunning(run) && overLimit(run) && run.Stage == wshrpc.OfficeStage_Reporting {
 			return joinEffects(rs.skipReport(run), rs.stopAgents(run)), nil
 		}
@@ -563,6 +568,11 @@ func (rs *runState) tickMeter(now time.Time) {
 			reason := fmt.Sprintf("This goal reached its cost limit of US$ %.2f, so I stopped the office. Everything is closed and the work so far is kept.", run.CostLimit)
 			addLog(run, fromOffice, logBad, reason)
 			return rs.stopAll(run, wshrpc.OfficeStopped_Limit, reason), nil
+		}
+		if isRunning(run) {
+			if limit := findReachedLimit(run, plans.list(now)); limit != nil {
+				return rs.pauseForPlan(run, limit, now), nil
+			}
 		}
 		shown := meterText(run)
 		if shown == rs.meterShown {

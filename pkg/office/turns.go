@@ -264,6 +264,7 @@ func (rs *runState) agentRecovered(run *wshrpc.OfficeRun, agentId string) {
 	}
 	run.Interrupted = ""
 	run.Stopped = ""
+	run.PlanReached, run.ResumeTs = nil, 0
 	turn.Problem = ""
 	turn.Waiting = false
 	rt.relaunch = false

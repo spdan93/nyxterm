@@ -600,6 +600,12 @@ export class RpcApiType {
         return client.wshRpcCall("officedeleteextratool", data, opts);
     }
 
+    // command "officedeleterecords" [call]
+    OfficeDeleteRecordsCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<void> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officedeleterecords", data, opts);
+        return client.wshRpcCall("officedeleterecords", data, opts);
+    }
+
     // command "officedeletesetup" [call]
     OfficeDeleteSetupCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officedeletesetup", data, opts);
@@ -654,6 +660,12 @@ export class RpcApiType {
         return client.wshRpcCall("officeissues", data, opts);
     }
 
+    // command "officelistrecords" [call]
+    OfficeListRecordsCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<OfficeRecord[]> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officelistrecords", data, opts);
+        return client.wshRpcCall("officelistrecords", data, opts);
+    }
+
     // command "officemodels" [call]
     OfficeModelsCommand(client: WshClient, data: boolean, opts?: RpcOpts): Promise<OfficeModels> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officemodels", data, opts);
@@ -670,6 +682,12 @@ export class RpcApiType {
     OfficeOtherProjectsCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<OfficeOtherProject[]> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeotherprojects", data, opts);
         return client.wshRpcCall("officeotherprojects", data, opts);
+    }
+
+    // command "officeplanlimits" [call]
+    OfficePlanLimitsCommand(client: WshClient, opts?: RpcOpts): Promise<OfficePlanLimit[]> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeplanlimits", null, opts);
+        return client.wshRpcCall("officeplanlimits", null, opts);
     }
 
     // command "officeprojectinfo" [call]

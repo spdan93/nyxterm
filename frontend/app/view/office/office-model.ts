@@ -14,6 +14,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { fireAndForget, isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import { getReadyLooks } from "./avatar";
+import { makeCsv } from "./numbers";
 import { OfficeView } from "./office";
 import {
     applyPreset,
@@ -35,6 +36,8 @@ const ModelsRpcTimeoutMs = 60000;
 const StorageRpcTimeoutMs = 5 * 60000;
 const ProjectInfoDebounceMs = 400;
 const SaveOfficeDebounceMs = 800;
+
+type LoadedRecords = { root: string; records: OfficeRecord[]; error?: string };
 
 export type OfficeTab = "room" | "terminals" | "work";
 
@@ -62,6 +65,9 @@ export type OfficeForm = {
     autoplan: boolean;
     autochange: boolean;
     costlimit: number;
+    // percentage of the plan, 0 for never
+    planlimit: number;
+    planresume: boolean;
     maxactive: number;
     fallback: string;
     oldfailures: string;
@@ -108,6 +114,8 @@ export class OfficeViewModel implements ViewModel {
         office: null,
         ...AskEverything,
         costlimit: 0,
+        planlimit: 0,
+        planresume: true,
         maxactive: 0,
         fallback: "",
         oldfailures: "",
@@ -139,6 +147,8 @@ export class OfficeViewModel implements ViewModel {
     messageAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     selectedAtom: jotai.PrimitiveAtom<string> = jotai.atom("planner");
     busyAtom: jotai.PrimitiveAtom<boolean> = jotai.atom(false);
+    recordsAtom: jotai.PrimitiveAtom<LoadedRecords> = jotai.atom(null) as jotai.PrimitiveAtom<LoadedRecords>;
+    planLimitsAtom: jotai.PrimitiveAtom<OfficePlanLimit[]> = jotai.atom<OfficePlanLimit[]>([]);
     storageAtom: jotai.PrimitiveAtom<OfficeStorage> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeStorage>;
     diagnosticsAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
     errorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
@@ -695,6 +705,8 @@ export class OfficeViewModel implements ViewModel {
         this.updateForm({
             office: this.officeTimer != null ? form.office : saved,
             costlimit: isLoaded ? form.costlimit : info.costlimit,
+            planlimit: isLoaded ? form.planlimit : (info.planlimit ?? 0),
+            planresume: isLoaded ? form.planresume : (info.planresume ?? false),
             maxactive: isLoaded ? form.maxactive : info.maxactive,
             fallback: isLoaded ? form.fallback : (info.fallback ?? ""),
             oldfailures: isLoaded ? form.oldfailures : (info.oldfailures ?? ""),
@@ -913,6 +925,44 @@ export class OfficeViewModel implements ViewModel {
                 globalStore.set(this.diagnosticsAtom, path);
             })
         );
+    }
+
+    loadPlanLimits() {
+        fireAndForget(async () => {
+            globalStore.set(this.planLimitsAtom, (await RpcApi.OfficePlanLimitsCommand(TabRpcClient)) ?? []);
+        });
+    }
+
+    loadRecords(root: string) {
+        if (isBlank(root)) {
+            return;
+        }
+        fireAndForget(async () => {
+            let loaded: LoadedRecords = { root, records: [] };
+            try {
+                loaded.records = (await RpcApi.OfficeListRecordsCommand(TabRpcClient, root)) ?? [];
+            } catch (e) {
+                loaded = { root, records: [], error: String(e?.message ?? e) };
+            }
+            globalStore.set(this.recordsAtom, loaded);
+        });
+    }
+
+    deleteRecords(root: string) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                await RpcApi.OfficeDeleteRecordsCommand(TabRpcClient, root);
+                this.loadRecords(root);
+            })
+        );
+    }
+
+    exportRecords() {
+        const { records } = globalStore.get(this.recordsAtom);
+        const name = this.getProjectName().replace(/[^\p{L}\p{N}]+/gu, "-");
+        fireAndForget(async () => {
+            await getApi().saveTextFile(`goals-${name}.csv`, makeCsv(records));
+        });
     }
 
     loadStorage() {

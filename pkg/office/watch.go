@@ -33,6 +33,7 @@ func watchAgents() {
 		time.Sleep(watchInterval)
 		var procs procTable
 		for _, rs := range mgr.allRuns() {
+			rs.resumeLater(time.Now())
 			if rs.isBusy() {
 				if procs == nil {
 					procs = makeProcTable()

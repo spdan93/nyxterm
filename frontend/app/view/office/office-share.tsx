@@ -84,7 +84,7 @@ const TeamPreview = ({
     const hasOld = info?.offices?.some((office) => office.id === shared.officeid) ?? false;
     return (
         <div className="flex flex-col gap-3">
-            <ul className="flex flex-wrap gap-x-4 gap-y-2">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-4 gap-y-2">
                 {shared.office.team.map((agent) => (
                     <li key={agent.id} className="flex items-center gap-2 text-xs">
                         <Portrait look={getAgentLook(agent)} className="h-9 w-9 rounded-lg" />
@@ -198,6 +198,14 @@ export const ImportTeam = ({ model }: { model: OfficeViewModel }) => {
     const [file, setFile] = React.useState<{ text: string; shared: OfficeSharedTeam }>(null);
     const error = jotai.useAtomValue(model.errorAtom);
     const inputRef = React.useRef<HTMLInputElement>(null);
+    const cardRef = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+        // scrollIntoView would also move the block itself, which hides what is outside of it
+        const box = cardRef.current?.closest(".overflow-y-auto");
+        if (box != null) {
+            box.scrollTop += cardRef.current.getBoundingClientRect().top - box.getBoundingClientRect().top - 60;
+        }
+    }, [file]);
     const choose = async (chosen: File) => {
         inputRef.current.value = "";
         if (chosen != null) {
@@ -222,7 +230,7 @@ export const ImportTeam = ({ model }: { model: OfficeViewModel }) => {
             </div>
             {!isBlank(error) && <div className="text-xs text-error">{tMessage(error)}</div>}
             {file != null && (
-                <div className={cn(CardClass, "flex flex-col gap-3 p-4")}>
+                <div ref={cardRef} className={cn(CardClass, "flex flex-col gap-3 p-4")}>
                     <h3 className="text-sm font-medium">{file.shared.office.name}</h3>
                     <TeamPreview
                         key={file.shared.hash}

@@ -95,7 +95,7 @@ func TestAStuckShortPathReachesTheMainAgent(t *testing.T) {
 	expectTurns(t, playGoal(t, rs, nil), "builder")
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
 	rs.run.Attempt = maxAttempts - 1
-	rs.enterCorrection(rs.run, "The tests still fail", "sum is wrong")
+	rs.enterCorrection(rs.run, wshrpc.OfficeRework_Tests, "The tests still fail", "sum is wrong")
 	if onTurn(rs.run) != "planner" || rs.run.Moment != wshrpc.OfficeMoment_Direction {
 		t.Fatalf("turn=%s moment=%s", onTurn(rs.run), rs.run.Moment)
 	}

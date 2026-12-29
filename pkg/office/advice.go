@@ -171,7 +171,7 @@ func (rs *runState) weighObjections(run *wshrpc.OfficeRun, moment string) effect
 	if repeated {
 		return rs.enterRuling(run, reason, feedback)
 	}
-	return rs.enterCorrection(run, reason, feedback)
+	return rs.enterCorrection(run, wshrpc.OfficeRework_Advice, reason, feedback)
 }
 
 func canRule(run *wshrpc.OfficeRun) bool {
@@ -192,7 +192,7 @@ func (rs *runState) applyRuling(run *wshrpc.OfficeRun) effect {
 	cto := getAgentByRole(run, wshrpc.OfficeRole_Cto)
 	ruling := lastOpinion(run, cto.Id, wshrpc.OfficeMoment_Ruling)
 	if ruling.Verdict == wshrpc.OfficeVerdict_Block {
-		return rs.enterCorrection(run, "The CTO still asks for changes", "The CTO settled the disagreement. Do this:\n"+formatOpinion(run, ruling))
+		return rs.enterCorrection(run, wshrpc.OfficeRework_Advice, "The CTO still asks for changes", "The CTO settled the disagreement. Do this:\n"+formatOpinion(run, ruling))
 	}
 	overruleObjections(run)
 	run.Feedback = ""

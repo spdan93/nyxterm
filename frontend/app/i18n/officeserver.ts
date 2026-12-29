@@ -1041,4 +1041,21 @@ export const OfficeServerTexts: Texts = {
         pt: "esta equipe mudou desde que você a viu. Veja de novo",
         es: "este equipo cambió desde que lo viste. Míralo otra vez",
     },
+    "the numbers of your goals were written by a newer version of NyxTerm": {
+        pt: "os números dos seus objetivos foram gravados por uma versão mais nova do NyxTerm",
+        es: "los números de tus objetivos fueron guardados por una versión más nueva de NyxTerm",
+    },
+    "{0} used {1} of its plan ({2}), and you asked me to pause at {3}. Everything is closed and the work so far is kept.":
+        {
+            pt: "O {0} usou {1} do plano ({2}), e você pediu para pausar em {3}. Está tudo fechado e o trabalho feito até aqui está guardado.",
+            es: "{0} usó el {1} del plan ({2}), y pediste pausar al {3}. Todo está cerrado y el trabajo hecho hasta aquí está guardado.",
+        },
+    "The plan renewed, so the work goes on.": {
+        pt: "O plano renovou, então o trabalho continua.",
+        es: "El plan se renovó, así que el trabajo continúa.",
+    },
+    "the plan limit has to be between 1 and 100": {
+        pt: "o limite do plano precisa ficar entre 1 e 100",
+        es: "el límite del plan tiene que estar entre 1 y 100",
+    },
 };
