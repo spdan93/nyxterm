@@ -10,6 +10,7 @@ import { AvatarStudio } from "./office-avatar";
 import type { OfficeViewModel } from "./office-model";
 import { AccentButton, CardClass, Field, InputClass, LinkButton, PlainButton, Portrait } from "./office-parts";
 import { LobbyRoom } from "./office-room";
+import { ImportTeam, ShareTeam } from "./office-share";
 import { getOfficeTemplates, type OfficeTemplate } from "./office-templates";
 import { getAgentLook, getMainName, getRoomSeed } from "./office-util";
 
@@ -92,6 +93,7 @@ const StartingPoint = ({ model, onFromScratch }: { model: OfficeViewModel; onFro
                     />
                 ))}
             </div>
+            <ImportTeam model={model} />
         </>
     );
 };
@@ -307,7 +309,7 @@ export const NewOffice = ({ model }: { model: OfficeViewModel }) => {
 };
 
 export const OfficeSettings = ({ model, office }: { model: OfficeViewModel; office: OfficeSetup }) => {
-    const isOwn = office.kind === "own";
+    const isOwn = office.id !== "software";
     const mainName = getMainName(office);
     return (
         <div className="flex flex-col gap-3">
@@ -352,6 +354,7 @@ export const OfficeSettings = ({ model, office }: { model: OfficeViewModel; offi
                     </select>
                 </Field>
             </div>
+            <ShareTeam model={model} office={office} />
             {isOwn && (
                 <button
                     type="button"

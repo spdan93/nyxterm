@@ -230,6 +230,7 @@ const (
 	OfficeProject_NoCommit = "nocommit"
 	OfficeProject_Changed  = "changed" // there are changes without a commit
 	OfficeProject_Clean    = "clean"
+	OfficeProject_Group    = "group" // no repository itself, and with some inside
 )
 
 const (
@@ -237,6 +238,7 @@ const (
 	OfficeStorage_Copy     = "copy"
 	OfficeStorage_Mirror   = "mirror" // of a project on a server
 	OfficeStorage_Versions = "versions"
+	OfficeStorage_Folder   = "folder" // what the office keeps of a folder with several repositories
 )
 
 const (
@@ -274,6 +276,9 @@ type WshRpcOfficeInterface interface {
 	OfficeBringMemoryCommand(ctx context.Context, data CommandOfficeBringMemoryData) (*OfficeMemory, error)
 	OfficeModelsCommand(ctx context.Context, refresh bool) (*OfficeModels, error)
 	OfficeSaveSetupCommand(ctx context.Context, data CommandOfficeSaveSetupData) (*OfficeSetup, error)
+	OfficeExportTeamCommand(ctx context.Context, officeId string) (string, error)
+	OfficeReadTeamCommand(ctx context.Context, text string) (*OfficeSharedTeam, error)
+	OfficeTakeTeamCommand(ctx context.Context, data CommandOfficeTakeTeamData) (*OfficeTakenTeam, error)
 	OfficeDeleteSetupCommand(ctx context.Context, officeId string) error
 	OfficeSaveExtraToolCommand(ctx context.Context, data CommandOfficeSaveExtraToolData) ([]*OfficeExtraTool, error)
 	OfficeDeleteExtraToolCommand(ctx context.Context, toolId string) ([]*OfficeExtraTool, error)
@@ -322,6 +327,7 @@ type OfficeMemory struct {
 	Deliveries int                 `json:"deliveries,omitempty"`
 	Docs       []*OfficeDoc        `json:"docs,omitempty"`
 	Catalog    *OfficeCatalog      `json:"catalog,omitempty"`
+	Team       *OfficeSharedTeam   `json:"team,omitempty"` // that the project suggests
 }
 
 const (
@@ -361,6 +367,10 @@ type CommandOfficeSaveMemoryData struct {
 	Rules *string      `json:"rules,omitempty"`
 	Docs  []*OfficeDoc `json:"docs,omitempty"` // the ones to change in the map
 	Local *bool        `json:"local,omitempty"`
+	// of a folder with several repositories, the ones that stay out of the goals
+	SkipRepos *[]string `json:"skiprepos,omitempty"`
+	ShareTeam *string   `json:"shareteam,omitempty"` // the office to suggest to everybody in the project, or empty for none
+	TeamSeen  string    `json:"teamseen,omitempty"`  // the hash of a suggested team that the user doesn't want to hear about
 	// what the project itself brings, and that runs commands on this computer
 	Servers   map[string]bool `json:"servers,omitempty"`
 	OwnConfig *bool           `json:"ownconfig,omitempty"`
@@ -400,6 +410,28 @@ type OfficeSetup struct {
 	CoreId    string         `json:"coreid"`          // the main agent
 	NewAgents string         `json:"newagents"`
 	Team      []*OfficeAgent `json:"team,omitempty"` // everyone, also who never takes part
+}
+
+// OfficeSharedTeam is an office that comes from somebody else, before the user takes it.
+type OfficeSharedTeam struct {
+	Office   *OfficeSetup       `json:"office,omitempty"`
+	Tools    []*OfficeExtraTool `json:"tools,omitempty"`
+	Hash     string             `json:"hash"`
+	State    string             `json:"state,omitempty"`    // OfficeRules_*, empty when the user knows this version
+	OfficeId string             `json:"officeid,omitempty"` // that it gets when the user takes it
+	Error    string             `json:"error,omitempty"`
+}
+
+type CommandOfficeTakeTeamData struct {
+	Root  string   `json:"root,omitempty"` // of the project that suggests it
+	Text  string   `json:"text,omitempty"` // of a file
+	Hash  string   `json:"hash"`
+	Tools []string `json:"tools,omitempty"` // the ones that the user wants to add, because they run something
+}
+
+type OfficeTakenTeam struct {
+	Office *OfficeSetup       `json:"office"`
+	Tools  []*OfficeExtraTool `json:"tools,omitempty"`
 }
 
 type CommandOfficeSaveSetupData struct {
@@ -458,13 +490,36 @@ type OfficeProjectInfo struct {
 	AutoActive  int     `json:"autoactive"` // what automatic means on this computer
 	Error       string  `json:"error,omitempty"`
 	// what the user should know about the folder. Each list is cut when it is long.
-	Nested     []string `json:"nested,omitempty"`     // repositories inside this one, which the team doesn't get
-	Submodules []string `json:"submodules,omitempty"` // the team can read them, and their changes aren't delivered
-	Ignored    []string `json:"ignored,omitempty"`    // in .gitignore, so the team doesn't get them
-	Guides     []string `json:"guides,omitempty"`     // ignored too, but the team gets them: instructions and skills for agents
-	Skills     int      `json:"skills,omitempty"`     // of the project itself
-	LeftOut    []string `json:"leftout,omitempty"`    // packages and passwords that no .gitignore mentions
-	Large      []string `json:"large,omitempty"`      // too big for Git, so the office keeps their versions
+	Repos      []*OfficeRepoInfo `json:"repos,omitempty"`      // of a folder that isn't a repository itself
+	Nested     []string          `json:"nested,omitempty"`     // repositories inside this one, which the team doesn't get
+	Submodules []string          `json:"submodules,omitempty"` // the team can read them, and their changes aren't delivered
+	Ignored    []string          `json:"ignored,omitempty"`    // in .gitignore, so the team doesn't get them
+	Guides     []string          `json:"guides,omitempty"`     // ignored too, but the team gets them: instructions and skills for agents
+	Skills     int               `json:"skills,omitempty"`     // of the project itself
+	LeftOut    []string          `json:"leftout,omitempty"`    // packages and passwords that no .gitignore mentions
+	Large      []string          `json:"large,omitempty"`      // too big for Git, so the office keeps their versions
+}
+
+// OfficeRepoInfo is a repository inside of the folder that the user picked.
+type OfficeRepoInfo struct {
+	Path    string `json:"path"`
+	Branch  string `json:"branch,omitempty"`
+	State   string `json:"state,omitempty"`   // OfficeProject_*
+	Skipped bool   `json:"skipped,omitempty"` // the user keeps it out of the goals
+	Error   string `json:"error,omitempty"`
+}
+
+// OfficeRepo is where a goal is in one of the repositories of its folder.
+type OfficeRepo struct {
+	Path        string    `json:"path"`
+	BaseCommit  string    `json:"basecommit,omitempty"`
+	BaseHead    string    `json:"basehead,omitempty"`
+	BaseBranch  string    `json:"basebranch,omitempty"`
+	MergeParent string    `json:"mergeparent,omitempty"`
+	Commit      string    `json:"commit,omitempty"` // the delivery, empty when the goal didn't touch it
+	Pr          *OfficePr `json:"pr,omitempty"`
+	NewCommits  int       `json:"newcommits,omitempty"`
+	Merged      bool      `json:"merged,omitempty"`
 }
 
 // OfficeLargeFile is a file whose versions the office keeps outside of Git.
@@ -535,6 +590,7 @@ type OfficeIssue struct {
 	Url    string   `json:"url"`
 	Body   string   `json:"body,omitempty"` // not kept in the goal, which has it as its text
 	Labels []string `json:"labels,omitempty"`
+	Repo   string   `json:"repo,omitempty"` // in a folder with several
 }
 
 type CommandOfficeIssuesData struct {
@@ -637,6 +693,8 @@ type CommandOfficeActionData struct {
 	// who joins, out of the team that was suggested
 	Agents []string `json:"agents,omitempty"`
 	AskId  string   `json:"askid,omitempty"` // of the OfficeEnvAsk or the OfficeProposal being answered
+	// the repository that a pull request is about, in a folder with several
+	Repo string `json:"repo,omitempty"`
 	// of the OfficeQuestion being answered, because one agent can have several
 	QuestionId string `json:"questionid,omitempty"`
 	// the values that the user typed for it. They go into the file and are kept nowhere else.
@@ -801,6 +859,7 @@ type OfficeTurn struct {
 type OfficeHanded struct {
 	Summary string   `json:"summary"`
 	Keep    []string `json:"keep,omitempty"`
+	Ignored []string `json:"ignored,omitempty"` // the ones to keep that Git ignores
 }
 
 // OfficeBlock is something from the user's own environment that didn't let an agent go on: a hook, a rule or Git.
@@ -995,6 +1054,8 @@ type OfficeLogEntry struct {
 	Request string `json:"request,omitempty"`
 	// between the agents, so the user only sees it when they want to
 	Internal bool `json:"internal,omitempty"`
+	// the repository that this is about, in a folder with several
+	Repo string `json:"repo,omitempty"`
 }
 
 type OfficeRun struct {
@@ -1034,6 +1095,7 @@ type OfficeRun struct {
 	MaxAttempts   int                  `json:"maxattempts"`
 	Worktree      string               `json:"worktree,omitempty"`
 	Branch        string               `json:"branch,omitempty"`
+	Repos         []*OfficeRepo        `json:"repos,omitempty"` // when the folder has several, and then the commits below are of the office's own storage
 	BaseBranch    string               `json:"basebranch,omitempty"`
 	BaseCommit    string               `json:"basecommit,omitempty"` // what the team started from
 	BaseHead      string               `json:"basehead,omitempty"`   // the user's last commit at that time. Different when there were changes without a commit

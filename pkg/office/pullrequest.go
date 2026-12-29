@@ -110,54 +110,111 @@ func fetchBase(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
 	return gitLine(ctx, run.Dir, "rev-parse", "FETCH_HEAD")
 }
 
-func (rs *runState) startPr(run *wshrpc.OfficeRun) (effect, error) {
-	if run.Stage != wshrpc.OfficeStage_Done || run.Commit == "" {
+// The functions below get the repository that a pull request is about, which is empty when the project is one itself.
+
+func viewPlace(run *wshrpc.OfficeRun, place string) *wshrpc.OfficeRun {
+	if repo := getRepo(run, place); repo != nil {
+		return viewRepo(run, repo)
+	}
+	return run
+}
+
+func getPr(run *wshrpc.OfficeRun, place string) *wshrpc.OfficePr {
+	return viewPlace(run, place).Pr
+}
+
+func setPr(run *wshrpc.OfficeRun, place string, pr *wshrpc.OfficePr) {
+	if repo := getRepo(run, place); repo != nil {
+		repo.Pr = pr
+		return
+	}
+	run.Pr = pr
+}
+
+func listPlaces(run *wshrpc.OfficeRun) []string {
+	if !isGroup(run) {
+		return []string{""}
+	}
+	return repoNames(run)
+}
+
+func listPrs(run *wshrpc.OfficeRun) []*wshrpc.OfficePr {
+	var rtn []*wshrpc.OfficePr
+	for _, place := range listPlaces(run) {
+		if pr := getPr(run, place); pr != nil {
+			rtn = append(rtn, pr)
+		}
+	}
+	return rtn
+}
+
+func listOpenPrs(run *wshrpc.OfficeRun) []string {
+	return slices.DeleteFunc(listPlaces(run), func(place string) bool { return !hasOpenPr(getPr(run, place)) })
+}
+
+func addPrLog(run *wshrpc.OfficeRun, place string, from string, kind string, text string) {
+	addLog(run, from, kind, text)
+	run.Log[len(run.Log)-1].Repo = place
+}
+
+func (rs *runState) startPr(run *wshrpc.OfficeRun, place string) (effect, error) {
+	if isGroup(run) && getRepo(run, place) == nil {
+		return nil, fmt.Errorf("this goal has no such repository")
+	}
+	view := viewPlace(run, place)
+	if run.Stage != wshrpc.OfficeStage_Done || view.Commit == "" {
 		return nil, fmt.Errorf("approve the delivery first")
 	}
 	if isBusyOutside(run) {
 		return nil, fmt.Errorf("the office is still busy with the delivery")
 	}
-	if run.BaseHead == "" {
+	if view.BaseHead == "" {
 		return nil, fmt.Errorf("this project has no commit yet. Bring the work into your folder and make the first commit")
 	}
-	if run.Pr == nil {
-		run.Pr = &wshrpc.OfficePr{}
+	pr := view.Pr
+	if pr == nil {
+		pr = &wshrpc.OfficePr{}
 	}
-	run.Pr.State = wshrpc.OfficePr_Busy
-	run.Pr.Error = ""
-	addLog(run, fromUser, "", "Open a pull request.")
-	return rs.openPr, nil
+	pr.State, pr.Error = wshrpc.OfficePr_Busy, ""
+	setPr(run, place, pr)
+	addPrLog(run, place, fromUser, "", "Open a pull request.")
+	return func(epoch int) { rs.openPr(place) }, nil
 }
 
-func (rs *runState) failPr(err error) {
+func (rs *runState) failPr(place string, err error) {
 	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-		run.Pr.State, run.Pr.Error = wshrpc.OfficePr_Failed, err.Error()
-		addLog(run, fromOffice, logBad, fmt.Sprintf("Couldn't open the pull request: %v", err))
+		pr := getPr(run, place)
+		pr.State, pr.Error = wshrpc.OfficePr_Failed, err.Error()
+		addPrLog(run, place, fromOffice, logBad, fmt.Sprintf("Couldn't open the pull request: %v", err))
 		return nil, nil
 	})
 }
 
-func (rs *runState) openPr(epoch int) {
+func (rs *runState) openPr(place string) {
 	ctx := context.Background()
-	if err := rs.leaveOwnChanges(ctx); err != nil {
-		rs.failPr(err)
+	leave := rs.leaveOwnChanges
+	if place != "" {
+		leave = func(ctx context.Context) error { return rs.leaveRepoChanges(ctx, place) }
+	}
+	if err := leave(ctx); err != nil {
+		rs.failPr(place, err)
 		return
 	}
-	run := rs.snapshot()
+	run := viewPlace(rs.snapshot(), place)
 	remote, address := getRemote(ctx, run)
 	if remote == "" {
-		rs.failPr(errors.New("this project has no remote repository, such as GitHub"))
+		rs.failPr(place, errors.New("this project has no remote repository, such as GitHub"))
 		return
 	}
 	pushOutput, err := pushBranch(ctx, run, remote)
 	if err != nil {
-		rs.failPr(err)
+		rs.failPr(place, err)
 		return
 	}
 	pr := &wshrpc.OfficePr{State: wshrpc.OfficePr_Open, Remote: remote, Base: getRemoteBase(ctx, run, remote), Pushed: run.Commit, Ts: time.Now().UnixMilli()}
 	match := githubRemoteRe.FindStringSubmatch(address)
 	if match != nil && hasGh(ctx) {
-		pr.Url, err = createPr(ctx, run, pr.Base)
+		pr.Url, err = createPr(ctx, run, pr.Base, place == "" || isIssueOf(run.Issue, address))
 	} else {
 		err = errors.New("the program gh isn't installed")
 	}
@@ -170,11 +227,11 @@ func (rs *runState) openPr(epoch int) {
 		}
 	}
 	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-		run.Pr = pr
+		setPr(run, place, pr)
 		if pr.State == wshrpc.OfficePr_Open {
-			addLog(run, fromOffice, logGood, fmt.Sprintf("The pull request is open: %s", pr.Url))
+			addPrLog(run, place, fromOffice, logGood, fmt.Sprintf("The pull request is open: %s", pr.Url))
 		} else {
-			addLog(run, fromOffice, "", fmt.Sprintf("The branch %s is on the server. Open the pull request there.", run.Branch))
+			addPrLog(run, place, fromOffice, "", fmt.Sprintf("The branch %s is on the server. Open the pull request there.", run.Branch))
 		}
 		return nil, nil
 	})
@@ -201,14 +258,14 @@ func pushBranch(ctx context.Context, run *wshrpc.OfficeRun, remote string) (stri
 	return text, nil
 }
 
-func createPr(ctx context.Context, run *wshrpc.OfficeRun, base string) (string, error) {
+func createPr(ctx context.Context, run *wshrpc.OfficeRun, base string, isFromHere bool) (string, error) {
 	dir, err := os.MkdirTemp("", "nyxterm-office-")
 	if err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(dir)
 	bodyFile := filepath.Join(dir, "body.md")
-	if err := os.WriteFile(bodyFile, []byte(makePrBody(run)), 0600); err != nil {
+	if err := os.WriteFile(bodyFile, []byte(makePrBody(run, isFromHere)), 0600); err != nil {
 		return "", err
 	}
 	args := []string{"gh", "pr", "create", "--head", run.Branch, "--title", firstLine(run.Goal, maxPrTitle), "--body-file", bodyFile}
@@ -246,10 +303,18 @@ func makePrLink(match []string, base string, branch string, pushOutput string) s
 	return fmt.Sprintf("https://%s/%s/compare/%s?expand=1", match[1], match[2], spec)
 }
 
-func makePrBody(run *wshrpc.OfficeRun) string {
+// isIssueOf tells the repository of the issue from the other ones of the folder, where the same number is something else.
+func isIssueOf(issue *wshrpc.OfficeIssue, address string) bool {
+	match := githubRemoteRe.FindStringSubmatch(address)
+	return issue != nil && match != nil && strings.Contains(strings.ToLower(issue.Url), strings.ToLower("/"+match[1]+"/"+match[2]+"/issues/"))
+}
+
+func makePrBody(run *wshrpc.OfficeRun, isFromHere bool) string {
 	closes := ""
-	if run.Issue != nil {
+	if run.Issue != nil && isFromHere {
 		closes = fmt.Sprintf("\n\nCloses #%d", run.Issue.Number)
+	} else if run.Issue != nil {
+		closes = "\n\n" + run.Issue.Url
 	}
 	if run.Report == nil {
 		return run.WorkSummary + closes
@@ -263,6 +328,17 @@ func makePrBody(run *wshrpc.OfficeRun) string {
 	return text + closes + "\n"
 }
 
+func takeOwnOut(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
+	tree, conflicts, err := mergeTrees(ctx, run.Dir, run.BaseCommit, run.BaseHead, run.Commit)
+	if err != nil {
+		return "", err
+	}
+	if len(conflicts) > 0 {
+		return "", fmt.Errorf("the work builds on changes of yours that have no commit yet, in %s. Commit them, put the work on top of them and try again", shortList(conflicts))
+	}
+	return tree, nil
+}
+
 // leaveOwnChanges takes the user's changes without a commit out of the branch, which the team started from but which
 // nobody asked to publish.
 func (rs *runState) leaveOwnChanges(ctx context.Context) error {
@@ -270,12 +346,9 @@ func (rs *runState) leaveOwnChanges(ctx context.Context) error {
 	if run.BaseCommit == run.BaseHead || (run.Pr != nil && run.Pr.Remote != "") {
 		return nil
 	}
-	tree, conflicts, err := mergeTrees(ctx, run.Dir, run.BaseCommit, run.BaseHead, run.Commit)
+	tree, err := takeOwnOut(ctx, run)
 	if err != nil {
 		return err
-	}
-	if len(conflicts) > 0 {
-		return fmt.Errorf("the work builds on changes of yours that have no commit yet, in %s. Commit them, put the work on top of them and try again", shortList(conflicts))
 	}
 	commit, err := commitTree(ctx, run.Dir, tree, getCommitText(run), run.BaseHead)
 	if err != nil {
@@ -294,20 +367,20 @@ func (rs *runState) leaveOwnChanges(ctx context.Context) error {
 }
 
 // updatePr sends a new delivery to the pull request that is already open.
-func (rs *runState) updatePr(ctx context.Context) {
-	run := rs.snapshot()
+func (rs *runState) updatePr(ctx context.Context, place string) {
+	run := viewPlace(rs.snapshot(), place)
 	if _, err := pushBranch(ctx, run, run.Pr.Remote); err != nil {
-		rs.failPr(err)
+		rs.failPr(place, err)
 		return
 	}
 	rs.update(-1, func(current *wshrpc.OfficeRun) (effect, error) {
-		pr := current.Pr
+		pr := getPr(current, place)
 		pr.Pushed, pr.Ts, pr.Checks, pr.Failed, pr.Error = run.Commit, time.Now().UnixMilli(), "", nil, ""
 		pr.State = wshrpc.OfficePr_Open
 		if pr.Number == 0 && !strings.Contains(pr.Url, "/pull/") {
 			pr.State = wshrpc.OfficePr_Link
 		}
-		addLog(current, fromOffice, logGood, "The pull request has the new version.")
+		addPrLog(current, place, fromOffice, logGood, "The pull request has the new version.")
 		return nil, nil
 	})
 }
@@ -384,21 +457,24 @@ func watchPrs() {
 		time.Sleep(prCheckInterval)
 		for _, rs := range mgr.allRuns() {
 			run := rs.snapshot()
-			if run.Pr == nil || run.Pr.State != wshrpc.OfficePr_Open || time.Since(time.UnixMilli(run.Pr.Ts)) > maxPrWatch {
-				continue
+			for _, place := range listOpenPrs(run) {
+				pr, key := getPr(run, place), run.RunId+":"+place
+				if pr.State != wshrpc.OfficePr_Open || time.Since(time.UnixMilli(pr.Ts)) > maxPrWatch {
+					continue
+				}
+				isQuiet := pr.Checks != wshrpc.OfficeChecks_Pending && time.Since(time.UnixMilli(pr.Ts)) > prSlowInterval
+				if isQuiet && time.Since(checked[key]) < prSlowInterval {
+					continue
+				}
+				checked[key] = time.Now()
+				rs.checkPr(context.Background(), place)
 			}
-			isQuiet := run.Pr.Checks != wshrpc.OfficeChecks_Pending && time.Since(time.UnixMilli(run.Pr.Ts)) > prSlowInterval
-			if isQuiet && time.Since(checked[run.RunId]) < prSlowInterval {
-				continue
-			}
-			checked[run.RunId] = time.Now()
-			rs.checkPr(context.Background())
 		}
 	}
 }
 
-func (rs *runState) checkPr(ctx context.Context) {
-	before := rs.snapshot()
+func (rs *runState) checkPr(ctx context.Context, place string) {
+	before := viewPlace(rs.snapshot(), place)
 	view, err := viewPr(ctx, before)
 	if err != nil || view.HeadRefOid != before.Pr.Pushed {
 		return
@@ -411,7 +487,7 @@ func (rs *runState) checkPr(ctx context.Context) {
 	}
 	isFixing := false
 	rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
-		pr := run.Pr
+		pr := getPr(run, place)
 		if pr == nil || pr.Pushed != view.HeadRefOid || pr.State != wshrpc.OfficePr_Open {
 			return nil, nil
 		}
@@ -419,16 +495,19 @@ func (rs *runState) checkPr(ctx context.Context) {
 		switch view.State {
 		case "MERGED":
 			pr.State = wshrpc.OfficePr_Merged
-			run.Merged = true
-			addLog(run, fromOffice, logGood, "The pull request was merged.")
+			if repo := getRepo(run, place); repo != nil {
+				repo.Merged = true
+			}
+			run.Merged = !slices.ContainsFunc(run.Repos, func(repo *wshrpc.OfficeRepo) bool { return repo.Commit != "" && !repo.Merged })
+			addPrLog(run, place, fromOffice, logGood, "The pull request was merged.")
 			return nil, nil
 		case "CLOSED":
 			pr.State = wshrpc.OfficePr_Closed
-			addLog(run, fromOffice, "", "The pull request was closed without merging.")
+			addPrLog(run, place, fromOffice, "", "The pull request was closed without merging.")
 			return nil, nil
 		}
 		if conflicts && !pr.Conflicts {
-			addLog(run, fromOffice, logBad, "The pull request has conflicts with its target branch.")
+			addPrLog(run, place, fromOffice, logBad, "The pull request has conflicts with its target branch.")
 		}
 		pr.Conflicts = conflicts
 		if state == pr.Checks {
@@ -436,19 +515,19 @@ func (rs *runState) checkPr(ctx context.Context) {
 		}
 		pr.Checks, pr.Failed = state, failed
 		if state == wshrpc.OfficeChecks_Passed {
-			addLog(run, fromOffice, logGood, "The checks of the pull request passed.")
+			addPrLog(run, place, fromOffice, logGood, "The checks of the pull request passed.")
 		}
 		if state != wshrpc.OfficeChecks_Failed {
 			return nil, nil
 		}
-		addLog(run, fromOffice, logBad, fmt.Sprintf("Checks of the pull request failed: %s.", shortList(checkNames(failed))))
+		addPrLog(run, place, fromOffice, logBad, fmt.Sprintf("Checks of the pull request failed: %s.", shortList(checkNames(failed))))
 		if isFixing = run.AutoPlan && pr.AutoFixes < maxAutoFixes && run.Stage == wshrpc.OfficeStage_Done && officeExists(run.BlockId); isFixing {
 			pr.AutoFixes++
 		}
 		return nil, nil
 	})
 	if isFixing {
-		Act(wshrpc.CommandOfficeActionData{RunId: before.RunId, Action: wshrpc.OfficeAction_FixChecks})
+		Act(wshrpc.CommandOfficeActionData{RunId: before.RunId, Action: wshrpc.OfficeAction_FixChecks, Repo: place})
 	}
 }
 
@@ -460,19 +539,20 @@ func checkNames(checks []*wshrpc.OfficePrCheck) []string {
 	return rtn
 }
 
-func (rs *runState) startFixingChecks(run *wshrpc.OfficeRun) (effect, error) {
-	if run.Stage != wshrpc.OfficeStage_Done || run.Pr == nil || len(run.Pr.Failed) == 0 {
+func (rs *runState) startFixingChecks(run *wshrpc.OfficeRun, place string) (effect, error) {
+	pr := getPr(run, place)
+	if run.Stage != wshrpc.OfficeStage_Done || pr == nil || len(pr.Failed) == 0 {
 		return nil, fmt.Errorf("this isn't possible right now")
 	}
-	addLog(run, fromUser, "", "Fix the checks that failed.")
+	addPrLog(run, place, fromUser, "", "Fix the checks that failed.")
 	run.Attempt = 1
-	run.Feedback = "The automatic checks of the pull request failed on the server: " + strings.Join(checkNames(run.Pr.Failed), ", ")
+	run.Feedback = "The automatic checks of the pull request failed on the server: " + strings.Join(checkNames(pr.Failed), ", ")
 	rs.setStage(run, wshrpc.OfficeStage_Building)
-	return rs.fixChecks, nil
+	return func(epoch int) { rs.fixChecks(epoch, place) }, nil
 }
 
-func (rs *runState) fixChecks(epoch int) {
-	run := rs.snapshot()
+func (rs *runState) fixChecks(epoch int, place string) {
+	run := viewPlace(rs.snapshot(), place)
 	ctx := rs.getStageCtx()
 	var parts []string
 	for _, check := range run.Pr.Failed {
@@ -486,7 +566,11 @@ func (rs *runState) fixChecks(epoch int) {
 	}
 	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.Commit = ""
-		return rs.enterBuilding(run, "The work is in a pull request, and these automatic checks failed on the server:\n\n"+strings.Join(parts, "\n\n")+
+		where := ""
+		if place != "" {
+			where = " of the repository " + place
+		}
+		return rs.enterBuilding(run, "The work is in a pull request"+where+", and these automatic checks failed on the server:\n\n"+strings.Join(parts, "\n\n")+
 			"\n\nFind the cause and fix it. If it has nothing to do with the work, such as a server that was down, change nothing and say so in submit_work."), nil
 	})
 }

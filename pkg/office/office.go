@@ -540,7 +540,7 @@ func GetProjectInfo(ctx context.Context, dir string) *wshrpc.OfficeProjectInfo {
 	if project.isRepo {
 		rtn.Branch, _ = gitLine(ctx, project.root, "symbolic-ref", "--short", "-q", "HEAD")
 	}
-	found := findCommands(project.dir)
+	found := project.findCommands()
 	rtn.TestCmd, rtn.SetupCmd, rtn.Checks, rtn.Found = found.test, found.setup, found.defaults(), found.checks
 	saved := loadProject(rtn.Root)
 	rtn.Rules = saved.Rules
@@ -641,7 +641,11 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 	if err := checkPath(data.Path); err != nil {
 		return nil, err
 	}
-	project, err := rememberStart(info.Root, folder.dir, data)
+	repos, err := makeRepos(folder.root, folder.repos)
+	if err != nil {
+		return nil, err
+	}
+	project, err := rememberStart(folder, data)
 	if err != nil {
 		return nil, err
 	}
@@ -659,8 +663,8 @@ func Start(ctx context.Context, data wshrpc.CommandOfficeStartData) (*wshrpc.Off
 		TestCmd: strings.TrimSpace(data.TestCmd), SetupCmd: strings.TrimSpace(data.SetupCmd), Checks: cleanCommands(data.Checks),
 		Attempt: 1, MaxAttempts: maxAttempts,
 		Branch:     fmt.Sprintf("office/%s-%s", makeSlug(goal), runId[:6]),
-		BaseBranch: info.Branch,
-		Team:       team, Bench: makeBench(setup.Team, info.Engines), Office: &office, Autonomous: data.Autonomous, AutoPlan: data.AutoPlan, AutoChange: data.AutoChange, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
+		BaseBranch: info.Branch, Repos: repos,
+		Team: team, Bench: makeBench(setup.Team, info.Engines), Office: &office, Autonomous: data.Autonomous, AutoPlan: data.AutoPlan, AutoChange: data.AutoChange, CostLimit: data.CostLimit, MaxActive: maxActive, Fallback: data.Fallback, Engines: info.Engines, CreatedTs: now, OpenedTs: now,
 	}
 	mgr.startLock.Lock()
 	defer mgr.startLock.Unlock()

@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 	}
 	wavebase.DataHome_VarCache = dataDir
 	officeExists = func(blockId string) bool { return blockId != "closed" }
-	code := m.Run()
+	code := runWithMoves(m)
 	os.RemoveAll(dataDir)
 	os.Exit(code)
 }
@@ -73,6 +73,11 @@ func makeTestRun(t *testing.T, stage string) *runState {
 }
 
 func callTool(rs *runState, agentId string, tool string, args toolArgs) error {
+	if tool == Tool_SubmitWork {
+		if err := rs.readHandIn(agentId, &args); err != nil {
+			return err
+		}
+	}
 	_, _, err := rs.handleTool(rs.run, agentId, tool, args)
 	return err
 }

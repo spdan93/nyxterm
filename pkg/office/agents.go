@@ -161,7 +161,7 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 	asks[0]["matcher"] = "permission_prompt|elicitation_dialog|elicitation_url_dialog"
 	guard := map[string]any{"matcher": strings.Join(append(claudeShellTools(), "Monitor", "mcp__.*"), "|"),
 		"hooks": []map[string]any{{"type": "command", "command": getHookProgram() + " office guard", "timeout": 10}}}
-	settings := map[string]any{"hooks": map[string]any{
+	hooks := map[string]any{
 		"SessionStart":      hook(Hook_Ready),
 		"UserPromptSubmit":  hook(Hook_Working),
 		"PostToolUse":       hook(Hook_ToolUse),
@@ -172,8 +172,10 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		"PreToolUse":        append(helperAsk, guard),
 		"SubagentStart":     hook(Hook_HelperStart),
 		"SubagentStop":      hook(Hook_HelperStop),
-	}, "statusLine": map[string]any{"type": "command", "command": getHookProgram() + " office statusline"}}
+	}
+	settings := map[string]any{"hooks": hooks, "statusLine": map[string]any{"type": "command", "command": getHookProgram() + " office statusline"}}
 	permissions := map[string]any{"deny": append(claudeDenyRules(run), deniedServers(agent)...), "ask": claudeAskRules()}
+	addRepoRules(run, agent, hooks, permissions)
 	settings["permissions"] = permissions
 	if refused := refusedServers(run); len(refused) > 0 {
 		settings["disabledMcpjsonServers"] = refused

@@ -120,7 +120,7 @@ func bringInto(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
 	}
 	large := changedLarge(run)
 	for range maxBringTries {
-		before, err := takePicture(ctx, run.Dir)
+		before, err := takeRunPicture(ctx, run)
 		if err != nil {
 			return nil, err
 		}
@@ -154,7 +154,7 @@ func bringInto(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
 			return nil, err
 		}
 		// what the user saved while all this ran must not be lost
-		if now, err := takePicture(ctx, run.Dir); err != nil {
+		if now, err := takeRunPicture(ctx, run); err != nil {
 			return nil, err
 		} else if now.tree != before.tree {
 			continue
@@ -173,7 +173,8 @@ func bringInto(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
 }
 
 func isBusyOutside(run *wshrpc.OfficeRun) bool {
-	return (run.Bring != nil && run.Bring.State == wshrpc.OfficeBring_Busy) || (run.Pr != nil && run.Pr.State == wshrpc.OfficePr_Busy)
+	return (run.Bring != nil && run.Bring.State == wshrpc.OfficeBring_Busy) ||
+		slices.ContainsFunc(listPrs(run), func(pr *wshrpc.OfficePr) bool { return pr.State == wshrpc.OfficePr_Busy })
 }
 
 func (rs *runState) startBring(run *wshrpc.OfficeRun) (effect, error) {
@@ -268,7 +269,12 @@ func (rs *runState) moveToNewBase(ctx context.Context, run *wshrpc.OfficeRun) ([
 	var newBase, head, mergeParent string
 	var picture *projectPicture
 	var err error
-	if run.Pr != nil && run.Pr.Remote != "" {
+	var repos []*wshrpc.OfficeRepo
+	if isGroup(run) {
+		if newBase, picture, repos, err = takeGroupBase(ctx, run); err != nil {
+			return nil, err
+		}
+	} else if run.Pr != nil && run.Pr.Remote != "" {
 		// the pull request already has the work, so its history can only go on
 		if newBase, err = fetchBase(ctx, run); err != nil {
 			return nil, err
@@ -306,6 +312,9 @@ func (rs *runState) moveToNewBase(ctx context.Context, run *wshrpc.OfficeRun) ([
 	err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.BaseCommit, run.BaseHead, run.Large = newBase, head, large
 		run.MergeParent = mergeParent
+		if repos != nil {
+			run.Repos = repos
+		}
 		run.Commit, run.TestedTree, run.WipCommit, run.NewCommits = "", "", "", 0
 		run.Bring = nil
 		run.AsItIs = false
@@ -348,7 +357,7 @@ func countNewCommits(ctx context.Context, run *wshrpc.OfficeRun) (count int, has
 	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
 	defer cancelFn()
 	head := getHead(ctx, run.Dir)
-	if head == "" || head == run.BaseHead {
+	if head == "" || head == run.BaseHead || isGroup(run) {
 		return 0, false
 	}
 	if run.Commit != "" {
@@ -389,15 +398,25 @@ func (rs *runState) checkBase() {
 	}
 	refreshOpenMirror(run.Dir)
 	count, merged := countNewCommits(context.Background(), run)
+	repos := run.Repos
+	if isGroup(run) {
+		repos, count, merged = countRepoCommits(context.Background(), run)
+	}
 	if run.Bring != nil && run.Bring.State == wshrpc.OfficeBring_Done {
 		count = 0
 	}
-	if count == run.NewCommits && merged == run.Merged {
+	isSame := slices.EqualFunc(repos, run.Repos, func(a, b *wshrpc.OfficeRepo) bool { return a.NewCommits == b.NewCommits && a.Merged == b.Merged })
+	if count == run.NewCommits && merged == run.Merged && isSame {
 		return
 	}
 	rs.update(-1, func(current *wshrpc.OfficeRun) (effect, error) {
 		if current.BaseHead == run.BaseHead && current.Commit == run.Commit && current.Stage == run.Stage {
 			current.NewCommits, current.Merged = count, merged
+			for _, repo := range repos {
+				if now := getRepo(current, repo.Path); now != nil && now.Commit == repo.Commit {
+					now.NewCommits, now.Merged = repo.NewCommits, repo.Merged
+				}
+			}
 		}
 		return nil, nil
 	})

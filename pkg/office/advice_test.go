@@ -273,6 +273,7 @@ func TestWhoCanEditAndOpenSubagents(t *testing.T) {
 	rs.run.Plan = &wshrpc.OfficePlan{Tasks: []string{"a", "b", "c"}}
 	rs.run.Parts = []*wshrpc.OfficePart{{AgentId: "designer", AskedBy: "manager", Tasks: []int{2}, State: wshrpc.OfficePart_Asked},
 		{AgentId: "developer", AskedBy: "manager", Tasks: []int{3}, State: wshrpc.OfficePart_Asked}}
+	rs.run.Stage = wshrpc.OfficeStage_PlanApproval
 	rs.enterWork(rs.run)
 	check("builder", "designer", "developer")
 	for _, part := range rs.run.Parts {

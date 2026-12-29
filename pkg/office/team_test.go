@@ -146,6 +146,7 @@ func TestAFailedReportDoesNotHoldTheWork(t *testing.T) {
 	startGoal(rs)
 	playGoal(t, rs, nil)
 	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")
+	rs.run.Stage = wshrpc.OfficeStage_Testing
 	rs.enterReporting(rs.run)
 	rs.agents["planner"].launched = true
 	rs.handleHook(rs.run, "planner", Hook_Failed, "no more credits")

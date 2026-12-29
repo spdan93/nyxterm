@@ -618,6 +618,12 @@ export class RpcApiType {
         return client.wshRpcCall("officediff", data, opts);
     }
 
+    // command "officeexportteam" [call]
+    OfficeExportTeamCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeexportteam", data, opts);
+        return client.wshRpcCall("officeexportteam", data, opts);
+    }
+
     // command "officeextratool" [call]
     OfficeExtraToolCommand(client: WshClient, data: CommandOfficeExtraToolData, opts?: RpcOpts): Promise<string> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officeextratool", data, opts);
@@ -672,6 +678,12 @@ export class RpcApiType {
         return client.wshRpcCall("officeprojectinfo", data, opts);
     }
 
+    // command "officereadteam" [call]
+    OfficeReadTeamCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<OfficeSharedTeam> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officereadteam", data, opts);
+        return client.wshRpcCall("officereadteam", data, opts);
+    }
+
     // command "officesaveextratool" [call]
     OfficeSaveExtraToolCommand(client: WshClient, data: CommandOfficeSaveExtraToolData, opts?: RpcOpts): Promise<OfficeExtraTool[]> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officesaveextratool", data, opts);
@@ -700,6 +712,12 @@ export class RpcApiType {
     OfficeStorageCommand(client: WshClient, opts?: RpcOpts): Promise<OfficeStorage> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officestorage", null, opts);
         return client.wshRpcCall("officestorage", null, opts);
+    }
+
+    // command "officetaketeam" [call]
+    OfficeTakeTeamCommand(client: WshClient, data: CommandOfficeTakeTeamData, opts?: RpcOpts): Promise<OfficeTakenTeam> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "officetaketeam", data, opts);
+        return client.wshRpcCall("officetaketeam", data, opts);
     }
 
     // command "officetool" [call]

@@ -35,7 +35,7 @@ var errMerging = errors.New("This project is in the middle of a merge. Finish it
 
 func runGitWith(ctx context.Context, dir string, env []string, input string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"), env...)
+	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"), append(gitPlace(dir), env...)...)
 	var stdout, stderr bytes.Buffer
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
@@ -67,6 +67,14 @@ type projectFolder struct {
 	dir    string // what the user picked
 	root   string
 	isRepo bool
+	repos  []string // when it isn't one itself
+}
+
+func (pf *projectFolder) findCommands() *projectCommands {
+	if len(pf.repos) == 0 {
+		return findCommands(pf.dir)
+	}
+	return findGroupCommands(pf.root, chooseRepos(pf.repos, loadProject(pf.root).SkipRepos))
 }
 
 // findProject says which folder is the project. A folder that the repository around it ignores is a project of its own,
@@ -96,10 +104,17 @@ func findProject(ctx context.Context, path string) (*projectFolder, error) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return nil, errors.New("Git isn't installed on this computer. The office needs it to work on a separate copy.")
 	}
+	if gitPlace(dir) != nil {
+		return &projectFolder{dir: dir, root: dir, repos: listRepos(dir)}, nil
+	}
 	root, err := gitLine(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		if strings.Contains(err.Error(), "not a git repository") {
-			return &projectFolder{dir: dir, root: dir}, nil
+			folder := &projectFolder{dir: dir, root: dir}
+			if !isRemote(dir) {
+				folder.repos = listRepos(dir)
+			}
+			return folder, nil
 		}
 		return nil, err
 	}
@@ -269,6 +284,9 @@ func (rs *runState) startBase(ctx context.Context) error {
 	if err := refreshMirror(ctx, run.Dir); err != nil {
 		return err
 	}
+	if isGroup(run) {
+		return rs.startGroupBase(ctx)
+	}
 	project, err := findProject(ctx, run.Dir)
 	if err != nil {
 		return err
@@ -305,6 +323,29 @@ func (rs *runState) startBase(ctx context.Context) error {
 	})
 }
 
+func (rs *runState) startGroupBase(ctx context.Context) error {
+	run := rs.snapshot()
+	if err := prepareGroup(ctx, run.Dir); err != nil {
+		return err
+	}
+	commit, picture, repos, err := takeGroupBase(ctx, run)
+	if err != nil {
+		return err
+	}
+	large, err := storeBaseFiles(run.Dir, picture.large)
+	if err != nil {
+		return err
+	}
+	return rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.BaseCommit, run.Repos, run.Large, run.Local = commit, repos, large, true
+		addLog(run, fromOffice, "", fmt.Sprintf("The team works on several repositories in this goal: %s.", strings.Join(repoNames(run), ", ")))
+		if slices.ContainsFunc(repos, func(repo *wshrpc.OfficeRepo) bool { return repo.BaseHead != "" && repo.BaseCommit != repo.BaseHead }) {
+			addLog(run, fromOffice, "", "The team starts from your files as they are now, with the changes that have no commit yet.")
+		}
+		return nil, nil
+	})
+}
+
 // describeProject fills in what the user should know before the start.
 func describeProject(ctx context.Context, project *projectFolder, info *wshrpc.OfficeProjectInfo) error {
 	var env []string
@@ -322,6 +363,10 @@ func describeProject(ctx context.Context, project *projectFolder, info *wshrpc.O
 	picture, _, err := newFilesOf(ctx, project.root, env)
 	if err != nil {
 		return err
+	}
+	if len(project.repos) > 0 {
+		info.Skills, info.LeftOut, info.Large = countSkills(project.root), capList(picture.leftOut), capList(picture.large)
+		return describeGroup(ctx, project, info)
 	}
 	info.Skills = countSkills(project.root)
 	info.Nested = capList(picture.nested)

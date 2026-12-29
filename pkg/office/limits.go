@@ -91,8 +91,15 @@ func makeClaudeSandbox(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) map[str
 	}
 	denyRead = append(denyRead, existingDirs(wavebase.GetHomeDir(), privateDirs)...)
 	gitDir := filepath.Join(run.Dir, ".git")
+	if isGroup(run) {
+		gitDir = groupGitDir(run.Dir)
+	}
 	// what runs outside of the sandbox later, when the office does the commit, and the rules of the user
-	denyWrite := append([]string{filepath.Join(gitDir, "hooks"), filepath.Join(gitDir, "config")}, guardedFiles(agentRoot(run, agent))...)
+	denyWrite := append([]string{filepath.Join(gitDir, "hooks"), filepath.Join(gitDir, "config")}, guardedByUser(run, agent)...)
+	for _, repo := range run.Repos {
+		gitDir := filepath.Join(joinPath(run.Dir, repo.Path), ".git")
+		denyWrite = append(denyWrite, filepath.Join(gitDir, "hooks"), filepath.Join(gitDir, "config"))
+	}
 	return map[string]any{
 		"enabled": true,
 		// with the limits in place there is nothing left to ask, as in Codex. Autonomous mode has its own check.
@@ -128,7 +135,7 @@ func makeCodexLimits(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []string 
 		}
 	}
 	if canEdit(run, agent) {
-		for _, name := range guardedFiles(agentRoot(run, agent)) {
+		for _, name := range guardedByUser(run, agent) {
 			outside = append(outside, fmt.Sprintf(`%s="read"`, jsonStr(name)))
 		}
 	}

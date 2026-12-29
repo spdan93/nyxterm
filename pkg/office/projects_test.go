@@ -17,7 +17,7 @@ func TestProjectRulesReachTheTeam(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Planning)
 	setTurn(rs, wshrpc.OfficeRole_Planner)
 	rules := " - Texts in Portuguese "
-	project, err := rememberStart(rs.run.Dir, rs.run.Dir, wshrpc.CommandOfficeStartData{TestCmd: "make check", Rules: &rules})
+	project, err := rememberStart(&projectFolder{dir: rs.run.Dir, root: rs.run.Dir}, wshrpc.CommandOfficeStartData{TestCmd: "make check", Rules: &rules})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestProjectRulesReachTheTeam(t *testing.T) {
 	if info.Rules != want || info.TestCmd != "make check" {
 		t.Fatalf("not remembered: %q %q", info.Rules, info.TestCmd)
 	}
-	if _, err := rememberStart(rs.run.Dir, rs.run.Dir, wshrpc.CommandOfficeStartData{}); err != nil {
+	if _, err := rememberStart(&projectFolder{dir: rs.run.Dir, root: rs.run.Dir}, wshrpc.CommandOfficeStartData{}); err != nil {
 		t.Fatal(err)
 	}
 	if info := GetProjectInfo(context.Background(), rs.run.Dir); info.Rules != want || info.TestCmd != "" {

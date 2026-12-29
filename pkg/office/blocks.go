@@ -242,7 +242,7 @@ func (rs *runState) finishHanded(run *wshrpc.OfficeRun, agentId string) (effect,
 	handed := turn.Handed
 	turn.Handed = nil
 	dropBlockQuestions(run, agentId)
-	_, eff, err := rs.takeWork(run, agentId, handed.Summary, handed.Keep)
+	_, eff, err := rs.takeWork(run, agentId, handed)
 	if err == nil {
 		return eff, true
 	}

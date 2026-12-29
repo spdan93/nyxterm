@@ -81,6 +81,7 @@ func TestTheReviewerKnowsWhatTheUserAskedLater(t *testing.T) {
 	addLog(rs.run, fromUser, "", "before")
 	addLog(rs.run, fromUser, logGood, planApprovedText)
 	addLog(rs.run, fromUser, "", "Agora em azul")
+	rs.run.Stage = wshrpc.OfficeStage_Testing
 	rs.enterReviewing(rs.run)
 	brief := makeBrief(rs.run, getReviewer(rs.run))
 	if !strings.Contains(brief, "Agora em azul") || strings.Contains(brief, "before") {

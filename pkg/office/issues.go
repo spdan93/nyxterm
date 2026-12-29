@@ -6,6 +6,7 @@ package office
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -30,11 +31,42 @@ func ListIssues(ctx context.Context, data wshrpc.CommandOfficeIssuesData) ([]*ws
 	if search := strings.TrimSpace(data.Search); search != "" {
 		args = append(args, "--search="+search)
 	}
+	if len(project.repos) > 0 {
+		return listGroupIssues(ctx, project, args)
+	}
 	out, err := runTool(ctx, project.root, ghTimeout, args...)
 	if err != nil {
 		return nil, err
 	}
 	return parseIssues(out)
+}
+
+// listGroupIssues only fails when no repository of the folder has an answer.
+func listGroupIssues(ctx context.Context, project *projectFolder, args []string) ([]*wshrpc.OfficeIssue, error) {
+	rtn := []*wshrpc.OfficeIssue{}
+	var errs []error
+	isAnswered := false
+	for _, name := range chooseRepos(project.repos, loadProject(project.root).SkipRepos) {
+		out, err := runTool(ctx, joinPath(project.root, name), ghTimeout, args...)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+			continue
+		}
+		issues, err := parseIssues(out)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		isAnswered = true
+		for _, issue := range issues {
+			issue.Repo = name
+		}
+		rtn = append(rtn, issues...)
+	}
+	if !isAnswered {
+		return nil, errors.Join(errs...)
+	}
+	return rtn, nil
 }
 
 func parseIssues(text string) ([]*wshrpc.OfficeIssue, error) {

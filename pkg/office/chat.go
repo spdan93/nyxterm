@@ -130,6 +130,10 @@ func makeStatusText(run *wshrpc.OfficeRun) string {
 	if run.Stage == wshrpc.OfficeStage_Done {
 		text = fmt.Sprintf("The work was approved and is a commit on branch %s, which you have in this folder. Nothing was merged or pushed: the user's own folder is %s, on branch %s.",
 			run.Branch, run.Dir, run.BaseBranch)
+		if delivered := listDelivered(run); len(delivered) > 0 {
+			text = fmt.Sprintf("The work was approved. Each repository that changed has its part as a commit on branch %s: %s. Nothing was merged or pushed: the user's own folder is %s.",
+				run.Branch, strings.Join(delivered, ", "), run.Dir)
+		}
 	}
 	if run.Interrupted != "" {
 		text += " Everything is stopped: " + run.Interrupted

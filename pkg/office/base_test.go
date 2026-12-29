@@ -125,6 +125,7 @@ func TestOldFailuresAreForTheUser(t *testing.T) {
 		t.Fatalf("stage=%s old=%s", rs.run.Stage, rs.run.OldFailures)
 	}
 	writeWork(t, rs, "a.txt", "work\n")
+	rs.run.Stage = wshrpc.OfficeStage_Building
 	rs.enterTesting(rs.run)
 	rs.runTests(rs.epoch)
 	if rs.run.Stage != wshrpc.OfficeStage_Reviewing {

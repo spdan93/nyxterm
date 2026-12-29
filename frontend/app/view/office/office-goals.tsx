@@ -255,7 +255,7 @@ export const IssuePicker = ({ model }: { model: OfficeViewModel }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
     const { issue } = jotai.useAtomValue(model.formAtom);
     const [search, setSearch] = React.useState("");
-    const [chosen, setChosen] = React.useState<number[]>([]);
+    const [chosen, setChosen] = React.useState<string[]>([]);
     if (issue != null) {
         return (
             <div className="flex items-center gap-2 text-xs text-secondary">
@@ -287,7 +287,7 @@ export const IssuePicker = ({ model }: { model: OfficeViewModel }) => {
             </button>
         );
     }
-    const picked = issues.filter((item) => chosen.includes(item.number));
+    const picked = issues.filter((item) => chosen.includes(item.url));
     return (
         <div className="flex flex-col gap-2 rounded border border-border p-3">
             <div className="flex gap-2">
@@ -316,23 +316,25 @@ export const IssuePicker = ({ model }: { model: OfficeViewModel }) => {
             )}
             <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
                 {issues.map((item) => (
-                    <li key={item.number}>
+                    <li key={item.url}>
                         <label className="flex cursor-pointer items-start gap-2 text-sm">
                             <input
                                 type="checkbox"
                                 className="mt-1 cursor-pointer"
-                                checked={chosen.includes(item.number)}
+                                checked={chosen.includes(item.url)}
                                 onChange={(e) =>
                                     setChosen(
                                         e.target.checked
-                                            ? [...chosen, item.number]
-                                            : chosen.filter((number) => number !== item.number)
+                                            ? [...chosen, item.url]
+                                            : chosen.filter((url) => url !== item.url)
                                     )
                                 }
                             />
                             <span className="min-w-0">
-                                <span className="text-muted">#{item.number}</span> {item.title}{" "}
-                                <span className="text-xs text-muted">{item.labels?.join(", ")}</span>
+                                <span className="text-muted">
+                                    {item.repo}#{item.number}
+                                </span>{" "}
+                                {item.title} <span className="text-xs text-muted">{item.labels?.join(", ")}</span>
                             </span>
                         </label>
                     </li>

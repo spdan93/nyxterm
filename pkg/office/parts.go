@@ -304,8 +304,6 @@ func prepareCopy(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.Office
 
 // findBackendFiles returns what a frontend designer changed outside of the frontend, as far as the names tell.
 func findBackendFiles(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.OfficePart) []string {
-	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
-	defer cancelFn()
 	var rtn []string
 	for _, args := range [][]string{{"diff", "--name-only", run.BaseCommit}, {"ls-files", "--others", "--exclude-standard", "--full-name", ":/"}} {
 		out, err := gitLine(ctx, part.Worktree, args...)
@@ -323,13 +321,7 @@ func findBackendFiles(ctx context.Context, run *wshrpc.OfficeRun, part *wshrpc.O
 
 // checkWork returns what is still wrong with the files of an agent.
 func checkWork(run *wshrpc.OfficeRun, agentId string) error {
-	agent, part := getAgent(run, agentId), getPart(run, agentId)
-	if part != nil && agent.Role == wshrpc.OfficeRole_Designer {
-		if files := findBackendFiles(context.Background(), run, part); len(files) > 0 {
-			return fmt.Errorf("you only change the frontend. Undo your changes in %s, and tell %s with send_note what is needed there",
-				strings.Join(files, ", "), getTechLead(run).Id)
-		}
-	}
+	part := getPart(run, agentId)
 	if run.Stage == wshrpc.OfficeStage_Merging {
 		if files := findConflictMarks(run, getConflict(run)); len(files) > 0 {
 			return fmt.Errorf("there are still conflict marks in %s", strings.Join(files, ", "))
@@ -337,6 +329,27 @@ func checkWork(run *wshrpc.OfficeRun, agentId string) error {
 	}
 	if files := findMarks(run, run.Unsolved); len(files) > 0 && part == nil {
 		return fmt.Errorf("there are still conflict marks in %s", strings.Join(files, ", "))
+	}
+	return nil
+}
+
+// readHandIn asks Git about the work of an agent, before the office waits for the answer with its lock.
+func (rs *runState) readHandIn(agentId string, args *toolArgs) error {
+	ctx, cancelFn := context.WithTimeout(context.Background(), gitTimeout)
+	defer cancelFn()
+	run := rs.snapshot()
+	agent, part := getAgent(run, agentId), getPart(run, agentId)
+	workspace := run.Worktree
+	if part != nil {
+		workspace = partCopy(run, part).Worktree
+	}
+	args.ignored = listIgnored(ctx, workspace, args.Keep)
+	if part == nil || agent.Role != wshrpc.OfficeRole_Designer {
+		return nil
+	}
+	if files := findBackendFiles(ctx, run, part); len(files) > 0 {
+		return fmt.Errorf("you only change the frontend. Undo your changes in %s, and tell %s with send_note what is needed there",
+			strings.Join(files, ", "), getTechLead(run).Id)
 	}
 	return nil
 }
@@ -351,13 +364,13 @@ func (rs *runState) submitWork(run *wshrpc.OfficeRun, agentId string, args toolA
 		run.CommitText = message
 	}
 	if rs.agents[agentId].reports && getAgent(run, agentId).Engine != wshrpc.OfficeEngine_OpenCode {
-		getTurn(run, agentId).Handed = &wshrpc.OfficeHanded{Summary: args.Summary, Keep: args.Keep}
+		getTurn(run, agentId).Handed = &wshrpc.OfficeHanded{Summary: args.Summary, Keep: args.Keep, Ignored: args.ignored}
 		return "Work received. The office takes it when your turn ends. If a check of the user's environment asks for something then, do it and call submit_work again." + endTurnNote, nil, nil
 	}
-	return rs.takeWork(run, agentId, args.Summary, args.Keep)
+	return rs.takeWork(run, agentId, &wshrpc.OfficeHanded{Summary: args.Summary, Keep: args.Keep, Ignored: args.ignored})
 }
 
-func (rs *runState) takeWork(run *wshrpc.OfficeRun, agentId string, summary string, keep []string) (string, effect, error) {
+func (rs *runState) takeWork(run *wshrpc.OfficeRun, agentId string, work *wshrpc.OfficeHanded) (string, effect, error) {
 	if err := checkWork(run, agentId); err != nil {
 		return "", nil, err
 	}
@@ -368,21 +381,17 @@ func (rs *runState) takeWork(run *wshrpc.OfficeRun, agentId string, summary stri
 	if part == nil {
 		run.Unsolved = nil
 	}
-	keepFiles(run, keep)
-	workspace := run.Worktree
-	if part != nil {
-		workspace = partCopy(run, part).Worktree
-	}
-	keepIgnored(context.Background(), run, workspace, keep)
-	addLog(run, agentId, "", summary)
+	keepFiles(run, work.Keep)
+	keepIgnored(run, work.Ignored)
+	addLog(run, agentId, "", work.Summary)
 	addLog(run, fromOffice, "", fmt.Sprintf("%s finished and reported to the team.", agent.Name))
 	switch {
 	case part != nil:
-		part.Summary = summary
+		part.Summary = work.Summary
 	case run.Stage == wshrpc.OfficeStage_Merging:
-		run.WorkSummary += "\n" + summary
+		run.WorkSummary += "\n" + work.Summary
 	default:
-		run.WorkSummary = summary
+		run.WorkSummary = work.Summary
 	}
 	eff := rs.endTurn(run, agentId)
 	if len(stageTurns(run)) > 0 {
@@ -584,8 +593,10 @@ func upgradeRun(run *wshrpc.OfficeRun) {
 	if run.Bring != nil && run.Bring.State == wshrpc.OfficeBring_Busy {
 		run.Bring.State, run.Bring.Error = wshrpc.OfficeBring_Failed, "NyxTerm was closed while this was running."
 	}
-	if run.Pr != nil && run.Pr.State == wshrpc.OfficePr_Busy {
-		run.Pr.State, run.Pr.Error = wshrpc.OfficePr_Failed, "NyxTerm was closed while this was running."
+	for _, pr := range listPrs(run) {
+		if pr.State == wshrpc.OfficePr_Busy {
+			pr.State, pr.Error = wshrpc.OfficePr_Failed, "NyxTerm was closed while this was running."
+		}
 	}
 	for _, agent := range slices.Concat(run.Team, run.Bench) {
 		// from when the default of the program was allowed

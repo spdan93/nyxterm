@@ -233,7 +233,7 @@ func TestLargeFilesStayOutOfGit(t *testing.T) {
 	writeBig(t, rs.run.Worktree, "cut.mp4", "cut")
 	rs.run.TestCmd = "git --version"
 	writeWork(t, rs, "out/small.mp4", "small")
-	keepIgnored(context.Background(), rs.run, rs.run.Worktree, []string{"out", "../x", ".env"})
+	keepIgnored(rs.run, listIgnored(context.Background(), rs.run.Worktree, []string{"out", "../x", ".env"}))
 	finish(t, rs)
 	if files := mustGit(t, dir, "ls-tree", "-r", "--name-only", rs.run.Commit); strings.Contains(files, "mp4") {
 		t.Fatalf("in Git: %s", files)
@@ -383,7 +383,7 @@ func useFakeGh(t *testing.T) string {
 
 func openPrNow(t *testing.T, rs *runState) *wshrpc.OfficePr {
 	t.Helper()
-	eff, err := rs.startPr(rs.run)
+	eff, err := rs.startPr(rs.run, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,13 +430,13 @@ func TestPullRequest(t *testing.T) {
 	view := func(state string, conclusion string) {
 		writeTestFile(t, gh, "view.json", `{"number":7,"state":"`+state+`","mergeable":"MERGEABLE","headRefOid":"`+rs.run.Pr.Pushed+
 			`","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"`+conclusion+`","detailsUrl":"https://github.com/dev/app/actions/runs/1/job/22"}]}`)
-		rs.checkPr(context.Background())
+		rs.checkPr(context.Background(), "")
 	}
 	view("OPEN", "FAILURE")
 	if rs.run.Pr.Checks != wshrpc.OfficeChecks_Failed || len(rs.run.Pr.Failed) != 1 {
 		t.Fatalf("%+v", rs.run.Pr)
 	}
-	eff, err := rs.startFixingChecks(rs.run)
+	eff, err := rs.startFixingChecks(rs.run, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +447,7 @@ func TestPullRequest(t *testing.T) {
 	waitForNoTerminal(t, rs)
 	writeWork(t, rs, "a.txt", "team, fixed\n")
 	finish(t, rs)
-	rs.updatePr(context.Background())
+	rs.updatePr(context.Background(), "")
 	if rs.run.Pr.State != wshrpc.OfficePr_Open || mustGit(t, remote, "rev-parse", rs.run.Branch) != rs.run.Commit {
 		t.Fatalf("%+v", rs.run.Pr)
 	}
@@ -481,7 +481,7 @@ func TestAPullRequestCatchesUpWithoutForce(t *testing.T) {
 	if parents := strings.Fields(mustGit(t, dir, "log", "-1", "--format=%P", rs.run.Commit)); len(parents) != 2 || parents[0] != first {
 		t.Fatalf("parents=%v first=%s", parents, first)
 	}
-	rs.updatePr(context.Background())
+	rs.updatePr(context.Background(), "")
 	if mustGit(t, remote, "rev-parse", rs.run.Branch) != rs.run.Commit {
 		t.Fatalf("%+v", rs.run.Pr)
 	}

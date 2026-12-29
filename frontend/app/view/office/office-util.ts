@@ -854,3 +854,8 @@ export function getProjectName(dir: string, remote: string): string {
 export function getRoomSeed(officeId: string, projectName: string): number {
     return hashText(`${officeId}:${projectName}`) % 1000;
 }
+
+export function getTeamFileName(office: OfficeSetup): string {
+    const name = office.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-");
+    return `team-${name.replace(/^-|-$/g, "")}.json`;
+}

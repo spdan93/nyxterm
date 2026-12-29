@@ -52,6 +52,12 @@ func hasUserWork(ctx context.Context, run *wshrpc.OfficeRun, tip string) bool {
 	if run.Bring != nil && run.Bring.Commit == tip {
 		return true
 	}
+	if isGroup(run) {
+		_, outside, err := findChangedRepos(ctx, &wshrpc.OfficeRun{Worktree: run.Dir, Repos: run.Repos, BaseCommit: run.BaseCommit}, tip)
+		return err == nil && len(outside) == 0 && len(changedLarge(run)) == 0 && !slices.ContainsFunc(run.Repos, func(repo *wshrpc.OfficeRepo) bool {
+			return repo.Commit != "" && !repo.Merged && !hasUserWork(ctx, viewRepo(run, repo), repo.Commit)
+		})
+	}
 	if tip == run.BaseCommit && len(changedLarge(run)) == 0 {
 		return true
 	}
@@ -123,6 +129,42 @@ func listMirrors(ctx context.Context, runs []*wshrpc.OfficeRun) []*wshrpc.Office
 	return rtn
 }
 
+func groupRootOf(ctx context.Context, gitDir string) string {
+	if filepath.Dir(filepath.Clean(gitDir)) != filepath.Join(getCopiesDir(), groupsDir) {
+		return ""
+	}
+	root, _ := gitLine(ctx, gitDir, "config", groupRootKey)
+	return root
+}
+
+// listFolders returns the storages of folders with several repositories. What a goal delivered is also in the user's own
+// repositories, except for the files that are in none of them.
+func listFolders(ctx context.Context, runs []*wshrpc.OfficeRun) []*wshrpc.OfficeStorageItem {
+	entries, _ := os.ReadDir(filepath.Join(getCopiesDir(), groupsDir))
+	var rtn []*wshrpc.OfficeStorageItem
+	for _, entry := range entries {
+		gitDir := filepath.Join(getCopiesDir(), groupsDir, entry.Name())
+		root := groupRootOf(ctx, gitDir)
+		if root == "" {
+			continue
+		}
+		item := &wshrpc.OfficeStorageItem{Id: wshrpc.OfficeStorage_Folder + ":" + entry.Name(), Kind: wshrpc.OfficeStorage_Folder, Name: root, Dir: root}
+		for _, run := range runs {
+			if run.Dir != root {
+				continue
+			}
+			item.Ts = max(item.Ts, run.UpdatedTs)
+			item.InUse = item.InUse || !isFinishedStage(run.Stage) || isBusyOutside(run) || fileExists(run.Worktree)
+			if tip := branchTip(ctx, run); tip != "" {
+				item.HasWork = item.HasWork || !hasUserWork(ctx, run, tip)
+			}
+		}
+		item.Size = measureDir(ctx, gitDir)
+		rtn = append(rtn, item)
+	}
+	return rtn
+}
+
 func isUnsaved(ctx context.Context, dir string) bool {
 	branch, err := gitLine(ctx, dir, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
@@ -138,6 +180,9 @@ func mainFolderOf(ctx context.Context, dir string) string {
 	if err != nil {
 		return ""
 	}
+	if root := groupRootOf(ctx, gitDir); root != "" {
+		return root
+	}
 	return filepath.Dir(gitDir)
 }
 
@@ -145,7 +190,7 @@ func listCopies(ctx context.Context, runs []*wshrpc.OfficeRun) []*wshrpc.OfficeS
 	entries, _ := os.ReadDir(getCopiesDir())
 	var rtn []*wshrpc.OfficeStorageItem
 	for _, entry := range entries {
-		if !entry.IsDir() || entry.Name() == versionsDir || entry.Name() == mirrorsDir {
+		if !entry.IsDir() || entry.Name() == versionsDir || entry.Name() == mirrorsDir || entry.Name() == groupsDir || entry.Name() == repoCopiesDir {
 			continue
 		}
 		dir := filepath.Join(getCopiesDir(), entry.Name())
@@ -194,6 +239,7 @@ func GetStorage(ctx context.Context) *wshrpc.OfficeStorage {
 	runs := mgr.snapshotAll()
 	rtn := &wshrpc.OfficeStorage{Items: append(listBranches(ctx, runs), listCopies(ctx, runs)...)}
 	rtn.Items = append(rtn.Items, listMirrors(ctx, runs)...)
+	rtn.Items = append(rtn.Items, listFolders(ctx, runs)...)
 	if len(mgr.listBroken()) == 0 {
 		if paths, size := listUnused(runs); len(paths) > 0 {
 			rtn.Items = append(rtn.Items, &wshrpc.OfficeStorageItem{Id: unusedVersions, Kind: wshrpc.OfficeStorage_Versions, Size: size})
@@ -209,7 +255,10 @@ func CleanStorage(ctx context.Context, data wshrpc.CommandOfficeCleanData) (*wsh
 	defer mgr.startLock.Unlock()
 	items := GetStorage(ctx).Items
 	// copies first, because Git keeps a branch that a copy is on
-	slices.SortStableFunc(items, func(a, b *wshrpc.OfficeStorageItem) int { return strings.Compare(b.Kind[:1], a.Kind[:1]) })
+	order := []string{wshrpc.OfficeStorage_Copy, wshrpc.OfficeStorage_Branch}
+	slices.SortStableFunc(items, func(a, b *wshrpc.OfficeStorageItem) int {
+		return placeIn(order, a.Kind) - placeIn(order, b.Kind)
+	})
 	var errs []error
 	for _, item := range items {
 		if !slices.Contains(data.Ids, item.Id) {
@@ -234,10 +283,22 @@ func CleanStorage(ctx context.Context, data wshrpc.CommandOfficeCleanData) (*wsh
 	return rtn, nil
 }
 
+func placeIn(order []string, item string) int {
+	if idx := slices.Index(order, item); idx >= 0 {
+		return idx
+	}
+	return len(order)
+}
+
 func cleanItem(ctx context.Context, item *wshrpc.OfficeStorageItem) error {
 	switch item.Kind {
 	case wshrpc.OfficeStorage_Copy:
 		dir := filepath.Join(getCopiesDir(), filepath.Base(item.Name))
+		for _, run := range mgr.snapshotAll() {
+			if run.Worktree == dir {
+				dropRepoCopies(ctx, run)
+			}
+		}
 		dropRemoteCopy(ctx, &wshrpc.OfficeRun{Dir: item.Dir, Worktree: dir})
 		if item.Dir != "" {
 			runGit(ctx, item.Dir, "worktree", "unlock", dir)
@@ -263,6 +324,12 @@ func cleanItem(ctx context.Context, item *wshrpc.OfficeStorageItem) error {
 		}
 		remotes.forget(dir)
 		return nil
+	case wshrpc.OfficeStorage_Folder:
+		gitDir := groupGitDir(item.Dir)
+		if groupRootOf(ctx, gitDir) != item.Dir {
+			return errors.New("this isn't a copy of the office")
+		}
+		return os.RemoveAll(gitDir)
 	case wshrpc.OfficeStorage_Branch:
 		return dropDelivery(ctx, mgr.getRun(strings.TrimPrefix(item.Id, wshrpc.OfficeStorage_Branch+":")))
 	case wshrpc.OfficeStorage_Versions:
@@ -287,6 +354,7 @@ func dropDelivery(ctx context.Context, rs *runState) error {
 		return err
 	}
 	runGit(ctx, run.Dir, "update-ref", "-d", refBefore+run.RunId)
+	dropRepoBranches(ctx, run)
 	return rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.Cleaned = true
 		run.Commit = ""

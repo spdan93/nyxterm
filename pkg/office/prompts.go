@@ -569,6 +569,7 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	}
 	sections := []string{makeGoalSection(run)}
 	sections = append(sections, makeRulesSections(run)...)
+	sections = append(sections, makeRepoSection(run)...)
 	if run.Plan != nil {
 		sections = append(sections, makePlanSection(run, agent))
 	}

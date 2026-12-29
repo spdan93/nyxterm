@@ -55,7 +55,8 @@ func cleanSetup(setup *wshrpc.OfficeSetup) (*wshrpc.OfficeSetup, error) {
 		rtn.NewAgents = wshrpc.OfficeNewAgents_Free
 	}
 	var err error
-	if rtn.Id == softwareId {
+	// somebody else's software team comes with the same agents
+	if rtn.Id == softwareId || setup.Kind == wshrpc.OfficeKind_Software {
 		rtn.Kind = wshrpc.OfficeKind_Software
 		rtn.Team, err = cleanRoster(setup.Team)
 	} else {
@@ -170,24 +171,27 @@ func findSetup(setups []*wshrpc.OfficeSetup, officeId string) *wshrpc.OfficeSetu
 	return nil
 }
 
-// writeSetups_nolock leaves out the personalities, models and efforts that weren't changed, so that they follow the ones
-// of the app.
+// trimSetup leaves out the personalities, models and efforts that weren't changed, so that they follow the ones of the app.
+func trimSetup(setup *wshrpc.OfficeSetup) *wshrpc.OfficeSetup {
+	rtn := *setup
+	rtn.Team = nil
+	for _, agent := range setup.Team {
+		item := *agent
+		if known := getProfile(agent.Role); known != nil && known.info.Persona == agent.Persona {
+			item.Persona = ""
+		}
+		if choice := suggestModel(agent.Role, agent.Engine); choice.Model == agent.Model && choice.Effort == agent.Effort {
+			item.Model, item.Effort = "", ""
+		}
+		rtn.Team = append(rtn.Team, &item)
+	}
+	return &rtn
+}
+
 func writeSetups_nolock(setups []*wshrpc.OfficeSetup) {
 	var saved []*wshrpc.OfficeSetup
 	for _, setup := range setups {
-		copied := *setup
-		copied.Team = nil
-		for _, agent := range setup.Team {
-			item := *agent
-			if known := getProfile(agent.Role); known != nil && known.info.Persona == agent.Persona {
-				item.Persona = ""
-			}
-			if choice := suggestModel(agent.Role, agent.Engine); choice.Model == agent.Model && choice.Effort == agent.Effort {
-				item.Model, item.Effort = "", ""
-			}
-			copied.Team = append(copied.Team, &item)
-		}
-		saved = append(saved, &copied)
+		saved = append(saved, trimSetup(setup))
 	}
 	saveOfficeFile(setupsFileName, saved)
 }

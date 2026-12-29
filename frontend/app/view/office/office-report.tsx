@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { formatDecimal, t } from "@/app/i18n/i18n";
-import { cn } from "@/util/util";
+import { cn, isBlank } from "@/util/util";
 import * as React from "react";
 import { PlainButton } from "./office-parts";
 import {
@@ -62,6 +62,13 @@ function getFacts(run: OfficeRun): [string, string][] {
                 .join(", "),
         ],
         [t("Branch"), run.branch],
+        [
+            t("Repositories"),
+            (run.repos ?? [])
+                .filter((repo) => !isBlank(repo.commit))
+                .map((repo) => repo.path)
+                .join(", "),
+        ],
     ];
     if (checks.length > 0) {
         facts.splice(1, 0, [t("Criteria met"), t("{0} of {1}", met, checks.length)]);

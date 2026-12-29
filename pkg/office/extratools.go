@@ -65,6 +65,9 @@ func readExtraTools() []*wshrpc.OfficeExtraTool {
 	return slices.DeleteFunc(rtn, func(tool *wshrpc.OfficeExtraTool) bool { return tool == nil })
 }
 
+// the store asks the app for the key that it encrypts with, so tests put their own function here
+var getSecret = secretstore.GetSecret
+
 func toolSecretName(toolId string, name string) string {
 	return "office_" + strings.ReplaceAll(toolId+"_"+name, "-", "_")
 }
@@ -75,7 +78,7 @@ func listExtraTools() []*wshrpc.OfficeExtraTool {
 	for _, tool := range tools {
 		tool.Missing = nil
 		for _, name := range tool.Secrets {
-			if _, found, err := secretstore.GetSecret(toolSecretName(tool.Id, name)); err != nil || !found {
+			if _, found, err := getSecret(toolSecretName(tool.Id, name)); err != nil || !found {
 				tool.Missing = append(tool.Missing, name)
 			}
 		}

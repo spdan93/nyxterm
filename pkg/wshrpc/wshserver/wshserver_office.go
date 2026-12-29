@@ -38,6 +38,18 @@ func (ws *WshServer) OfficeSaveSetupCommand(ctx context.Context, data wshrpc.Com
 	return office.SaveSetup(data.Office)
 }
 
+func (ws *WshServer) OfficeExportTeamCommand(ctx context.Context, officeId string) (string, error) {
+	return office.ExportTeam(officeId)
+}
+
+func (ws *WshServer) OfficeReadTeamCommand(ctx context.Context, text string) (*wshrpc.OfficeSharedTeam, error) {
+	return office.ReadTeam(text)
+}
+
+func (ws *WshServer) OfficeTakeTeamCommand(ctx context.Context, data wshrpc.CommandOfficeTakeTeamData) (*wshrpc.OfficeTakenTeam, error) {
+	return office.TakeTeam(data)
+}
+
 func (ws *WshServer) OfficeDeleteSetupCommand(ctx context.Context, officeId string) error {
 	return office.DeleteSetup(officeId)
 }

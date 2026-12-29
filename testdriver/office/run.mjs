@@ -16,6 +16,7 @@
 // SSH=1 has the project behind a real SSH server on this computer, which needs sshd and Linux or macOS.
 // OWN=1 creates an office from scratch with only the main agent, who has a tool of the user and puts the team together.
 // STRICT=1 has rules that refuse every message without a ticket, never let the developer finish and refuse the commit.
+// GROUP=1 has the project in a folder with two repositories, and one with a hook of its own.
 // SHORT=1 has the main agent choose the short path, where the developer plans and reports too.
 // CHECKS=1 has a lint that objects once, types that already failed before the work and a command for a criterion.
 // NO_HOOKS=1 has hooks turned off for the whole account, also the ones that the office needs.
@@ -261,6 +262,10 @@ function prepareHome() {
     write("shop/.env", EnvText);
     startSshServer();
   }
+  if (process.env.GROUP) {
+    prepareGroup();
+    return;
+  }
   for (const args of [
     ["init", "-q"],
     ["remote", "add", "origin", process.env.PR ? "git@github.com:dev/shop.git" : Remote],
@@ -272,6 +277,53 @@ function prepareHome() {
   }
   if (process.env.HOOKS || process.env.STRICT) {
     prepareGitHooks();
+  }
+}
+
+function prepareGroup() {
+  const files = path.join(Home, "files");
+  fs.renameSync(Project, files);
+  for (const name of ["api", "apps/web"]) {
+    const dir = path.join(Project, name);
+    fs.cpSync(files, dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "AGENTS.md"), "Use short names.\n");
+    if (name === "api") {
+      const hooks = [{ type: "command", command: `(pwd; echo "$CLAUDE_PROJECT_DIR") >> "${Home}/hooked"` }];
+      write(
+        "shop/api/.claude/settings.json",
+        JSON.stringify({ hooks: { PostToolUse: [{ matcher: "Write", hooks }] } })
+      );
+    }
+    for (const args of [
+      ["init", "-q"],
+      ["add", "-A"],
+      ["commit", "-qm", "start"],
+    ]) {
+      execFileSync("git", args, { cwd: dir, env: makeEnv() });
+    }
+  }
+  write("shop/notes.md", "Two repositories, one shop.\n");
+}
+
+async function checkGroup(click) {
+  const { branch } = getRun();
+  const read = (name, ...args) => execFileSync("git", args, { cwd: path.join(Project, name), encoding: "utf8" }).trim();
+  const hooked = fs.existsSync(path.join(Home, "hooked")) ? fs.readFileSync(path.join(Home, "hooked"), "utf8") : "";
+  const changed = ["api", "apps/web"].map((name) => read(name, "diff", "--name-only", `main...${branch}`)).join();
+  const problems = [
+    changed !== "sum.js,sum.js" && `the branches have ${changed}`,
+    ["api", "apps/web"].some((name) => read(name, "status", "--porcelain") !== "") && "the user's folders changed",
+    !/\/api\n.*\/api\n/.test(hooked) && `the hook of the repository ran in: ${hooked}`,
+    fs.existsSync(path.join(Project, ".git")) && "the folder became a repository",
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(problems.join(", "));
+  }
+  await shoot("group-done");
+  await click("Bring to my folder");
+  await waitFor("the work in the folder", (run) => run.bring?.state === "done" || run.bring?.state === "failed", 60);
+  if (!readProject("api/sum.js").includes("sum") || !readProject("apps/web/sum.js").includes("sum")) {
+    throw new Error("the work isn't in the folder");
   }
 }
 
@@ -953,6 +1005,12 @@ try {
     await page.getByPlaceholder("Optional").first().fill("");
     await openLobbyTab("Home");
   }
+  if (process.env.GROUP) {
+    await shoot("group-home");
+    await openLobbyTab("Project");
+    await shoot("group-project");
+    await openLobbyTab("Home");
+  }
   if (process.env.OWN) {
     await createOffice(click);
   }
@@ -1068,6 +1126,9 @@ try {
   if (process.env.CHECKS) {
     await checkChecks(getRun());
   }
+  if (process.env.GROUP) {
+    await checkGroup(click);
+  }
   if (process.env.PR) {
     await checkPr(click);
   }
@@ -1087,7 +1148,10 @@ try {
   await page.getByRole("button", { name: "Refresh" }).last().scrollIntoViewIfNeeded();
   await shoot("storage");
   const branch = getRun().branch;
-  const files = execFileSync("git", ["ls-tree", "-r", "--name-only", branch], { cwd: getRun().dir, encoding: "utf8" });
+  const files = execFileSync("git", ["ls-tree", "-r", "--name-only", branch], {
+    cwd: process.env.GROUP ? path.join(Project, "api") : getRun().dir,
+    encoding: "utf8",
+  });
   if (!files.includes("sum.js\n") || files.includes("coverage")) {
     throw new Error(`the delivery has the wrong files:\n${files}`);
   }

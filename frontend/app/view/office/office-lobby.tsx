@@ -8,7 +8,7 @@ import * as React from "react";
 import { AgentEditor } from "./office-agent";
 import { Catalog } from "./office-catalog";
 import { ProjectChecks } from "./office-checks";
-import { ProjectNotes } from "./office-delivery";
+import { ProjectNotes, Repositories } from "./office-delivery";
 import { ProjectFolder } from "./office-folder";
 import { GoalList, IssuePicker, useOfficeGoals } from "./office-goals";
 import type { LobbyTab, OfficeForm, OfficeViewModel } from "./office-model";
@@ -27,6 +27,7 @@ import {
 import { NewRules, ProjectMemory } from "./office-project";
 import { LobbyRoom } from "./office-room";
 import { NewAgentChoices, NewOffice } from "./office-setup";
+import { ProjectTeam } from "./office-share";
 import { Storage } from "./office-storage";
 import { TeamTab } from "./office-team";
 import {
@@ -568,6 +569,7 @@ const HomeTab = ({ model }: { model: OfficeViewModel }) => {
             <div className={columnClass}>
                 <div className="order-1 flex flex-col gap-3 @min-[860px]:order-none">
                     {!isBlank(info?.memory?.rulesstate) && <NewRules model={model} memory={info.memory} />}
+                    <ProjectTeam model={model} />
                     <Composer model={model} hasOthers={hasOthers} />
                 </div>
                 {office != null && (
@@ -698,6 +700,7 @@ const ProjectTab = ({ model }: { model: OfficeViewModel }) => {
             <section className="flex flex-col gap-3">
                 <ProjectFolder model={model} />
                 {!isBlank(info?.root) && <ProjectNotes info={info} />}
+                <Repositories model={model} />
             </section>
             <CommandQuestion
                 title={t("Which command shows that it works?")}

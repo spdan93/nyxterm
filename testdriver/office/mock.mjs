@@ -197,7 +197,8 @@ function decide(last, dir, program, tools) {
     /Do the work, then call submit_work|The user let the team decide/.test(last) ||
     (program === "claude" && isAfter(program))
   ) {
-    const input = { file_path: `${dir}/sum.js`, content: `// ${numReviews}\nexports.sum = (a, b) => a + b;\n` };
+    const place = process.env.GROUP ? (numReviews === 0 ? "api/" : "apps/web/") : "";
+    const input = { file_path: `${dir}/${place}sum.js`, content: `// ${numReviews}\nexports.sum = (a, b) => a + b;\n` };
     return { tool: "Write", input };
   }
   if (/sum\.js/.test(last) && /created|updated|written/i.test(last)) {

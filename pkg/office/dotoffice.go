@@ -329,7 +329,7 @@ func listMemory(dir string) []*wshrpc.OfficeMemoryFile {
 func makeMemory(ctx context.Context, project *projectFolder) *wshrpc.OfficeMemory {
 	root := project.root
 	saved := loadProject(root)
-	rtn := &wshrpc.OfficeMemory{Rules: readRules(root), Files: listMemory(root), Docs: listDocs(root), Local: saved.Local, Deliveries: len(listDot(root, deliveriesPath)), Catalog: makeCatalog(root, saved)}
+	rtn := &wshrpc.OfficeMemory{Rules: readRules(root), Files: listMemory(root), Docs: listDocs(root), Local: saved.Local, Deliveries: len(listDot(root, deliveriesPath)), Catalog: makeCatalog(root, saved, chooseRepos(project.repos, saved.SkipRepos)), Team: readProjectTeam(root, saved)}
 	rtn.RulesHash = hashRules(rtn.Rules)
 	switch {
 	case rtn.RulesHash == "" || rtn.RulesHash == saved.RulesHash:
@@ -386,6 +386,24 @@ func SaveMemory(ctx context.Context, data wshrpc.CommandOfficeSaveMemoryData) (*
 			}
 		}
 		if err := setRemoteLocal(ctx, project.root, *data.Local); err != nil {
+			return nil, err
+		}
+	}
+	if data.ShareTeam != nil {
+		if err := shareTeam(project.root, *data.ShareTeam); err != nil {
+			return nil, err
+		}
+	}
+	if data.TeamSeen != "" {
+		if err := rememberTeam(project.root, data.TeamSeen); err != nil {
+			return nil, err
+		}
+	}
+	if data.SkipRepos != nil {
+		if _, err := updateProject(project.root, func(saved *projectMemory) error {
+			saved.SkipRepos = *data.SkipRepos
+			return nil
+		}); err != nil {
 			return nil, err
 		}
 	}
@@ -562,7 +580,7 @@ func returnDots(run *wshrpc.OfficeRun) ([]string, error) {
 // guardDots puts back what only the user, or only the main agent at the end, may change.
 func guardDots(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
 	var restored []string
-	for _, name := range []string{rulesPath, mapPath} {
+	for _, name := range []string{rulesPath, mapPath, teamPath} {
 		var data []byte
 		var found bool
 		if run.Local {

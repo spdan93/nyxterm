@@ -3,7 +3,7 @@
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { t } from "@/app/i18n/i18n";
-import { getBlockComponentModel, globalStore } from "@/app/store/global";
+import { getApi, getBlockComponentModel, globalStore } from "@/app/store/global";
 import { modalsModel } from "@/app/store/modalmodel";
 import type { TabModel } from "@/app/store/tab-model";
 import { resolveTabDir } from "@/app/store/tabdir";
@@ -19,6 +19,7 @@ import {
     applyPreset,
     getMainAgent,
     getProjectName,
+    getTeamFileName,
     makeIssueGoal,
     makeRemoteDir,
     splitRemoteDir,
@@ -326,6 +327,11 @@ export class OfficeViewModel implements ViewModel {
         );
     }
 
+    // which repositories take part also changes the commands and the notes about the project
+    saveRepos(skiprepos: string[]) {
+        this.saveMemory({ skiprepos }, () => fireAndForget(() => this.loadProjectInfo()));
+    }
+
     loadOtherProjects() {
         fireAndForget(() =>
             this.runBusy(async () => {
@@ -380,19 +386,75 @@ export class OfficeViewModel implements ViewModel {
 
     // An office that can't be saved yet, such as one with an agent without a name, is reported when the goal starts.
     saveOffice() {
+        fireAndForget(async () => {
+            try {
+                await this.flushOffice();
+            } catch (e) {
+                console.log("office: not saved:", String(e?.message ?? e));
+            }
+        });
+    }
+
+    async flushOffice() {
         if (this.officeTimer == null) {
             return;
         }
         clearTimeout(this.officeTimer);
         this.officeTimer = null;
         const { office } = globalStore.get(this.formAtom);
-        fireAndForget(async () => {
-            try {
-                await RpcApi.OfficeSaveSetupCommand(TabRpcClient, { office });
-            } catch (e) {
-                console.log("office: not saved:", String(e?.message ?? e));
-            }
+        await RpcApi.OfficeSaveSetupCommand(TabRpcClient, { office });
+    }
+
+    shareWithProject(office: OfficeSetup) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                await this.flushOffice();
+                const { dir } = globalStore.get(this.formAtom);
+                const data = { dir, shareteam: office.id };
+                this.setMemory(
+                    await RpcApi.OfficeSaveMemoryCommand(TabRpcClient, data, { timeout: this.getProjectTimeout() })
+                );
+            })
+        );
+    }
+
+    exportTeam(office: OfficeSetup) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                await this.flushOffice();
+                const text = await RpcApi.OfficeExportTeamCommand(TabRpcClient, office.id);
+                await getApi().saveTextFile(getTeamFileName(office), text);
+            })
+        );
+    }
+
+    readTeam(text: string, onDone: (text: string, shared: OfficeSharedTeam) => void) {
+        fireAndForget(() =>
+            this.runBusy(async () => onDone(text, await RpcApi.OfficeReadTeamCommand(TabRpcClient, text)))
+        );
+    }
+
+    takeProjectTeam(team: OfficeSharedTeam, tools: string[]) {
+        const { root } = globalStore.get(this.infoAtom);
+        this.takeTeam({ root, hash: team.hash, tools }, () => {
+            const { memory } = globalStore.get(this.infoAtom);
+            this.setMemory({ ...memory, team: { ...team, state: "" } });
         });
+    }
+
+    takeTeam(data: CommandOfficeTakeTeamData, onDone?: () => void) {
+        fireAndForget(() =>
+            this.runBusy(async () => {
+                await this.flushOffice();
+                const { office, tools } = await RpcApi.OfficeTakeTeamCommand(TabRpcClient, data);
+                const info = globalStore.get(this.infoAtom);
+                const offices = [...info.offices.filter((item) => item.id !== office.id), office];
+                globalStore.set(this.infoAtom, { ...info, offices, tools: tools ?? [] });
+                this.chooseOffice(office.id);
+                globalStore.set(this.lobbyTabAtom, "home");
+                onDone?.();
+            })
+        );
     }
 
     chooseOffice(officeId: string) {

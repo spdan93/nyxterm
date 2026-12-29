@@ -32,6 +32,14 @@ var gitExitRe = regexp.MustCompile(`^git hook: exit status \d+:?\s*`)
 type commitRefusal struct {
 	hook string
 	text string
+	repo string // in a folder with several
+}
+
+func (cr *commitRefusal) place() string {
+	if cr.repo == "" {
+		return cr.hook
+	}
+	return cr.hook + " (" + cr.repo + ")"
 }
 
 func getCommitText(run *wshrpc.OfficeRun) string {
@@ -58,6 +66,9 @@ func runGitHook(ctx context.Context, run *wshrpc.OfficeRun, name string, args ..
 }
 
 func checkCommitText(ctx context.Context, run *wshrpc.OfficeRun) *commitRefusal {
+	if isGroup(run) {
+		return checkRepoTexts(ctx, run)
+	}
 	gitDir, err := gitLine(ctx, run.Worktree, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return nil
@@ -75,6 +86,9 @@ func checkCommitText(ctx context.Context, run *wshrpc.OfficeRun) *commitRefusal 
 
 // tryCommit lets the hooks look at the work as it would be committed now.
 func tryCommit(ctx context.Context, run *wshrpc.OfficeRun) *commitRefusal {
+	if isGroup(run) {
+		return tryRepoCommits(ctx, run)
+	}
 	ctx, cancelFn := context.WithTimeout(ctx, commitTimeout)
 	defer cancelFn()
 	if err := stageWork(ctx, run); err != nil {
@@ -103,9 +117,9 @@ func (rs *runState) commitRefused(run *wshrpc.OfficeRun, refusal *commitRefusal)
 	isSame := slices.ContainsFunc(run.Blocks, func(block *wshrpc.OfficeBlock) bool {
 		return block.Kind == wshrpc.OfficeBlock_Commit && !block.Asked && reasonKey(block.Text) == reasonKey(refusal.text)
 	})
-	block := addBlock(run, lead.Id, wshrpc.OfficeBlock_Commit, programEvent{text: refusal.text, hook: "git " + refusal.hook})
+	block := addBlock(run, lead.Id, wshrpc.OfficeBlock_Commit, programEvent{text: refusal.text, hook: "git " + refusal.place()})
 	run.CommitTries++
-	addLog(run, fromOffice, logBad, fmt.Sprintf("The %s hook of the project refuses the commit: %s", refusal.hook, firstLine(refusal.text, 300)))
+	addLog(run, fromOffice, logBad, fmt.Sprintf("The %s hook of the project refuses the commit: %s", refusal.place(), firstLine(refusal.text, 300)))
 	if refusal.hook != gitHook_PreCommit {
 		run.CommitRule = refusal.text
 	}
@@ -122,7 +136,7 @@ func (rs *runState) commitRefused(run *wshrpc.OfficeRun, refusal *commitRefusal)
 }
 
 func formatRefusal(refusal *commitRefusal) string {
-	text := fmt.Sprintf("The %s hook of the project refuses the commit that the office will make. What it said:\n\n%s\n\n", refusal.hook, refusal.text)
+	text := fmt.Sprintf("The %s hook of the project refuses the commit that the office will make. What it said:\n\n%s\n\n", refusal.place(), refusal.text)
 	if refusal.hook == gitHook_PreCommit {
 		return text + "Change the work so that it passes. Don't change the hook or what it checks. If it can't pass because of something outside of your work, call ask_user."
 	}

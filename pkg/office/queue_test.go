@@ -22,6 +22,7 @@ func makeNextRun(first *runState, id string, order int64) *runState {
 	run.RunId, run.Branch, run.CreatedTs, run.Worktree, run.BaseCommit = id, "office/"+id, order, "", ""
 	run.Turns, run.Interrupted = nil, ""
 	rs := makeRunState(run)
+	rs.run.Stage = ""
 	rs.enterQueued(run)
 	return rs
 }
@@ -55,6 +56,7 @@ func TestTheQueueStartsOneGoalAtATime(t *testing.T) {
 	}
 	// waiting for the user doesn't keep the queue waiting
 	first.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
+		run.Stage = wshrpc.OfficeStage_Testing
 		first.setStage(run, wshrpc.OfficeStage_Delivery)
 		return nil, nil
 	})
@@ -204,7 +206,7 @@ func TestIssues(t *testing.T) {
 		t.Fatalf("%+v %v", issues, err)
 	}
 	run := &wshrpc.OfficeRun{Goal: "Fix the sum", Issue: issues[0], WorkSummary: "Fixed."}
-	if !strings.Contains(makeGoalSection(run), "issue #7") || !strings.HasSuffix(makePrBody(run), "Closes #7") {
+	if !strings.Contains(makeGoalSection(run), "issue #7") || !strings.HasSuffix(makePrBody(run, true), "Closes #7") {
 		t.Fatal("the issue is missing")
 	}
 	if _, err := checkIssue(&wshrpc.OfficeIssue{Number: 1, Url: "javascript:x"}); err == nil {

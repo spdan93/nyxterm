@@ -614,6 +614,12 @@ func OfficeDiffCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (st
 	return resp, err
 }
 
+// command "officeexportteam", wshserver.OfficeExportTeamCommand
+func OfficeExportTeamCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "officeexportteam", data, opts)
+	return resp, err
+}
+
 // command "officeextratool", wshserver.OfficeExtraToolCommand
 func OfficeExtraToolCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeExtraToolData, opts *wshrpc.RpcOpts) (string, error) {
 	resp, err := sendRpcRequestCallHelper[string](w, "officeextratool", data, opts)
@@ -668,6 +674,12 @@ func OfficeProjectInfoCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeProjec
 	return resp, err
 }
 
+// command "officereadteam", wshserver.OfficeReadTeamCommand
+func OfficeReadTeamCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (*wshrpc.OfficeSharedTeam, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeSharedTeam](w, "officereadteam", data, opts)
+	return resp, err
+}
+
 // command "officesaveextratool", wshserver.OfficeSaveExtraToolCommand
 func OfficeSaveExtraToolCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeSaveExtraToolData, opts *wshrpc.RpcOpts) ([]*wshrpc.OfficeExtraTool, error) {
 	resp, err := sendRpcRequestCallHelper[[]*wshrpc.OfficeExtraTool](w, "officesaveextratool", data, opts)
@@ -695,6 +707,12 @@ func OfficeStartCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeStartData, o
 // command "officestorage", wshserver.OfficeStorageCommand
 func OfficeStorageCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) (*wshrpc.OfficeStorage, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeStorage](w, "officestorage", nil, opts)
+	return resp, err
+}
+
+// command "officetaketeam", wshserver.OfficeTakeTeamCommand
+func OfficeTakeTeamCommand(w *wshutil.WshRpc, data wshrpc.CommandOfficeTakeTeamData, opts *wshrpc.RpcOpts) (*wshrpc.OfficeTakenTeam, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.OfficeTakenTeam](w, "officetaketeam", data, opts)
 	return resp, err
 }
 

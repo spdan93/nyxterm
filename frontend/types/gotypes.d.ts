@@ -359,6 +359,7 @@ declare global {
         agentid?: string;
         agents?: string[];
         askid?: string;
+        repo?: string;
         questionid?: string;
         env?: {[key: string]: string};
         model?: string;
@@ -427,6 +428,9 @@ declare global {
         rules?: string;
         docs?: OfficeDoc[];
         local?: boolean;
+        skiprepos?: string[];
+        shareteam?: string;
+        teamseen?: string;
         servers?: {[key: string]: boolean};
         ownconfig?: boolean;
     };
@@ -460,6 +464,14 @@ declare global {
         fallback?: string;
         oldfailures?: string;
         path?: string;
+    };
+
+    // wshrpc.CommandOfficeTakeTeamData
+    type CommandOfficeTakeTeamData = {
+        root?: string;
+        text?: string;
+        hash: string;
+        tools?: string[];
     };
 
     // wshrpc.CommandOfficeToolData
@@ -1471,6 +1483,7 @@ declare global {
     type OfficeHanded = {
         summary: string;
         keep?: string[];
+        ignored?: string[];
     };
 
     // wshrpc.OfficeHire
@@ -1501,6 +1514,7 @@ declare global {
         url: string;
         body?: string;
         labels?: string[];
+        repo?: string;
     };
 
     // wshrpc.OfficeLargeFile
@@ -1520,6 +1534,7 @@ declare global {
         kind?: string;
         request?: string;
         internal?: boolean;
+        repo?: string;
     };
 
     // wshrpc.OfficeMemory
@@ -1533,6 +1548,7 @@ declare global {
         deliveries?: number;
         docs?: OfficeDoc[];
         catalog?: OfficeCatalog;
+        team?: OfficeSharedTeam;
     };
 
     // wshrpc.OfficeMemoryFile
@@ -1718,6 +1734,7 @@ declare global {
         oldfailures?: string;
         autoactive: number;
         error?: string;
+        repos?: OfficeRepoInfo[];
         nested?: string[];
         submodules?: string[];
         ignored?: string[];
@@ -1756,6 +1773,28 @@ declare global {
         input?: string;
         told?: string;
         also?: string[];
+    };
+
+    // wshrpc.OfficeRepo
+    type OfficeRepo = {
+        path: string;
+        basecommit?: string;
+        basehead?: string;
+        basebranch?: string;
+        mergeparent?: string;
+        commit?: string;
+        pr?: OfficePr;
+        newcommits?: number;
+        merged?: boolean;
+    };
+
+    // wshrpc.OfficeRepoInfo
+    type OfficeRepoInfo = {
+        path: string;
+        branch?: string;
+        state?: string;
+        skipped?: boolean;
+        error?: string;
     };
 
     // wshrpc.OfficeReport
@@ -1815,6 +1854,7 @@ declare global {
         maxattempts: number;
         worktree?: string;
         branch?: string;
+        repos?: OfficeRepo[];
         basebranch?: string;
         basecommit?: string;
         basehead?: string;
@@ -1899,6 +1939,16 @@ declare global {
         team?: OfficeAgent[];
     };
 
+    // wshrpc.OfficeSharedTeam
+    type OfficeSharedTeam = {
+        office?: OfficeSetup;
+        tools?: OfficeExtraTool[];
+        hash: string;
+        state?: string;
+        officeid?: string;
+        error?: string;
+    };
+
     // wshrpc.OfficeStorage
     type OfficeStorage = {
         items: OfficeStorageItem[];
@@ -1922,6 +1972,12 @@ declare global {
     type OfficeSuggestion = {
         agents: string[];
         reason: string;
+    };
+
+    // wshrpc.OfficeTakenTeam
+    type OfficeTakenTeam = {
+        office: OfficeSetup;
+        tools?: OfficeExtraTool[];
     };
 
     // wshrpc.OfficeTestResult

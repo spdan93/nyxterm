@@ -287,9 +287,9 @@ func makeLargeSection(run *wshrpc.OfficeRun) []string {
 	return []string{"# Large files\nThe office keeps these outside of Git, so git diff doesn't show them. They are part of the delivery like any other file:\n" + bulletList(items)}
 }
 
-// keepIgnored takes results into the delivery that are in a place that the project keeps out of Git, such as a rendered
+// listIgnored finds the results for the delivery that are in a place that the project keeps out of Git, such as a rendered
 // video. A file with passwords is never one of them.
-func keepIgnored(ctx context.Context, run *wshrpc.OfficeRun, dir string, names []string) {
+func listIgnored(ctx context.Context, dir string, names []string) []string {
 	var specs []string
 	for _, name := range cleanList(names) {
 		name = strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(name), "./"), "/")
@@ -298,19 +298,29 @@ func keepIgnored(ctx context.Context, run *wshrpc.OfficeRun, dir string, names [
 		}
 	}
 	if len(specs) == 0 {
-		return
+		return nil
 	}
 	args := append([]string{"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--full-name", "--"}, specs...)
 	files, err := listGitFiles(ctx, dir, args...)
 	if err != nil {
-		return
+		return nil
 	}
+	var rtn []string
 	known := &wshrpc.OfficeRun{Generated: allPatterns()}
 	for _, name := range files {
 		finfo, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(name)))
-		if err != nil || !finfo.Mode().IsRegular() || isGenerated(known, name) || officeguard.IsEnvFile(filepath.Base(name)) || getLarge(run.Large, name) != nil {
+		if err != nil || !finfo.Mode().IsRegular() || isGenerated(known, name) || officeguard.IsEnvFile(filepath.Base(name)) {
 			continue
 		}
-		run.Large = append(run.Large, &wshrpc.OfficeLargeFile{Path: name})
+		rtn = append(rtn, name)
+	}
+	return rtn
+}
+
+func keepIgnored(run *wshrpc.OfficeRun, files []string) {
+	for _, name := range files {
+		if getLarge(run.Large, name) == nil {
+			run.Large = append(run.Large, &wshrpc.OfficeLargeFile{Path: name})
+		}
 	}
 }

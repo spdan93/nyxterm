@@ -996,4 +996,49 @@ export const OfficeServerTexts: Texts = {
         es: "Usar el equipo completo en este objetivo.",
     },
     "Take the short path.": { pt: "Seguir pelo caminho curto.", es: "Seguir por el camino corto." },
+    "The team works on several repositories in this goal: {0}.": {
+        pt: "A equipe trabalha em vários repositórios neste objetivo: {0}.",
+        es: "El equipo trabaja en varios repositorios en este objetivo: {0}.",
+    },
+    "Delivered on branch {0}, in each repository that changed: {1}.": {
+        pt: "Entregue na branch {0}, em cada repositório que mudou: {1}.",
+        es: "Entregado en la rama {0}, en cada repositorio que cambió: {1}.",
+    },
+    'These files are in none of the repositories, so they only reach you with "Bring to my folder": {0}.': {
+        pt: 'Estes arquivos não estão em nenhum dos repositórios, então só chegam a você com "Trazer para a minha pasta": {0}.',
+        es: 'Estos archivos no están en ninguno de los repositorios, así que solo te llegan con "Traer a mi carpeta": {0}.',
+    },
+    "Choose at least one repository of this folder for the team.": {
+        pt: "Escolha pelo menos um repositório desta pasta para a equipe.",
+        es: "Elige al menos un repositorio de esta carpeta para el equipo.",
+    },
+    "This folder has more than {0} repositories. Choose the ones for the team under Project.": {
+        pt: "Esta pasta tem mais de {0} repositórios. Escolha em Projeto os que ficam com a equipe.",
+        es: "Esta carpeta tiene más de {0} repositorios. Elige en Proyecto los que son para el equipo.",
+    },
+    "your folder is on the branch {0} of the team. Switch to another one and try again": {
+        pt: "sua pasta está na branch {0} da equipe. Mude para outra e tente de novo",
+        es: "tu carpeta está en la rama {0} del equipo. Cambia a otra e inténtalo de nuevo",
+    },
+    "there is a password or a key in the texts of this team. Take it out, because everybody who gets the team can read it":
+        {
+            pt: "há uma senha ou uma chave nos textos desta equipe. Tire-a, porque todos que receberem a equipe podem ler",
+            es: "hay una contraseña o una clave en los textos de este equipo. Quítala, porque todos los que reciban el equipo pueden leerla",
+        },
+    "this file is too large for a team": {
+        pt: "este arquivo é grande demais para uma equipe",
+        es: "este archivo es demasiado grande para un equipo",
+    },
+    "this file doesn't have a team of the office": {
+        pt: "este arquivo não tem uma equipe do escritório",
+        es: "este archivo no tiene un equipo de la oficina",
+    },
+    "this team comes from a newer version of NyxTerm. Update to use it": {
+        pt: "esta equipe vem de uma versão mais nova do NyxTerm. Atualize para usar",
+        es: "este equipo viene de una versión más nueva de NyxTerm. Actualiza para usarlo",
+    },
+    "this team changed since you looked at it. Look at it again": {
+        pt: "esta equipe mudou desde que você a viu. Veja de novo",
+        es: "este equipo cambió desde que lo viste. Míralo otra vez",
+    },
 };

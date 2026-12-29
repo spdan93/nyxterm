@@ -1767,4 +1767,99 @@ export const OfficeTexts: Texts = {
         pt: "{0} faz tudo, sem os especialistas nem trabalho em paralelo.",
         es: "{0} lo hace todo, sin los especialistas ni trabajo en paralelo.",
     },
+    "Repositories that the team works on": {
+        pt: "Repositórios em que a equipe trabalha",
+        es: "Repositorios en los que trabaja el equipo",
+    },
+    "The hooks and rules that a repository has for Claude Code count for the whole goal. Its servers (MCP), and its hooks for Codex, only run when they are in the folder that you chose.":
+        {
+            pt: "Os hooks e as regras que um repositório tem para o Claude Code valem para o objetivo inteiro. Os servidores (MCP) dele, e os hooks para o Codex, só rodam quando estão na pasta que você escolheu.",
+            es: "Los hooks y las reglas que un repositorio tiene para Claude Code valen para todo el objetivo. Sus servidores (MCP), y sus hooks para Codex, solo se ejecutan cuando están en la carpeta que elegiste.",
+        },
+    Repositories: { pt: "Repositórios", es: "Repositorios" },
+    "This folder has several repositories, and one goal can change more than one. Each one that changes gets a branch and a commit of its own, with its own hooks.":
+        {
+            pt: "Esta pasta tem vários repositórios, e um objetivo pode mudar mais de um. Cada um que mudar recebe uma branch e um commit próprios, com os hooks dele.",
+            es: "Esta carpeta tiene varios repositorios, y un objetivo puede cambiar más de uno. Cada uno que cambie recibe una rama y un commit propios, con sus hooks.",
+        },
+    "Folders with several repositories": {
+        pt: "Pastas com vários repositórios",
+        es: "Carpetas con varios repositorios",
+    },
+    "What the office needs to look at them as one project. Your repositories keep the branches of the goals, and the changes of each goal can't be shown any more.":
+        {
+            pt: "O que o Office precisa para olhar para elas como um projeto só. Seus repositórios continuam com as branches dos objetivos, mas as mudanças de cada objetivo não podem mais ser mostradas.",
+            es: "Lo que la oficina necesita para verlas como un solo proyecto. Tus repositorios conservan las ramas de los objetivos, pero los cambios de cada objetivo ya no se podrán mostrar.",
+        },
+    "The work is on this branch, in each repository that changed:": {
+        pt: "O trabalho está nesta branch, em cada repositório que mudou:",
+        es: "El trabajo está en esta rama, en cada repositorio que cambió:",
+    },
+    "You already have it.": { pt: "Você já tem.", es: "Ya la tienes." },
+    "You have another tool with this name, so the team comes without it.": {
+        pt: "Você tem outra ferramenta com este nome, então a equipe vem sem ela.",
+        es: "Tienes otra herramienta con este nombre, así que el equipo viene sin ella.",
+    },
+    "You type this later, in the tools of an agent: {0}": {
+        pt: "Você digita isto depois, nas ferramentas de um agente: {0}",
+        es: "Lo escribes después, en las herramientas de un agente: {0}",
+    },
+    "Read the instructions of each one": {
+        pt: "Ler as instruções de cada um",
+        es: "Leer las instrucciones de cada uno",
+    },
+    "This team also uses tools that run on your computer. Choose the ones that you trust:": {
+        pt: "Esta equipe também usa ferramentas que rodam no seu computador. Escolha as que você confia:",
+        es: "Este equipo también usa herramientas que se ejecutan en tu ordenador. Elige las que te den confianza:",
+    },
+    "This takes the place of the version that you have, together with what you changed in it.": {
+        pt: "Isto substitui a versão que você tem, junto com o que você mudou nela.",
+        es: "Esto sustituye la versión que tienes, junto con lo que cambiaste en ella.",
+    },
+    "Use the new version": { pt: "Usar a versão nova", es: "Usar la versión nueva" },
+    "Use this team": { pt: "Usar esta equipe", es: "Usar este equipo" },
+    "Team of this project": { pt: "Equipe deste projeto", es: "Equipo de este proyecto" },
+    "This project suggests a team: {0}": {
+        pt: "Este projeto sugere uma equipe: {0}",
+        es: "Este proyecto sugiere un equipo: {0}",
+    },
+    "The team that this project suggests changed: {0}": {
+        pt: "A equipe que este projeto sugere mudou: {0}",
+        es: "El equipo que sugiere este proyecto cambió: {0}",
+    },
+    "You get a copy of your own to change as you want. You can also go on with your agents.": {
+        pt: "Você recebe uma cópia só sua, para mudar como quiser. Também pode seguir com os seus agentes.",
+        es: "Recibes una copia propia para cambiarla como quieras. También puedes seguir con tus agentes.",
+    },
+    "No, thanks": { pt: "Não, obrigado", es: "No, gracias" },
+    "See the team": { pt: "Ver a equipe", es: "Ver el equipo" },
+    "From a file": { pt: "De um arquivo", es: "De un archivo" },
+    "Did somebody send you a team?": { pt: "Alguém enviou uma equipe para você?", es: "¿Alguien te envió un equipo?" },
+    "Open the file": { pt: "Abrir o arquivo", es: "Abrir el archivo" },
+    "File with a team": { pt: "Arquivo com uma equipe", es: "Archivo con un equipo" },
+    "Share this team": { pt: "Compartilhar esta equipe", es: "Compartir este equipo" },
+    "Agents, instructions and tools go along, without passwords. Whoever gets it decides if they use it, and their other agents stay as they are.":
+        {
+            pt: "Vão junto os agentes, as instruções e as ferramentas, sem senhas. Quem recebe decide se usa, e os outros agentes da pessoa ficam como estão.",
+            es: "Van incluidos los agentes, las instrucciones y las herramientas, sin contraseñas. Quien lo recibe decide si lo usa, y sus otros agentes quedan como están.",
+        },
+    "Suggest it in this project": { pt: "Sugerir neste projeto", es: "Sugerirlo en este proyecto" },
+    "Update the suggestion of this project": {
+        pt: "Atualizar a sugestão deste projeto",
+        es: "Actualizar la sugerencia de este proyecto",
+    },
+    "Stop suggesting": { pt: "Parar de sugerir", es: "Dejar de sugerir" },
+    "Save as a file": { pt: "Salvar como arquivo", es: "Guardar como archivo" },
+    "This project suggests: {0}. It is in .office/team.json.": {
+        pt: "Este projeto sugere: {0}. Está em .office/team.json.",
+        es: "Este proyecto sugiere: {0}. Está en .office/team.json.",
+    },
+    "The file .office/team.json can't be used: {0}": {
+        pt: "O arquivo .office/team.json não pode ser usado: {0}",
+        es: "No se puede usar el archivo .office/team.json: {0}",
+    },
+    "The notes of this project stay only on this computer, so use a file to send the team.": {
+        pt: "As notas deste projeto ficam só neste computador, então use um arquivo para enviar a equipe.",
+        es: "Las notas de este proyecto se quedan solo en este ordenador, así que usa un archivo para enviar el equipo.",
+    },
 };

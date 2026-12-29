@@ -290,7 +290,7 @@ func settleDots(run *wshrpc.OfficeRun, isLast bool, result *docsResult) error {
 		if sameDot(before, run.Worktree, name) {
 			continue
 		}
-		if name == rulesPath || strings.HasPrefix(name, deliveriesPath+"/") {
+		if name == rulesPath || name == teamPath || strings.HasPrefix(name, deliveriesPath+"/") {
 			if err := restore(name); err != nil {
 				return err
 			}

@@ -39,6 +39,46 @@ const StateNotes: Record<string, { label: string }> = {
     changed: {
         label: "The team starts from your files as they are now, with the changes that have no commit yet. Nothing of yours is committed.",
     },
+    group: {
+        label: "This folder has several repositories, and one goal can change more than one. Each one that changes gets a branch and a commit of its own, with its own hooks.",
+    },
+};
+
+export const Repositories = ({ model }: { model: OfficeViewModel }) => {
+    const info = jotai.useAtomValue(model.infoAtom);
+    const busy = jotai.useAtomValue(model.busyAtom);
+    const repos = info?.repos ?? [];
+    if (repos.length === 0) {
+        return null;
+    }
+    const toggle = (path: string) =>
+        model.saveRepos(repos.filter((repo) => !!repo.skipped !== (repo.path === path)).map((repo) => repo.path));
+    return (
+        <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1 text-sm font-medium">{t("Repositories that the team works on")}</legend>
+            {repos.map((repo) => (
+                <label key={repo.path} className="flex cursor-pointer items-start gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        className="mt-1 cursor-pointer"
+                        disabled={busy}
+                        checked={!repo.skipped}
+                        onChange={() => toggle(repo.path)}
+                    />
+                    <span className="min-w-0">
+                        <span className="font-mono text-xs break-all">{repo.path}</span>{" "}
+                        <span className="text-xs text-muted">{repo.branch}</span>
+                        {!isBlank(repo.error) && <Problem text={repo.error} />}
+                    </span>
+                </label>
+            ))}
+            <div className="text-xs text-muted">
+                {t(
+                    "The hooks and rules that a repository has for Claude Code count for the whole goal. Its servers (MCP), and its hooks for Codex, only run when they are in the folder that you chose."
+                )}
+            </div>
+        </fieldset>
+    );
 };
 
 // What the user should know about the folder before the team starts there.
@@ -144,7 +184,7 @@ const Problem = ({ text }: { text: string }) =>
 const BringState = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
     const { bring } = run;
-    if (bring?.state === "done" && bring.commit === run.commit) {
+    if (isBrought(run)) {
         return (
             <div className="text-[#76c266]">
                 {t("The work is in your folder, as changes without a commit. Look at them and commit when you want.")}
@@ -167,6 +207,18 @@ const BringState = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) 
     return bring?.state === "failed" && <Problem text={bring.error} />;
 };
 
+function isBrought(run: OfficeRun): boolean {
+    return run.bring?.state === "done" && run.bring.commit === run.commit;
+}
+
+function hasSentPr(pr: OfficePr): boolean {
+    return ["open", "link", "merged", "closed"].includes(pr?.state);
+}
+
+function isBusyOutside(run: OfficeRun): boolean {
+    return [run.bring, run.pr, ...(run.repos ?? []).map((repo) => repo.pr)].some((item) => item?.state === "busy");
+}
+
 const PrStateLabels: Record<string, string> = {
     open: "Pull request open",
     link: "The branch is on the server. Open the pull request there.",
@@ -174,9 +226,8 @@ const PrStateLabels: Record<string, string> = {
     closed: "Pull request closed without merging",
 };
 
-const PullRequest = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
+const PullRequest = ({ model, pr, repo }: { model: OfficeViewModel; pr: OfficePr; repo?: string }) => {
     const busy = jotai.useAtomValue(model.busyAtom);
-    const { pr } = run;
     if (pr == null || pr.state === "busy") {
         return null;
     }
@@ -238,13 +289,54 @@ const PullRequest = ({ model, run }: { model: OfficeViewModel; run: OfficeRun })
                     <button
                         className={cn(AccentButton, "self-start")}
                         disabled={busy}
-                        onClick={() => model.act("fixchecks")}
+                        onClick={() => model.act("fixchecks", { repo })}
                     >
                         {t("Ask the team to fix them")}
                     </button>
                 </div>
             )}
         </div>
+    );
+};
+
+const OwnMerge = ({ cmd }: { cmd: string }) => (
+    <details className="text-xs text-secondary">
+        <summary className="cursor-pointer">{t("Or merge it yourself")}</summary>
+        <div className="mt-1 flex items-start gap-2">
+            <code className="min-w-0 flex-1 rounded bg-black/30 p-1.5 font-mono break-all select-text">{cmd}</code>
+            <button className={cn(PlainButton, "py-1 text-xs")} onClick={() => navigator.clipboard.writeText(cmd)}>
+                {t("Copy")}
+            </button>
+        </div>
+    </details>
+);
+
+// In a folder with several repositories, each one that changed goes out by itself.
+const DeliveredRepo = ({ model, run, repo }: { model: OfficeViewModel; run: OfficeRun; repo: OfficeRepo }) => {
+    const busy = jotai.useAtomValue(model.busyAtom);
+    const isOpeningPr = repo.pr?.state === "busy";
+    const canDeliver = !repo.merged && !hasSentPr(repo.pr) && !isBlank(repo.basehead);
+    return (
+        <li className="flex flex-col gap-1.5 border-t border-border pt-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 font-mono text-xs break-all">{repo.path}</span>
+                {canDeliver && (
+                    <button
+                        className={cn(PlainButton, "py-1 text-xs")}
+                        disabled={busy || isBusyOutside(run)}
+                        title={t("Sends the branch to the server and opens a pull request with the report.")}
+                        onClick={() => model.act("openpr", { repo: repo.path })}
+                    >
+                        {t(isOpeningPr ? "Opening…" : "Open a pull request")}
+                    </button>
+                )}
+            </div>
+            {repo.merged && <div className="text-[#76c266]">{t("It is already in your branch.")}</div>}
+            <PullRequest model={model} pr={repo.pr} repo={repo.path} />
+            {canDeliver && !isBrought(run) && (
+                <OwnMerge cmd={`git -C ${shellQuote(`${run.dir}/${repo.path}`)} merge ${run.branch}`} />
+            )}
+        </li>
     );
 };
 
@@ -260,26 +352,31 @@ export const Delivered = ({ model, run }: { model: OfficeViewModel; run: OfficeR
             </div>
         );
     }
-    const cmd = `git -C ${shellQuote(run.dir)} merge ${run.branch}`;
+    const repos = (run.repos ?? []).filter((repo) => !isBlank(repo.commit));
+    const isGroup = run.repos?.length > 0;
     const isBringing = run.bring?.state === "busy";
     const isOpeningPr = run.pr?.state === "busy";
-    const isBrought = run.bring?.state === "done" && run.bring.commit === run.commit;
-    const hasPr = ["open", "link", "merged", "closed"].includes(run.pr?.state);
+    const hasPr = hasSentPr(run.pr);
+    const canDeliver = !run.merged && !hasPr && !isBlank(run.basehead) && !isGroup;
     const hasOwnLarge = run.large?.some((file) => file.hash !== file.base);
     return (
         <div className="flex flex-col gap-2 rounded border border-border p-2.5 text-sm">
             <div>
-                {t("The work is on this branch:")}{" "}
+                {t(
+                    isGroup && repos.length > 0
+                        ? "The work is on this branch, in each repository that changed:"
+                        : "The work is on this branch:"
+                )}{" "}
                 <code className="font-mono text-xs break-all select-text">{run.branch}</code>
             </div>
             {run.merged && <div className="text-[#76c266]">{t("It is already in your branch.")}</div>}
             {!run.merged && <NewerBase model={model} run={run} />}
             <BringState model={model} run={run} />
             <div className="flex flex-wrap gap-2 empty:hidden">
-                {!run.merged && !isBrought && (
+                {!run.merged && !isBrought(run) && (
                     <button
                         className={AccentButton}
-                        disabled={busy || isBringing || isOpeningPr}
+                        disabled={busy || isBusyOutside(run)}
                         title={t(
                             "Puts the changes into your folder, without a commit. Files that you changed too stay yours."
                         )}
@@ -288,10 +385,10 @@ export const Delivered = ({ model, run }: { model: OfficeViewModel; run: OfficeR
                         {t(isBringing ? "Bringing…" : "Bring to my folder")}
                     </button>
                 )}
-                {!run.merged && !hasPr && !isBlank(run.basehead) && (
+                {canDeliver && (
                     <button
                         className={PlainButton}
-                        disabled={busy || isBringing || isOpeningPr}
+                        disabled={busy || isBusyOutside(run)}
                         title={t("Sends the branch to the server and opens a pull request with the report.")}
                         onClick={() => model.act("openpr")}
                     >
@@ -311,22 +408,16 @@ export const Delivered = ({ model, run }: { model: OfficeViewModel; run: OfficeR
                     )}
                 </div>
             )}
-            <PullRequest model={model} run={run} />
-            {!run.merged && !isBrought && !hasPr && !isBlank(run.basehead) && isBlank(run.remote) && (
-                <details className="text-xs text-secondary">
-                    <summary className="cursor-pointer">{t("Or merge it yourself")}</summary>
-                    <div className="mt-1 flex items-start gap-2">
-                        <code className="min-w-0 flex-1 rounded bg-black/30 p-1.5 font-mono break-all select-text">
-                            {cmd}
-                        </code>
-                        <button
-                            className={cn(PlainButton, "py-1 text-xs")}
-                            onClick={() => navigator.clipboard.writeText(cmd)}
-                        >
-                            {t("Copy")}
-                        </button>
-                    </div>
-                </details>
+            <PullRequest model={model} pr={run.pr} />
+            {repos.length > 0 && (
+                <ul className="flex flex-col gap-2">
+                    {repos.map((repo) => (
+                        <DeliveredRepo key={repo.path} model={model} run={run} repo={repo} />
+                    ))}
+                </ul>
+            )}
+            {canDeliver && !isBrought(run) && isBlank(run.remote) && (
+                <OwnMerge cmd={`git -C ${shellQuote(run.dir)} merge ${run.branch}`} />
             )}
         </div>
     );

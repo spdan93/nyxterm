@@ -45,7 +45,7 @@ func TestCatalogShowsWhatTheProgramsKnow(t *testing.T) {
 	writeFile(t, root, ".claude/skills/motion/SKILL.md", "---\ndescription: Of the project\n---\n")
 	writeFile(t, root, ".mcp.json", `{"mcpServers":{"db":{"command":"db"}}}`)
 	writeFile(t, root, "opencode.json", `{"mcp":{"own":{"command":["own"]}}}`)
-	catalog := makeCatalog(root, projectMemory{})
+	catalog := makeCatalog(root, projectMemory{}, nil)
 	if strings.Contains(jsonStr(catalog), "secret") {
 		t.Fatalf("shows a password: %s", jsonStr(catalog))
 	}
@@ -80,7 +80,7 @@ func TestCatalogShowsWhatTheProgramsKnow(t *testing.T) {
 	}
 	saved := projectMemory{OwnConfig: true}
 	saved.allowServer(root, "db", true)
-	catalog = makeCatalog(root, saved)
+	catalog = makeCatalog(root, saved, nil)
 	if findItem(catalog, wshrpc.OfficeCatalog_Server, "db").State != wshrpc.OfficeCatalogState_Allowed || findItem(catalog, wshrpc.OfficeCatalog_Server, "own") == nil {
 		t.Fatalf("not allowed: %s", jsonStr(catalog))
 	}

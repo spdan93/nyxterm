@@ -327,7 +327,7 @@ func hasOpencodeConfig(root string) bool {
 	return slices.ContainsFunc([]string{"opencode.json", "opencode.jsonc", ".opencode"}, func(name string) bool { return fileExists(filepath.Join(root, name)) })
 }
 
-func makeCatalog(root string, saved projectMemory) *wshrpc.OfficeCatalog {
+func makeCatalog(root string, saved projectMemory, repos []string) *wshrpc.OfficeCatalog {
 	cb := &catalogBuilder{root: root}
 	for _, dir := range listSkillDirs(root) {
 		if dir.scope == wshrpc.OfficeScope_Project && filepath.Base(filepath.Dir(dir.dir)) == ".opencode" && !saved.OwnConfig {
@@ -369,6 +369,9 @@ func makeCatalog(root string, saved projectMemory) *wshrpc.OfficeCatalog {
 		var settings claudeSettings
 		readJson(file, &settings)
 		cb.addHooks(&settings, scope, codexOnly)
+	}
+	for _, repo := range repos {
+		cb.addRepo(joinPath(root, repo))
 	}
 	cb.addPlugins()
 	slices.SortStableFunc(cb.items, func(a *wshrpc.OfficeCatalogItem, b *wshrpc.OfficeCatalogItem) int {

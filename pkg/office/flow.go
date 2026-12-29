@@ -25,6 +25,7 @@ const (
 var autoPlanPause = 3 * time.Second
 
 func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
+	checkMove(run, stage)
 	rs.epoch++
 	if rs.stageCancel != nil {
 		rs.stageCancel()
@@ -454,9 +455,18 @@ func (rs *runState) deliver(epoch int) {
 			err = pushDots(ctx, run.Dir)
 		}
 	}
+	var outside []string
 	if err == nil {
-		commit, err = commitWork(ctx, run, getCommitText(run), false)
-		if refusal := findRefusal(ctx, run, err); refusal != nil {
+		var refusal *commitRefusal
+		if isGroup(run) {
+			if outside, refusal, err = commitRepos(ctx, run, false); err == nil && refusal == nil {
+				commit, err = commitWork(ctx, run, getCommitText(run), true)
+			}
+		} else {
+			commit, err = commitWork(ctx, run, getCommitText(run), false)
+			refusal = findRefusal(ctx, run, err)
+		}
+		if refusal != nil {
 			rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
 				return rs.commitRefused(run, refusal), nil
 			})
@@ -472,22 +482,36 @@ func (rs *runState) deliver(epoch int) {
 		return
 	}
 	dropCopyBranches(ctx, run)
+	repos := run.Repos
 	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
-		run.Commit = commit
+		run.Commit, run.Repos = commit, repos
 		rs.setStage(run, wshrpc.OfficeStage_Done)
 		run.Turns = nil
 		run.MergeParent = ""
 		rememberPlanCommands(run)
-		addLog(run, fromOffice, logGood, fmt.Sprintf("Delivered on branch %s.", run.Branch))
+		if delivered := listDelivered(run); len(delivered) > 0 {
+			addLog(run, fromOffice, logGood, fmt.Sprintf("Delivered on branch %s, in each repository that changed: %s.", run.Branch, strings.Join(delivered, ", ")))
+		} else {
+			addLog(run, fromOffice, logGood, fmt.Sprintf("Delivered on branch %s.", run.Branch))
+		}
+		if len(outside) > 0 {
+			addLog(run, fromOffice, "", fmt.Sprintf("These files are in none of the repositories, so they only reach you with \"Bring to my folder\": %s.", shortList(outside)))
+		}
 		if len(beside) > 0 {
 			addLog(run, fromOffice, "", fmt.Sprintf("You changed the same files in .office, so yours stay and the team's version is next to them: %s.", shortList(beside)))
 		}
 		stop := rs.stopAgents(run)
-		if run.Pr != nil && run.Pr.Remote != "" && run.Pr.State != wshrpc.OfficePr_Merged && run.Pr.State != wshrpc.OfficePr_Closed {
-			run.Pr.State = wshrpc.OfficePr_Busy
-			return joinEffects(stop, func(epoch int) { rs.updatePr(context.Background()) }), nil
+		if places := listOpenPrs(run); len(places) > 0 {
+			for _, place := range places {
+				getPr(run, place).State = wshrpc.OfficePr_Busy
+			}
+			return joinEffects(stop, func(epoch int) {
+				for _, place := range places {
+					rs.updatePr(context.Background(), place)
+				}
+			}), nil
 		}
-		if run.BaseHead == "" {
+		if run.BaseHead == "" && len(listDelivered(run)) == 0 {
 			// there is no branch to merge into, so the folder is the only place for the work
 			bring, err := rs.startBring(run)
 			return joinEffects(stop, bring), err
@@ -510,7 +534,12 @@ func (rs *runState) cancel(run *wshrpc.OfficeRun) (effect, error) {
 			return
 		}
 		snap := rs.snapshot()
+		var repoErr error
+		if isGroup(snap) {
+			_, _, repoErr = commitRepos(context.Background(), snap, true)
+		}
 		commit, err := commitUnfinished(context.Background(), snap)
+		err = errors.Join(err, repoErr)
 		saved, savedErr := saveCopies(context.Background(), snap)
 		err = errors.Join(err, savedErr)
 		if err == nil {
@@ -716,13 +745,13 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Bring:
 		return rs.startBring(run)
 	case action == wshrpc.OfficeAction_OpenPr:
-		return rs.startPr(run)
+		return rs.startPr(run, data.Repo)
 	case overLimit(run) && action != wshrpc.OfficeAction_Decide && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
 		return nil, fmt.Errorf("this goal reached its cost limit. Raise the limit to go on")
 	case action == wshrpc.OfficeAction_CatchUp:
 		return rs.startCatchUp(run)
 	case action == wshrpc.OfficeAction_FixChecks:
-		return rs.startFixingChecks(run)
+		return rs.startFixingChecks(run, data.Repo)
 	case action == wshrpc.OfficeAction_Resume:
 		return rs.resume(run, data.Engine, model)
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
@@ -920,14 +949,15 @@ var checkResults = []string{wshrpc.OfficeCheck_Met, wshrpc.OfficeCheck_NotMet, w
 const endTurnNote = " End your turn now; you'll get a message here if there is more to do."
 
 type toolArgs struct {
-	Summary  string                `json:"summary"`
-	Tasks    []string              `json:"tasks"`
-	Criteria []string              `json:"criteria"`
-	Approved *bool                 `json:"approved"`
-	Issues   []string              `json:"issues"`
-	Question string                `json:"question"`
-	Skip     []string              `json:"skip"`
-	Keep     []string              `json:"keep"`
+	Summary  string   `json:"summary"`
+	Tasks    []string `json:"tasks"`
+	Criteria []string `json:"criteria"`
+	Approved *bool    `json:"approved"`
+	Issues   []string `json:"issues"`
+	Question string   `json:"question"`
+	Skip     []string `json:"skip"`
+	Keep     []string `json:"keep"`
+	ignored  []string
 	Decision string                `json:"decision"`
 	TestCmd  string                `json:"testcmd"`
 	SetupCmd string                `json:"setupcmd"`
@@ -1053,6 +1083,11 @@ func CallTool(data wshrpc.CommandOfficeToolData) (string, error) {
 	args.Summary = strings.TrimSpace(args.Summary)
 	if data.Tool == Tool_RunCommand || data.Tool == Tool_CheckCommand || data.Tool == Tool_StopCommand {
 		return rs.callCommandTool(agentId, data.Tool, args)
+	}
+	if data.Tool == Tool_SubmitWork {
+		if err := rs.readHandIn(agentId, &args); err != nil {
+			return "", err
+		}
 	}
 	var reply string
 	err := rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {

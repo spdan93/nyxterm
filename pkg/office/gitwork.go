@@ -159,6 +159,9 @@ func fillCopy(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
 		// the work can go on without them
 		log.Printf("[office] error bringing the instructions and skills of the project: %v\n", err)
 	}
+	if err := placeRepoGuides(ctx, run); err != nil {
+		log.Printf("[office] error bringing the instructions and skills of the repositories: %v\n", err)
+	}
 	return fillSubmodules(ctx, run), nil
 }
 

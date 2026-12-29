@@ -25,10 +25,12 @@ const (
 )
 
 type projectMemory struct {
-	Rules     string `json:"rules,omitempty"`     // of the user, and not in the project's own .office folder
-	RulesHash string `json:"ruleshash,omitempty"` // the rules in .office that the user accepted
-	Local     bool   `json:"local,omitempty"`     // the user doesn't want the .office folder in Git
-	OfficeId  string `json:"officeid,omitempty"`  // the last one that worked here
+	Rules     string   `json:"rules,omitempty"`     // of the user, and not in the project's own .office folder
+	RulesHash string   `json:"ruleshash,omitempty"` // the rules in .office that the user accepted
+	SkipRepos []string `json:"skiprepos,omitempty"` // of a folder with several repositories, the ones that stay out
+	TeamHash  string   `json:"teamhash,omitempty"`  // the team that the project suggests, as the user last saw it
+	Local     bool     `json:"local,omitempty"`     // the user doesn't want the .office folder in Git
+	OfficeId  string   `json:"officeid,omitempty"`  // the last one that worked here
 	// what the user allowed of what the project itself brings: MCP servers with what they ran then, and its own OpenCode settings
 	Servers   map[string]string `json:"servers,omitempty"`
 	OwnConfig bool              `json:"ownconfig,omitempty"`
@@ -100,9 +102,9 @@ func chosenCommand(cmd string, guess string) *string {
 	return &cmd
 }
 
-func rememberStart(root string, dir string, data wshrpc.CommandOfficeStartData) (projectMemory, error) {
-	found := findCommands(dir)
-	return updateProject(root, func(project *projectMemory) error {
+func rememberStart(folder *projectFolder, data wshrpc.CommandOfficeStartData) (projectMemory, error) {
+	found := folder.findCommands()
+	return updateProject(folder.root, func(project *projectMemory) error {
 		project.TestCmd = chosenCommand(strings.TrimSpace(data.TestCmd), found.test)
 		project.SetupCmd = chosenCommand(strings.TrimSpace(data.SetupCmd), found.setup)
 		project.Checks = nil

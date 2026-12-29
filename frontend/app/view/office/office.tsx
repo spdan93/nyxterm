@@ -788,10 +788,9 @@ function getStageAsk(run: OfficeRun): Omit<AskProps, "key"> {
         return {
             text: isBlank(run.interrupted) ? (run.report?.summary ?? run.worksummary) : tMessage(run.interrupted),
             placeholder: "What should change in the work?",
-            main:
-                run.pr?.state === "open"
-                    ? { label: "Approve and update the pull request", action: "approve" }
-                    : { label: "Approve delivery", action: "approve" },
+            main: [run, ...(run.repos ?? [])].some((item) => item.pr?.state === "open")
+                ? { label: "Approve and update the pull request", action: "approve" }
+                : { label: "Approve delivery", action: "approve" },
             other: { label: "Ask for changes", action: "reject", needsText: true },
         };
     }
@@ -1431,6 +1430,7 @@ const Log = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => (
                                 entry.kind === "bad" && "text-warning"
                             )}
                         >
+                            {!isBlank(entry.repo) && <span className="font-mono text-xs">[{entry.repo}] </span>}
                             {getLogText(entry)}
                         </span>
                         <Request model={model} run={run} index={idx} />
