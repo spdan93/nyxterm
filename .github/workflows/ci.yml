@@ -64,6 +64,9 @@ jobs:
             - run: npx electron-vite build --mode development
             - run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code @openai/codex
             - run: npm install --no-save --no-audit --no-fund playwright-core
+            - run: node testdriver/office/codex-sandbox.mjs
+              continue-on-error: true
+              timeout-minutes: 7
             - run: node testdriver/office/run.mjs office-e2e/asking
               timeout-minutes: 12
             - run: node testdriver/office/run.mjs office-e2e/autonomous
