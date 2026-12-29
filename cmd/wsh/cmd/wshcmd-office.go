@@ -240,6 +240,12 @@ func getOfficeTools(duties officeDuties) []map[string]any {
 			"to": str("The teammate's id"), "text": str("One fact, decision or question, in short English"),
 		}))
 	}
+	if duties.isLead || duties.isMain || duties.canEdit {
+		tools = append(tools, makeOfficeTool("change_plan", "Ask to do something different from the plan that the user approved, before you do it. Not for how you write the code.", false, map[string]any{
+			"change": str("What will be different for the user, in one or two sentences in plain words in the language of the goal"),
+			"reason": str("Why the plan doesn't work as it is, with what you found, in the language of the goal"),
+		}))
+	}
 	if duties.isMain {
 		tools = append(tools, makeOfficeTool("reply_user", "Answer what the user wrote to the team in the chat.", false, map[string]any{
 			"text":      str("Your answer, in the user's language"),

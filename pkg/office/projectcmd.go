@@ -181,11 +181,7 @@ func (rs *runState) callCommandTool(agentId string, tool string, args toolArgs) 
 }
 
 // answerCommand is the user's click. What was allowed once stays allowed until the goal ends.
-func (rs *runState) answerCommand(run *wshrpc.OfficeRun, agentId string, allowed bool) (effect, error) {
-	question := getQuestion(run, agentId)
-	if question == nil || question.Command == "" {
-		return nil, fmt.Errorf("this question was already answered")
-	}
+func (rs *runState) answerCommand(run *wshrpc.OfficeRun, question *wshrpc.OfficeQuestion, allowed bool) effect {
 	run.Questions = slices.DeleteFunc(run.Questions, func(item *wshrpc.OfficeQuestion) bool { return item == question })
 	text := fmt.Sprintf("The user didn't allow `%s`. Go on without it, and say what you couldn't check.", question.Command)
 	if allowed {
@@ -196,5 +192,5 @@ func (rs *runState) answerCommand(run *wshrpc.OfficeRun, agentId string, allowed
 		addLog(run, fromUser, logBad, fmt.Sprintf("Not allowed: %s", question.Command))
 	}
 	run.Feedback = strings.TrimSpace(run.Feedback + "\n\n" + text)
-	return rs.wakeAgent(run, agentId), nil
+	return rs.wakeAgent(run, question.AgentId)
 }

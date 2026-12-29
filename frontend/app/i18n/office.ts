@@ -428,10 +428,6 @@ export const OfficeTexts: Texts = {
 
     // buttons of the panel
     Autonomous: { pt: "Autônomo", es: "Autónomo" },
-    "The agents don't ask before running commands": {
-        pt: "Os agentes não perguntam antes de rodar comandos",
-        es: "Los agentes no preguntan antes de ejecutar comandos",
-    },
     "Stop everything": { pt: "Parar tudo", es: "Parar todo" },
     "Close every agent now. The work stays, and you can resume.": {
         pt: "Fecha todos os agentes agora. O trabalho fica guardado e você pode retomar.",
@@ -589,10 +585,6 @@ export const OfficeTexts: Texts = {
     "When the tests already fail before the work": {
         pt: "Quando os testes já falham antes do trabalho",
         es: "Cuando las pruebas ya fallan antes del trabajo",
-    },
-    "In autonomous mode nobody asks: the reviewer compares the failures from before and after.": {
-        pt: "No modo autônomo ninguém pergunta: a revisão compara as falhas de antes e de depois.",
-        es: "En modo autónomo nadie pregunta: la revisión compara los fallos de antes y de después.",
     },
     "Ask me": { pt: "Perguntar para mim", es: "Preguntarme" },
     "Go on and compare before and after": {
@@ -869,10 +861,6 @@ export const OfficeTexts: Texts = {
             pt: "{0} agentes em todo objetivo, até {1} turnos quando nada precisa de correção. Mais agentes conferem mais e usam mais tokens.",
             es: "{0} agentes en cada objetivo, hasta {1} turnos cuando no hay nada que corregir. Más agentes revisan más y usan más tokens.",
         },
-    "{0} calls the others when the goal needs them. You confirm before they come, except in autonomous mode.": {
-        pt: "{0} chama os outros quando o objetivo precisa. Você confirma antes de eles virem, menos no modo autônomo.",
-        es: "{0} llama a los demás cuando el objetivo lo necesita. Confirmas antes de que vengan, salvo en el modo autónomo.",
-    },
     Out: { pt: "Fora", es: "Fuera" },
     Marketing: { pt: "Marketing", es: "Marketing" },
     "Campaigns, pages, emails and posts.": {
@@ -1024,11 +1012,6 @@ export const OfficeTexts: Texts = {
     "Add or change tools": { pt: "Adicionar ou mudar ferramentas", es: "Añadir o cambiar herramientas" },
     "password missing": { pt: "falta a senha", es: "falta la contraseña" },
     Left: { pt: "Saiu", es: "Se fue" },
-    "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. The work starts without waiting for your ok on the plan. You still approve the delivery.":
-        {
-            pt: "Só neste objetivo, os agentes rodam comandos sem perguntar a você. O Claude Code avalia cada um antes de rodar, e o Codex não consegue escrever fora da cópia do projeto. O OpenCode não tem nenhuma das duas proteções. O trabalho começa sem esperar o seu ok no plano. Você ainda aprova a entrega.",
-            es: "Solo en este objetivo, los agentes ejecutan comandos sin preguntarte. Claude Code evalúa cada uno antes de ejecutarlo, y Codex no puede escribir fuera de la copia del proyecto. OpenCode no tiene ninguna de las dos protecciones. El trabajo empieza sin esperar tu ok en el plan. Tú sigues aprobando la entrega.",
-        },
     "{0} wants to bring {1}, {2}. The work goes on while you decide.": {
         pt: "{0} quer trazer {1}, {2}. O trabalho continua enquanto você decide.",
         es: "{0} quiere traer a {1}, {2}. El trabajo sigue mientras decides.",
@@ -1384,16 +1367,6 @@ export const OfficeTexts: Texts = {
         pt: "{0} cria um quando ninguém daqui dá conta. Você vê o motivo.",
         es: "{0} crea uno cuando nadie de aquí puede hacerlo. Tú ves el motivo.",
     },
-    Approvals: { pt: "Aprovações", es: "Aprobaciones" },
-    "Plan and delivery": { pt: "Plano e entrega", es: "Plan y entrega" },
-    "The work starts after your ok on the plan.": {
-        pt: "O trabalho começa depois do seu ok no plano.",
-        es: "El trabajo empieza después de tu ok al plan.",
-    },
-    "Only the delivery (autonomous mode)": {
-        pt: "Só a entrega (modo autônomo)",
-        es: "Solo la entrega (modo autónomo)",
-    },
     "Cost limit": { pt: "Limite de custo", es: "Límite de coste" },
     "Another limit for this goal, in US$": {
         pt: "Outro limite para este objetivo, em US$",
@@ -1417,14 +1390,12 @@ export const OfficeTexts: Texts = {
         pt: "De fora agora: {0}. Dá para chamar em Equipe.",
         es: "Fuera por ahora: {0}. Puedes llamarlos en Equipo.",
     },
-    "What is ready": { pt: "Tudo pronto?", es: "¿Todo listo?" },
     Adjust: { pt: "Ajustar", es: "Ajustar" },
     "No test command": { pt: "Sem comando de teste", es: "Sin comando de prueba" },
     "The team suggests one in the plan when the project has a way to test.": {
         pt: "A equipe sugere um no plano quando o projeto tem como testar.",
         es: "El equipo sugiere uno en el plan cuando el proyecto se puede probar.",
     },
-    "Tests of the project": { pt: "Testes do projeto", es: "Pruebas del proyecto" },
     "Programs installed": { pt: "Programas instalados", es: "Programas instalados" },
     "A program is missing": { pt: "Falta um programa", es: "Falta un programa" },
     "Not on this computer: {0}. Another program can take over.": {
@@ -1510,5 +1481,124 @@ export const OfficeTexts: Texts = {
     "Close without saving? The changes to {0} will be lost.": {
         pt: "Fechar sem salvar? As mudanças em {0} serão perdidas.",
         es: "¿Cerrar sin guardar? Los cambios en {0} se perderán.",
+    },
+    "Plan change waiting for your ok": {
+        pt: "Mudança no plano esperando o seu ok",
+        es: "Un cambio del plan espera tu ok",
+    },
+    "Command waiting for your ok": { pt: "Comando esperando o seu ok", es: "Un comando espera tu ok" },
+    "Password file waiting for your ok": {
+        pt: "Arquivo com senhas esperando o seu ok",
+        es: "Un archivo con contraseñas espera tu ok",
+    },
+    "Taking long. Have a look": { pt: "Demorando. Dê uma olhada", es: "Está tardando. Echa un vistazo" },
+    "Stopped, and needs you": { pt: "Parado, precisa de você", es: "Detenido, te necesita" },
+    "Runs commands without asking": { pt: "Roda comandos sem perguntar", es: "Ejecuta comandos sin preguntar" },
+    "Starts without your ok on the plan": { pt: "Começa sem o seu ok no plano", es: "Empieza sin tu ok al plan" },
+    "Changes the plan without asking": { pt: "Muda o plano sem perguntar", es: "Cambia el plan sin preguntar" },
+    "Finished ({0})": { pt: "Encerrados ({0})", es: "Terminados ({0})" },
+    "Run commands without asking": { pt: "Rodar comandos sem perguntar", es: "Ejecutar comandos sin preguntar" },
+    "Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection.":
+        {
+            pt: "O Claude Code avalia cada um antes de rodar, e o Codex não consegue escrever fora da cópia do projeto. O OpenCode não tem nenhuma das duas proteções.",
+            es: "Claude Code evalúa cada uno antes de ejecutarlo, y Codex no puede escribir fuera de la copia del proyecto. OpenCode no tiene ninguna de las dos protecciones.",
+        },
+    "Start without my ok on the plan": { pt: "Começar sem o meu ok no plano", es: "Empezar sin mi ok al plan" },
+    "You read the plan while the work goes on. A plan with a new command for the tests still waits for you.": {
+        pt: "Você lê o plano com o trabalho já andando. Um plano com um comando de teste novo ainda espera por você.",
+        es: "Lees el plan con el trabajo ya en marcha. Un plan con un comando de prueba nuevo todavía te espera.",
+    },
+    "Change the plan or the direction without asking": {
+        pt: "Mudar o plano ou a direção sem perguntar",
+        es: "Cambiar el plan o el rumbo sin preguntar",
+    },
+    "The team notes each change and why, and you see them all in the delivery. Otherwise it stops and asks you first.":
+        {
+            pt: "A equipe anota cada mudança e o motivo, e você vê todas na entrega. Desligado, ela para e pergunta antes.",
+            es: "El equipo anota cada cambio y el motivo, y los ves todos en la entrega. Si está apagado, se detiene y te pregunta antes.",
+        },
+    commands: { pt: "comandos", es: "comandos" },
+    plan: { pt: "plano", es: "plan" },
+    "plan changes": { pt: "mudanças no plano", es: "cambios del plan" },
+    delivery: { pt: "entrega", es: "entrega" },
+    "Waits for your ok": { pt: "Espera o seu ok", es: "Espera tu ok" },
+    "In this goal, the team may:": { pt: "Neste objetivo, a equipe pode:", es: "En este objetivo, el equipo puede:" },
+    "The delivery always waits for your ok. The next goal starts with everything off again.": {
+        pt: "A entrega sempre espera o seu ok. O próximo objetivo começa com tudo desligado de novo.",
+        es: "La entrega siempre espera tu ok. El próximo objetivo empieza con todo apagado de nuevo.",
+    },
+    "When the work starts without your ok on the plan, nobody asks: the reviewer compares the failures from before and after.":
+        {
+            pt: "Quando o trabalho começa sem o seu ok no plano, ninguém pergunta: a revisão compara as falhas de antes e de depois.",
+            es: "Cuando el trabajo empieza sin tu ok al plan, nadie pregunta: la revisión compara los fallos de antes y de después.",
+        },
+    "{0} calls the others when the goal needs them. You confirm before they come, unless you let the work start without your ok.":
+        {
+            pt: "{0} chama os outros quando o objetivo precisa. Você confirma antes de eles virem, a não ser que deixe o trabalho começar sem o seu ok.",
+            es: "{0} llama a los demás cuando el objetivo los necesita. Tú confirmas antes de que vengan, salvo que dejes empezar el trabajo sin tu ok.",
+        },
+    "Skills of the project: {0}": { pt: "Skills do projeto: {0}", es: "Skills del proyecto: {0}" },
+    "Who uses them: {0}": { pt: "Quem usa: {0}", es: "Quién las usa: {0}" },
+    "Skills of the project: {0}, and nobody uses them": {
+        pt: "Skills do projeto: {0}, e ninguém usa",
+        es: "Skills del proyecto: {0}, y nadie las usa",
+    },
+    "They are off for each agent, because they use more tokens.": {
+        pt: "Elas vêm desligadas em cada agente, porque gastam mais tokens.",
+        es: "Vienen apagadas en cada agente, porque gastan más tokens.",
+    },
+    "Turn on for the team": { pt: "Ligar para a equipe", es: "Activar para el equipo" },
+    "What the office found here": { pt: "O que o Office encontrou aqui", es: "Lo que el Office encontró aquí" },
+    "Tests that run before and after the work": {
+        pt: "Testes que rodam antes e depois do trabalho",
+        es: "Pruebas que corren antes y después del trabajo",
+    },
+    "No rules and no documents yet": { pt: "Ainda sem regras nem documentos", es: "Todavía sin reglas ni documentos" },
+    "The team learns the project from its files. You can write rules in Project.": {
+        pt: "A equipe conhece o projeto pelos arquivos dele. Você pode escrever regras em Projeto.",
+        es: "El equipo conoce el proyecto por sus archivos. Puedes escribir reglas en Proyecto.",
+    },
+    "Instructions and skills that the team gets, although Git ignores them ({0})": {
+        pt: "Instruções e skills que a equipe recebe, mesmo ignoradas pelo Git ({0})",
+        es: "Instrucciones y skills que el equipo recibe, aunque Git las ignore ({0})",
+    },
+    "Changes to the plan along the way": {
+        pt: "Mudanças no plano durante o trabalho",
+        es: "Cambios del plan durante el trabajo",
+    },
+    "You approved it.": { pt: "Você aprovou.", es: "Tú lo aprobaste." },
+    "{0} decided, as you allowed.": { pt: "{0} decidiu, como você permitiu.", es: "{0} lo decidió, como permitiste." },
+    "{0} of {1} criteria met": { pt: "{0} de {1} critérios cumpridos", es: "{0} de {1} criterios cumplidos" },
+    "Nobody checked the criteria": { pt: "Ninguém conferiu os critérios", es: "Nadie revisó los criterios" },
+    "The tests pass": { pt: "Os testes passam", es: "Las pruebas pasan" },
+    "The tests fail": { pt: "Os testes falham", es: "Las pruebas fallan" },
+    "No test ran": { pt: "Nenhum teste rodou", es: "No se ejecutó ninguna prueba" },
+    "1 change to the plan": { pt: "1 mudança no plano", es: "1 cambio del plan" },
+    "{0} changes to the plan": { pt: "{0} mudanças no plano", es: "{0} cambios del plan" },
+    "No change to the plan": { pt: "Nenhuma mudança no plano", es: "Ningún cambio del plan" },
+    "You accepted it with open problems": {
+        pt: "Você aceitou com problemas em aberto",
+        es: "Lo aceptaste con problemas pendientes",
+    },
+    "The result at a glance": { pt: "O resultado em resumo", es: "El resultado de un vistazo" },
+    "{0} asks to do something different from the plan:": {
+        pt: "{0} pede para fazer algo diferente do plano:",
+        es: "{0} pide hacer algo distinto del plan:",
+    },
+    "Something the team should know (optional)": {
+        pt: "Algo que a equipe deva saber (opcional)",
+        es: "Algo que el equipo deba saber (opcional)",
+    },
+    "Approve the change": { pt: "Aprovar a mudança", es: "Aprobar el cambio" },
+    "Keep the plan": { pt: "Manter o plano", es: "Mantener el plan" },
+    "Why: {0}": { pt: "Por quê: {0}", es: "Por qué: {0}" },
+    "What will be done": { pt: "O que será feito", es: "Lo que se hará" },
+    "The team asks to change the plan": {
+        pt: "A equipe pede para mudar o plano",
+        es: "El equipo pide cambiar el plan",
+    },
+    "The team asks to run a command": {
+        pt: "A equipe pede para rodar um comando",
+        es: "El equipo pide ejecutar un comando",
     },
 };

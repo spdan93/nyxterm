@@ -200,7 +200,17 @@ export const ActivePicker = ({
 export const LinkButton = "cursor-pointer text-sm text-accent-300 hover:underline disabled:opacity-50";
 export const CardClass = "rounded-xl border border-border bg-white/3";
 
+const MenuMargin = 16;
+
 export type MenuChoice = { key: string; label: string; hint?: string };
+
+function findClippingParent(element: HTMLElement): HTMLElement {
+    let parent = element.parentElement;
+    while (parent != null && getComputedStyle(parent).overflowX === "visible") {
+        parent = parent.parentElement;
+    }
+    return parent ?? document.body;
+}
 
 // A small button that shows what is chosen, and opens the choices with what each one means.
 export const ChoiceMenu = ({
@@ -225,6 +235,18 @@ export const ChoiceMenu = ({
 }) => {
     const [open, setOpen] = React.useState(false);
     const boxRef = React.useRef<HTMLDivElement>(null);
+    const menuRef = React.useRef<HTMLDivElement>(null);
+    // in a narrow block the menu would be cut on the right. The button can move while it is open, so there are no deps
+    React.useLayoutEffect(() => {
+        if (!open || alignRight) {
+            return;
+        }
+        const menu = menuRef.current;
+        const parent = findClippingParent(boxRef.current).getBoundingClientRect();
+        const box = boxRef.current.getBoundingClientRect();
+        const space = parent.right - MenuMargin - (box.left + menu.offsetWidth);
+        menu.style.left = `${Math.max(Math.min(space, 0), parent.left + MenuMargin - box.left)}px`;
+    });
     React.useEffect(() => {
         if (!open) {
             return;
@@ -267,6 +289,7 @@ export const ChoiceMenu = ({
             </button>
             {open && (
                 <div
+                    ref={menuRef}
                     className={cn(
                         "absolute top-full z-20 mt-1 flex max-h-96 w-76 flex-col gap-0.5 overflow-y-auto rounded-xl border border-border bg-modalbg p-1.5 shadow-2xl",
                         alignRight ? "right-0" : "left-0"

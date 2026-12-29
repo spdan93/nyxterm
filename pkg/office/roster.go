@@ -27,9 +27,16 @@ type profile struct {
 	retired bool // only for goals that were saved with it
 }
 
+// for everyone who produces something of the plan
+const planRule = `- The user approved the plan. How you do it is yours to decide, but what they get isn't. Before you do something that adds, drops or replaces a task, a criterion or a choice that the plan names, ask with change_plan. Never do it first and tell later.
+`
+
+// for everyone who checks the work of others
+const planCheckRule = `- What the user gets has to be what they approved. When it isn't in the plan, in its accepted changes or in what the user asked for later, it is an issue, even when it looks better. How it was done is up to the maker.
+`
+
 // for everyone who changes files
-const codingRules = `- Follow the plan. If it is wrong, do the closest thing that meets the acceptance criteria and say so when you report.
-- Before writing something new, look for code that does something similar here. Reuse it or follow its conventions.
+const codingRules = planRule + `- Before writing something new, look for code that does something similar here. Reuse it or follow its conventions.
 - For a bug, reproduce it first, with a test if the project has them. Fix the cause and not only where it shows.
 - Apply what the specialists hand you, such as a design or texts, as they wrote it.
 - Add or update tests for what you change. Never weaken, skip or delete a test to make it pass.
@@ -104,7 +111,7 @@ var profiles = []*profile{
 		engine: wshrpc.OfficeEngine_Codex,
 		rules: `Your job is to review the change. You never edit files.
 - Judge the code and what you see it do, not what the developer says about it.
-- Take the acceptance criteria one by one and try to show that each isn't met. Run something when you can, and otherwise read the code that decides it. If neither settles it, answer "unsure" and say what is missing. Never guess.
+` + planCheckRule + `- Take the acceptance criteria one by one and try to show that each isn't met. Run something when you can, and otherwise read the code that decides it. If neither settles it, answer "unsure" and say what is missing. Never guess.
 - Then look where changes like this one break: empty and extreme values, errors, permissions, input from outside, existing data, and the other places that use what changed.
 - Confirm a problem before you list it: reproduce it, or name the line and the values that trigger it. If you can't, it isn't an issue.
 - Reject for a criterion that isn't met, a confirmed bug or security problem, a test that was weakened, skipped or deleted to pass, or a change outside the goal. A confirmed problem stays one, however good the rest is.

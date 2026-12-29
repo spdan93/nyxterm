@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -322,6 +323,7 @@ func describeProject(ctx context.Context, project *projectFolder, info *wshrpc.O
 	if err != nil {
 		return err
 	}
+	info.Skills = countSkills(project.root)
 	info.Nested = capList(picture.nested)
 	info.LeftOut = capList(picture.leftOut)
 	info.Large = capList(append(picture.large, remotes.getLarge(project.root)...))
@@ -329,6 +331,11 @@ func describeProject(ctx context.Context, project *projectFolder, info *wshrpc.O
 		info.State = wshrpc.OfficeProject_NoGit
 		return nil
 	}
+	guides, err := listGuides(ctx, project.root, "")
+	if err != nil {
+		return err
+	}
+	info.Guides = slices.Sorted(maps.Keys(guides))
 	info.State = wshrpc.OfficeProject_Clean
 	if getHead(ctx, project.root) == "" {
 		info.State = wshrpc.OfficeProject_NoCommit
@@ -344,7 +351,8 @@ func describeProject(ctx context.Context, project *projectFolder, info *wshrpc.O
 	}
 	known := &wshrpc.OfficeRun{Generated: allPatterns()}
 	for _, name := range ignored {
-		if !isGenerated(known, name) && !isBuildOutput(name) && !isDotFile(strings.TrimSuffix(name, "/")) {
+		isGuide := slices.ContainsFunc(info.Guides, func(guide string) bool { return name == guide || strings.HasPrefix(guide+"/", name) })
+		if !isGuide && !isGenerated(known, name) && !isBuildOutput(name) && !isDotFile(strings.TrimSuffix(name, "/")) {
 			info.Ignored = append(info.Ignored, name)
 		}
 	}

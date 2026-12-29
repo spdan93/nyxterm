@@ -347,6 +347,15 @@ const GoalStateLabels: Record<string, string> = {
     cancelled: "Ended",
 };
 
+const GoalNeedLabels: Record<string, string> = {
+    question: "Question waiting for you",
+    change: "Plan change waiting for your ok",
+    command: "Command waiting for your ok",
+    env: "Password file waiting for your ok",
+    slow: "Taking long. Have a look",
+    stopped: "Stopped, and needs you",
+};
+
 export function getGoalState(goal: OfficeGoal): string {
     if (goal.stage === "queued") {
         return t(isBlank(goal.interrupted) ? "In the queue" : "The queue is waiting for you");
@@ -354,8 +363,8 @@ export function getGoalState(goal: OfficeGoal): string {
     if (!isBlank(goal.interrupted) && RunningStages.includes(goal.stage)) {
         return t("Stopped");
     }
-    if (goal.hasquestion) {
-        return t("Question waiting for you");
+    if (GoalNeedLabels[goal.need] != null) {
+        return t(GoalNeedLabels[goal.need]);
     }
     const step = StageSteps.find((item) => item.stages.includes(goal.stage));
     return t(GoalStateLabels[goal.stage] ?? GoalStepLabels[step?.key ?? "build"]);
@@ -375,6 +384,37 @@ const GoalStepLabels: Record<string, string> = {
 
 export function isGoalFinished(goal: OfficeGoal): boolean {
     return goal.stage === "done" || goal.stage === "cancelled";
+}
+
+export function goalNeedsUser(goal: OfficeGoal): boolean {
+    return !isGoalFinished(goal) && (!isBlank(goal.need) || !isBlank(goal.interrupted));
+}
+
+function getGoalRank(goal: OfficeGoal): number {
+    if (goalNeedsUser(goal)) {
+        return 0;
+    }
+    if (isGoalFinished(goal)) {
+        return 4;
+    }
+    if (!isBlank(goal.error)) {
+        return 3;
+    }
+    return goal.stage === "queued" ? 2 : 1;
+}
+
+// What waits for the user comes first, however long ago it changed.
+export function sortGoals(goals: OfficeGoal[]): OfficeGoal[] {
+    return [...(goals ?? [])].sort((a, b) => getGoalRank(a) - getGoalRank(b));
+}
+
+// What the user let the team do by itself in a goal.
+export function getFreedoms(item: { autonomous?: boolean; autoplan?: boolean; autochange?: boolean }): string[] {
+    return [
+        item.autonomous && t("Runs commands without asking"),
+        item.autoplan && t("Starts without your ok on the plan"),
+        item.autochange && t("Changes the plan without asking"),
+    ].filter(Boolean);
 }
 
 function hasQuestion(run: OfficeRun, agent: OfficeAgent): boolean {
@@ -596,7 +636,11 @@ export function getHeadline(run: OfficeRun): string {
         return t(run.stopped === "user" ? "The office is stopped" : "The office paused");
     }
     if (run.questions?.length > 0 && !isWorking(run)) {
-        return t("The team has a question for you");
+        const last = run.questions.at(-1);
+        if (!isBlank(last.change)) {
+            return t("The team asks to change the plan");
+        }
+        return t(isBlank(last.command) ? "The team has a question for you" : "The team asks to run a command");
     }
     switch (run.stage) {
         case "queued":

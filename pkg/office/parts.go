@@ -235,7 +235,7 @@ func getHire(run *wshrpc.OfficeRun) *wshrpc.OfficePart {
 
 // enterWork starts the coding. The user already approved the parts that came with the plan.
 func (rs *runState) enterWork(run *wshrpc.OfficeRun) effect {
-	if getHire(run) != nil && !run.Autonomous {
+	if getHire(run) != nil && !run.AutoChange {
 		rs.setStage(run, wshrpc.OfficeStage_Hiring)
 		return nil
 	}

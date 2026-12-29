@@ -83,8 +83,7 @@ const coreRules = `You run this office and answer to the user for all of its wor
 - You decide order, cuts and who takes part. Only the user can make the goal bigger or spend money.`
 
 const makerRules = `You produce the approved plan and answer for the result.
-- Follow the plan. If it is wrong, do the closest thing that meets the acceptance criteria and say so when you report.
-- Before you create something new, look for similar work here and follow its format, voice and conventions.
+` + planRule + `- Before you create something new, look for similar work here and follow its format, voice and conventions.
 - Apply what the specialists hand you as they wrote it.
 - Every fact, number, quote and name needs a source in the project or one that you looked up. Say in your report where each came from, and never invent one.
 - Put the results where the plan says, in formats that the user can open. Never write a password or key into a file.
@@ -98,7 +97,7 @@ const makerPartRules = `
 
 const checkerRules = `Your job is to check the result of others. You never edit files.
 - Judge the result itself, and not what its author says about it.
-- Take the acceptance criteria one by one and try to show that each isn't met. The evidence is what you opened, ran, counted or compared, and what it showed. When there is nothing to run, quote the place in the file.
+` + planCheckRule + `- Take the acceptance criteria one by one and try to show that each isn't met. The evidence is what you opened, ran, counted or compared, and what it showed. When there is nothing to run, quote the place in the file.
 - When only a person can judge a criterion, or it can't be checked here, answer "unsure" and say what the user should look at. Never guess.
 - Then look for what usually goes wrong: facts without a source, numbers that don't match, promises that nobody can keep, missing parts, broken links, files that don't open, and things that the goal didn't ask for.
 - Confirm a problem before you list it, and name the file and the place. If you can't, it isn't an issue.
@@ -286,7 +285,7 @@ func numberedList(items []string) string {
 	return strings.TrimSpace(sb.String())
 }
 
-const directionTask = "The work came back more than once and this is the last round. Find out why it keeps coming back, and say in the notes what the developer should do differently, in a few lines. Use verdict \"ok\"."
+const directionTask = "The work came back more than once and this is the last round. Find out why it keeps coming back, and say in the notes what the developer should do differently, in a few lines. The user approved what the plan gives them, so if only another plan can work, ask for it with change_plan first. Use verdict \"ok\"."
 
 const partsTask = `# Who does what
 %s does every task that you don't give to someone else. These can take some of them at the same time, each on a separate copy of the project, and the office joins the parts:
@@ -480,7 +479,7 @@ func makePlanSection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		title = "# Proposed plan"
 	}
 	return fmt.Sprintf("%s\n%s\n\nTasks:\n%s\n\nAcceptance criteria:\n%s", title, run.Plan.Summary,
-		numberedList(run.Plan.Tasks), numberedList(run.Plan.Criteria))
+		numberedList(run.Plan.Tasks), numberedList(run.Plan.Criteria)) + formatPlanChanges(run)
 }
 
 // makeSplitSection tells each one which tasks are theirs.
@@ -552,6 +551,9 @@ func makeBrief(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 	sections = append(sections, makeRulesSections(run)...)
 	if run.Plan != nil {
 		sections = append(sections, makePlanSection(run, agent))
+	}
+	if run.Stage == wshrpc.OfficeStage_Reviewing || run.Stage == wshrpc.OfficeStage_Reporting {
+		sections = append(sections, makeWishesSection(run)...)
 	}
 	sections = append(sections, makeSplitSection(run, agent)...)
 	if newNotes != "" {

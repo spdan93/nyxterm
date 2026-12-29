@@ -25,6 +25,8 @@ import {
     type TeamPreset,
 } from "./office-util";
 
+// what the team may do by itself is chosen again for each goal
+const AskEverything = { autonomous: false, autoplan: false, autochange: false };
 const SlowRpcTimeoutMs = 30000;
 // the first time, everything of the project comes from the server
 const ServerRpcTimeoutMs = 20 * 60000;
@@ -54,6 +56,8 @@ export type OfficeForm = {
     myrules: string;
     office: OfficeSetup;
     autonomous: boolean;
+    autoplan: boolean;
+    autochange: boolean;
     costlimit: number;
     maxactive: number;
     fallback: string;
@@ -96,7 +100,7 @@ export class OfficeViewModel implements ViewModel {
         rules: "",
         myrules: "",
         office: null,
-        autonomous: false,
+        ...AskEverything,
         costlimit: 0,
         maxactive: 0,
         fallback: "",
@@ -344,6 +348,15 @@ export class OfficeViewModel implements ViewModel {
         this.act("decide", { askid: proposalId, text: choice }, () => fireAndForget(() => this.loadProjectInfo()));
     }
 
+    allowSkills() {
+        const { office } = globalStore.get(this.formAtom);
+        this.setOffice({
+            team: office.team.map((agent) =>
+                agent.engine === "codex" || agent.presence === "never" ? agent : { ...agent, skills: true }
+            ),
+        });
+    }
+
     setOffice(changes: Partial<OfficeSetup>) {
         const office = { ...globalStore.get(this.formAtom).office, ...changes };
         this.updateForm({ office });
@@ -574,7 +587,7 @@ export class OfficeViewModel implements ViewModel {
 
     setDir(dir: string) {
         this.editedTexts.clear();
-        this.updateForm({ dir, autonomous: false, issue: null });
+        this.updateForm({ dir, ...AskEverything, issue: null });
         this.closeIssues();
         globalStore.set(this.acceptedRulesAtom, "");
         this.closeOtherProjects();
@@ -663,7 +676,7 @@ export class OfficeViewModel implements ViewModel {
                 const run = await this.sendGoal(globalStore.get(this.formAtom), false);
                 globalStore.set(this.tabAtom, "room");
                 this.setRun(run);
-                this.updateForm({ goal: "", autonomous: false, issue: null });
+                this.updateForm({ goal: "", ...AskEverything, issue: null });
                 this.editedTexts.clear();
                 this.closeEditor();
             })

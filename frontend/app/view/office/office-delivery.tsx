@@ -55,6 +55,13 @@ export const ProjectNotes = ({ info }: { info: OfficeProjectInfo }) => {
                 files={info.leftout}
             />
             <FileNote
+                text={t(
+                    "Instructions and skills that the team gets, although Git ignores them ({0})",
+                    info.guides?.length
+                )}
+                files={info.guides}
+            />
+            <FileNote
                 text={t("Ignored by the project, so the team doesn't have them ({0})", info.ignored?.length)}
                 files={info.ignored}
             />

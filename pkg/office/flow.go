@@ -22,7 +22,7 @@ const (
 	setupTimeout = 20 * time.Minute
 )
 
-var autonomousPause = 3 * time.Second
+var autoPlanPause = 3 * time.Second
 
 func (rs *runState) setStage(run *wshrpc.OfficeRun, stage string) {
 	rs.epoch++
@@ -167,7 +167,7 @@ func (rs *runState) prepare(epoch int) {
 // enterBaseline is about tests that failed before the team touched anything. Without an answer the team would spend its
 // rounds on a problem that isn't part of the goal.
 func (rs *runState) enterBaseline(run *wshrpc.OfficeRun) effect {
-	if run.OldFailures == wshrpc.OfficeOldFailures_Ask && run.Autonomous {
+	if run.OldFailures == wshrpc.OfficeOldFailures_Ask && run.AutoPlan {
 		run.OldFailures = wshrpc.OfficeOldFailures_Compare
 	}
 	switch run.OldFailures {
@@ -605,18 +605,18 @@ func (rs *runState) enterAgain(run *wshrpc.OfficeRun) (effect, error) {
 	return nil, fmt.Errorf("can't resume from %s", run.Stage)
 }
 
-// enterPlanApproval stops for the user, who only isn't asked in autonomous mode. A plan with a new command for the tests
+// enterPlanApproval stops for the user, unless they let the team start on its own. A plan with a new command for the tests
 // always waits, because the office runs it outside of any sandbox.
 func (rs *runState) enterPlanApproval(run *wshrpc.OfficeRun) effect {
 	rs.setStage(run, wshrpc.OfficeStage_PlanApproval)
-	if !run.Autonomous || run.Plan.TestCmd != "" || run.Plan.SetupCmd != "" {
+	if !run.AutoPlan || run.Plan.TestCmd != "" || run.Plan.SetupCmd != "" {
 		return nil
 	}
 	return func(epoch int) {
 		// the main agent still has to receive the answer to its plan before its program can be closed
-		time.Sleep(autonomousPause)
+		time.Sleep(autoPlanPause)
 		rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
-			addLog(run, fromOffice, "", "Autonomous mode: the work starts without waiting for you to approve the plan.")
+			addLog(run, fromOffice, "", planSkippedText)
 			return rs.leavePlan(run, nil), nil
 		})
 	}
@@ -668,7 +668,7 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case action == wshrpc.OfficeAction_Resume:
 		return rs.resume(run, data.Engine, model)
 	case action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_PlanApproval:
-		addLog(run, fromUser, logGood, "Plan approved.")
+		addLog(run, fromUser, logGood, planApprovedText)
 		run.Feedback = text
 		takePlanCommands(run, data)
 		return rs.leavePlan(run, data.Agents), nil
@@ -728,7 +728,7 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 	case (action == wshrpc.OfficeAction_Allow || action == wshrpc.OfficeAction_Deny) && getQuestion(run, data.AgentId) == nil && findMember(run, data.AgentId) != nil:
 		return rs.answerNewAgent(run, data.AgentId, action == wshrpc.OfficeAction_Allow)
 	case (action == wshrpc.OfficeAction_Allow || action == wshrpc.OfficeAction_Deny) && run.Interrupted == "":
-		return rs.answerCommand(run, data.AgentId, action == wshrpc.OfficeAction_Allow)
+		return rs.answerRequest(run, data.AgentId, action == wshrpc.OfficeAction_Allow, text)
 	case action == wshrpc.OfficeAction_Answer && len(run.Questions) > 0 && run.Interrupted == "":
 		question := run.Questions[0]
 		if data.AgentId != "" {
@@ -830,6 +830,7 @@ const (
 	Tool_StopCommand   = "stop_command"
 	Tool_ChangeEnv     = "change_env"
 	Tool_CreateAgent   = "create_agent"
+	Tool_ChangePlan    = "change_plan"
 )
 
 var checkResults = []string{wshrpc.OfficeCheck_Met, wshrpc.OfficeCheck_NotMet, wshrpc.OfficeCheck_Unsure}
@@ -868,6 +869,7 @@ type toolArgs struct {
 	Open        []string                 `json:"open"`
 	Proposals   []*wshrpc.OfficeProposal `json:"proposals"`
 	Command     string                   `json:"command"`
+	Change      string                   `json:"change"`
 	// for a file with passwords
 	File   string                 `json:"file"`
 	Set    []*wshrpc.OfficeEnvVar `json:"set"`
@@ -1027,6 +1029,9 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 	if turn.Task != wshrpc.OfficeTask_Stage {
 		return "", nil, fmt.Errorf("you were only called to have a look. Use send_note if a teammate should know something, and then end your turn")
 	}
+	if tool == Tool_ChangePlan {
+		return rs.changePlan(run, agentId, args)
+	}
 	if len(run.Messages) > 0 && isMain(run, agentId) {
 		return "Not recorded yet, because the user is waiting.\n\n" + takeMessages(run, agentId, true), nil, nil
 	}
@@ -1054,7 +1059,7 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 		if run.TestCmd == "" {
 			plan.TestCmd, plan.SetupCmd = firstLine(args.TestCmd, maxCommandLen), firstLine(args.SetupCmd, maxCommandLen)
 		}
-		run.Plan, run.Parts = plan, nil
+		run.Plan, run.Parts, run.PlanChanges = plan, nil, nil
 		if err := askForParts(run, agentId, args); err != nil {
 			return "", nil, err
 		}

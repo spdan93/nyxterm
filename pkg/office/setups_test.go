@@ -280,10 +280,10 @@ func TestTheOldTeamBecomesTheSoftwareOffice(t *testing.T) {
 	}
 }
 
-func TestAutonomousModeStartsRightAway(t *testing.T) {
-	autonomousPause = 0
+func TestStartingWithoutTheUsersOkOnThePlan(t *testing.T) {
+	autoPlanPause = 0
 	rs := makeOwnRun(t, wshrpc.OfficeNewAgents_Free, makeOwnAgent("a", "Ana"))
-	rs.run.Autonomous = true
+	rs.run.AutoPlan = true
 	args := toolArgs{Summary: "plan", Tasks: []string{"a"}, Criteria: []string{"c"}, TestCmd: "make check"}
 	mustCall(t, rs, "custom-a", Tool_SubmitPlan, args)
 	expectStage(t, rs, wshrpc.OfficeStage_PlanApproval)

@@ -449,6 +449,8 @@ declare global {
         queue?: boolean;
         afterlast?: boolean;
         autonomous?: boolean;
+        autoplan?: boolean;
+        autochange?: boolean;
         costlimit?: number;
         maxactive?: number;
         fallback?: string;
@@ -1395,9 +1397,9 @@ declare global {
         goal: string;
         dir: string;
         stage: string;
-        hasquestion?: boolean;
+        about?: string;
+        need?: string;
         interrupted?: string;
-        needsuser?: boolean;
         working?: number;
         after?: string;
         costusd: number;
@@ -1550,6 +1552,15 @@ declare global {
         coordinator?: string;
     };
 
+    // wshrpc.OfficePlanChange
+    type OfficePlanChange = {
+        agentid: string;
+        change: string;
+        reason: string;
+        byuser?: boolean;
+        ts: number;
+    };
+
     // wshrpc.OfficePlanLimit
     type OfficePlanLimit = {
         engine: string;
@@ -1632,6 +1643,8 @@ declare global {
         nested?: string[];
         submodules?: string[];
         ignored?: string[];
+        guides?: string[];
+        skills?: number;
         leftout?: string[];
         large?: string[];
     };
@@ -1650,6 +1663,7 @@ declare global {
         agentid: string;
         text: string;
         command?: string;
+        change?: string;
     };
 
     // wshrpc.OfficeReport
@@ -1715,6 +1729,8 @@ declare global {
         testedtree?: string;
         team: OfficeAgent[];
         autonomous?: boolean;
+        autoplan?: boolean;
+        autochange?: boolean;
         turns?: OfficeTurn[];
         maxactive: number;
         fallback?: string;
@@ -1733,6 +1749,7 @@ declare global {
         checked?: boolean;
         feedback?: string;
         plan?: OfficePlan;
+        planchanges?: OfficePlanChange[];
         worksummary?: string;
         tests?: OfficeTestResult[];
         reviews?: OfficeReview[];
@@ -1982,6 +1999,8 @@ declare global {
         "app:tabbar"?: string;
         "app:theme"?: string;
         "app:language"?: string;
+        "office:*"?: boolean;
+        "office:realtime"?: boolean;
         "term:*"?: boolean;
         "term:fontsize"?: number;
         "term:fontfamily"?: string;

@@ -142,9 +142,9 @@ func TestOldFailuresAreForTheUser(t *testing.T) {
 	}
 }
 
-func TestOldFailuresInAutonomousMode(t *testing.T) {
+func TestOldFailuresWithoutTheUsersOk(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Preparing)
-	rs.run.TestCmd, rs.run.Autonomous = "exit 1", true
+	rs.run.TestCmd, rs.run.AutoPlan = "exit 1", true
 	rs.prepare(rs.epoch)
 	if rs.run.Stage == wshrpc.OfficeStage_Baseline || !comparesFailures(rs.run) {
 		t.Fatalf("stage=%s old=%s", rs.run.Stage, rs.run.OldFailures)

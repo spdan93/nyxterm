@@ -600,6 +600,7 @@ func writeDelivery(run *wshrpc.OfficeRun) error {
 	} else if run.Plan != nil {
 		text += "\n" + run.Plan.Summary + "\n"
 	}
+	text += formatPlanChanges(run)
 	name := deliveryName(run)
 	if err := writeDot(run.Worktree, name, []byte(hideValues(text, envSecrets(run.Dir)))); err != nil {
 		return err

@@ -387,7 +387,7 @@ type OfficeProjectInfo struct {
 	Profiles []*OfficeProfile          `json:"profiles"`
 	// what to suggest for the user's own agents, by program
 	CustomModels map[string]*OfficeModelChoice `json:"custommodels,omitempty"`
-	// the user's last choice. Autonomous mode isn't here on purpose: it is chosen again for each goal.
+	// the user's last choice. What the agents may do without asking isn't here on purpose: it is chosen again for each goal.
 	CostLimit   float64 `json:"costlimit"`
 	MaxActive   int     `json:"maxactive"` // 0 for automatic
 	Fallback    string  `json:"fallback,omitempty"`
@@ -398,6 +398,8 @@ type OfficeProjectInfo struct {
 	Nested     []string `json:"nested,omitempty"`     // repositories inside this one, which the team doesn't get
 	Submodules []string `json:"submodules,omitempty"` // the team can read them, and their changes aren't delivered
 	Ignored    []string `json:"ignored,omitempty"`    // in .gitignore, so the team doesn't get them
+	Guides     []string `json:"guides,omitempty"`     // ignored too, but the team gets them: instructions and skills for agents
+	Skills     int      `json:"skills,omitempty"`     // of the project itself
 	LeftOut    []string `json:"leftout,omitempty"`    // packages and passwords that no .gitignore mentions
 	Large      []string `json:"large,omitempty"`      // too big for Git, so the office keeps their versions
 }
@@ -488,9 +490,9 @@ type OfficeGoal struct {
 	Goal        string  `json:"goal"`
 	Dir         string  `json:"dir"`
 	Stage       string  `json:"stage"`
-	HasQuestion bool    `json:"hasquestion,omitempty"`
+	About       string  `json:"about,omitempty"` // what is being done, for goals that say little
+	Need        string  `json:"need,omitempty"`  // the kind of thing that waits for the user
 	Interrupted string  `json:"interrupted,omitempty"`
-	NeedsUser   bool    `json:"needsuser,omitempty"`
 	Working     int     `json:"working,omitempty"` // agents at work right now
 	After       string  `json:"after,omitempty"`   // the goal that has to be in the user's folder before this one starts
 	CostUsd     float64 `json:"costusd"`
@@ -548,8 +550,12 @@ type CommandOfficeStartData struct {
 	Queue bool `json:"queue,omitempty"`
 	// with queue: also waits until the goal before it is in the user's folder, to start from there
 	AfterLast bool `json:"afterlast,omitempty"`
-	// lets the agents run anything without asking for permission
-	Autonomous bool    `json:"autonomous,omitempty"`
+	// lets the agents run commands without asking for permission
+	Autonomous bool `json:"autonomous,omitempty"`
+	// starts without the user's ok on the team and the plan
+	AutoPlan bool `json:"autoplan,omitempty"`
+	// lets the agents change the approved plan without the user's ok
+	AutoChange bool    `json:"autochange,omitempty"`
 	CostLimit  float64 `json:"costlimit,omitempty"` // in US dollars, 0 for none
 	MaxActive  int     `json:"maxactive,omitempty"` // agents working at once, 0 for automatic
 	Fallback   string  `json:"fallback,omitempty"`  // a program or OfficeFallback_*
@@ -808,6 +814,16 @@ type OfficeQuestion struct {
 	AgentId string `json:"agentid"`
 	Text    string `json:"text"`
 	Command string `json:"command,omitempty"` // what the agent wants to run. The text is the reason
+	Change  string `json:"change,omitempty"`  // what the agent wants to do differently from the plan. The text is the reason
+}
+
+// OfficePlanChange is something that the team does differently from the plan that the user approved.
+type OfficePlanChange struct {
+	AgentId string `json:"agentid"`
+	Change  string `json:"change"`
+	Reason  string `json:"reason"`
+	ByUser  bool   `json:"byuser,omitempty"` // the user approved it. Otherwise they let the team decide
+	Ts      int64  `json:"ts"`
 }
 
 type OfficeEnvVar struct {
@@ -886,6 +902,8 @@ type OfficeRun struct {
 	TestedTree    string              `json:"testedtree,omitempty"`
 	Team          []*OfficeAgent      `json:"team"`
 	Autonomous    bool                `json:"autonomous,omitempty"`
+	AutoPlan      bool                `json:"autoplan,omitempty"`
+	AutoChange    bool                `json:"autochange,omitempty"`
 	Turns         []*OfficeTurn       `json:"turns,omitempty"`
 	MaxActive     int                 `json:"maxactive"` // agents working at once
 	Fallback      string              `json:"fallback,omitempty"`
@@ -904,6 +922,7 @@ type OfficeRun struct {
 	Checked       bool                `json:"checked,omitempty"` // the leader already looked at this round for taking long
 	Feedback      string              `json:"feedback,omitempty"`
 	Plan          *OfficePlan         `json:"plan,omitempty"`
+	PlanChanges   []*OfficePlanChange `json:"planchanges,omitempty"` // since the user approved the plan
 	WorkSummary   string              `json:"worksummary,omitempty"`
 	Tests         []*OfficeTestResult `json:"tests,omitempty"`
 	Reviews       []*OfficeReview     `json:"reviews,omitempty"`

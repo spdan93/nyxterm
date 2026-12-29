@@ -68,7 +68,7 @@ func TestASmallGoalNeedsNobodyElse(t *testing.T) {
 	}
 
 	rs = makeSuggestRun(t)
-	rs.run.Autonomous = true
+	rs.run.AutoPlan = true
 	if err := callTool(rs, "planner", Tool_SuggestTeam, toolArgs{Agents: []string{"cto"}, Reason: "Risco"}); err != nil {
 		t.Fatal(err)
 	}

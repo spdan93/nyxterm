@@ -4,10 +4,12 @@ Each `## [version]` section becomes the notes of the GitHub release for that tag
 
 ## [Unreleased]
 
-- Office: a new lobby with three tabs, Home, Team and Project, and a living office. The windows follow the clock of your computer, with clouds, sun, moon and stars, and each office has its own furniture and plants.
+- Office: a new lobby with three tabs, Home, Team and Project, and a living office. A whole day goes by in 30 minutes, with clouds, sun, moon and stars, or in real time if you choose it in Settings, and each office has its own furniture and plants.
 - Office: 24 more avatars, and a builder to put one together by its parts, for people, robots, cats, foxes and aliens. In the room, each agent looks like the avatar. Creating or changing an agent only takes effect when you save it.
 - Office: offices for any kind of work, from a ready-made model or from scratch. Every office has a main agent, who can create others when the goal needs them, within your limits. You can also ask to confirm each one.
 - Office: start in any folder, even an empty one or one without commits. At the end, bring the work to your folder, open a pull request or keep the branch. Nothing is sent before you click.
+- Office: you approve the plan, any change of the plan along the way and the delivery. For each goal you can let the team run commands, start without your ok on the plan or change direction by itself, each on its own.
+- Office: the project's own instructions and skills reach the agents even when Git ignores them, and the lobby tells you when nobody uses the skills.
 - Office: several goals at once in the same project, a queue, and goals that come from GitHub issues.
 - Office: projects on a server over SSH. The agents work on this computer, and the project's commands run on the server.
 - Office: agents can't read `.env` files or push. The project's commands use the passwords, and the agents see the output without them. Only the main agent can ask for a change in a `.env`, and you type the values.

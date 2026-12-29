@@ -172,7 +172,7 @@ const TeamHints = ({ office, profiles }: { office: OfficeSetup; profiles: Office
             {office.team.some((agent) => getPresence(agent) === "needed") && (
                 <span>
                     {t(
-                        "{0} calls the others when the goal needs them. You confirm before they come, except in autonomous mode.",
+                        "{0} calls the others when the goal needs them. You confirm before they come, unless you let the work start without your ok.",
                         mainName
                     )}
                 </span>

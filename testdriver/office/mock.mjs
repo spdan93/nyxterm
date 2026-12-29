@@ -70,6 +70,9 @@ function writeDocs(last, dir) {
   return docSteps.shift();
 }
 
+// The developer finds out that the plan has to change, once.
+let needsChange = process.env.CHANGE != null;
+
 function decide(last, dir, program, tools) {
   if (/get_task tool|stopped without/.test(last)) {
     return { tool: "get_task", input: {} };
@@ -112,7 +115,15 @@ function decide(last, dir, program, tools) {
   if (/Study the project and call submit_plan/.test(last)) {
     return { tool: "submit_plan", input: plan };
   }
-  if (/Do the work, then call submit_work/.test(last) || (program === "claude" && isAfter(program))) {
+  if (needsChange && /Do the work, then call submit_work/.test(last)) {
+    needsChange = false;
+    const change = 'sum.js also takes texts with numbers, such as "2".';
+    return { tool: "change_plan", input: { change, reason: "The form of the shop sends texts, not numbers." } };
+  }
+  if (
+    /Do the work, then call submit_work|The user let the team decide/.test(last) ||
+    (program === "claude" && isAfter(program))
+  ) {
     const input = { file_path: `${dir}/sum.js`, content: `// ${numReviews}\nexports.sum = (a, b) => a + b;\n` };
     return { tool: "Write", input };
   }

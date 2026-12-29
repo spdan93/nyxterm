@@ -36,6 +36,7 @@ import {
     getAgentLook,
     getAgentPose,
     getAgentTitle,
+    getFreedoms,
     getHeadline,
     getHire,
     getLead,
@@ -424,6 +425,89 @@ const Findings = ({ run }: { run: OfficeRun }) => {
     );
 };
 
+const PlanTasks = ({ run }: { run: OfficeRun }) => (
+    <ol className="list-decimal pl-5 text-secondary">
+        {run.plan.tasks.map((task, idx) => (
+            <li key={idx}>{task}</li>
+        ))}
+    </ol>
+);
+
+const PlanCriteria = ({ run }: { run: OfficeRun }) => (
+    <ul className="list-disc pl-5 text-secondary">
+        {run.plan.criteria.map((item, idx) => (
+            <li key={idx}>{item}</li>
+        ))}
+    </ul>
+);
+
+const PlanChanges = ({ run }: { run: OfficeRun }) => {
+    if (!run.planchanges?.length) {
+        return null;
+    }
+    return (
+        <div className="flex flex-col gap-1">
+            <div className="text-xs text-muted">{t("Changes to the plan along the way")}</div>
+            <ul className="flex flex-col gap-1">
+                {run.planchanges.map((item, idx) => (
+                    <li key={idx} className="flex gap-2">
+                        <i
+                            className="fa-solid fa-shuffle mt-1 w-3 shrink-0 text-center text-xs text-warning"
+                            aria-hidden
+                        />
+                        <span className="flex min-w-0 flex-col">
+                            {item.change}
+                            <span className="text-xs text-muted">
+                                {item.reason}{" "}
+                                {item.byuser
+                                    ? t("You approved it.")
+                                    : t("{0} decided, as you allowed.", getSpeakerName(run, item.agentid))}
+                            </span>
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+};
+
+const Verdict = ({ run }: { run: OfficeRun }) => {
+    const review = run.reviews?.at(-1);
+    const checks = review?.checks ?? [];
+    const met = checks.filter((check) => check.result === "met").length;
+    const test = run.tests?.at(-1);
+    const wasTested = test != null && test.attempt > 0;
+    const changes = run.planchanges?.length ?? 0;
+    const rows = [
+        checks.length > 0
+            ? { ok: met === checks.length, text: t("{0} of {1} criteria met", met, checks.length) }
+            : { ok: false, text: t("Nobody checked the criteria") },
+        wasTested
+            ? { ok: test.passed, text: t(test.passed ? "The tests pass" : "The tests fail") }
+            : { ok: false, text: t("No test ran") },
+        changes > 0
+            ? { ok: false, text: t(changes === 1 ? "1 change to the plan" : "{0} changes to the plan", changes) }
+            : { ok: true, text: t("No change to the plan") },
+        run.asitis && { ok: false, text: t("You accepted it with open problems") },
+    ].filter(Boolean);
+    return (
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-label={t("The result at a glance")}>
+            {rows.map((row) => (
+                <li key={row.text} className="flex items-center gap-1.5">
+                    <i
+                        className={cn(
+                            "fa-solid",
+                            row.ok ? "fa-check text-[#76c266]" : "fa-triangle-exclamation text-warning"
+                        )}
+                        aria-hidden
+                    />
+                    {row.text}
+                </li>
+            ))}
+        </ul>
+    );
+};
+
 // Who does each task. What isn't in a part stays with the tech lead.
 const PartList = ({ run }: { run: OfficeRun }) => {
     const parts = (run.parts ?? []).filter((part) => part.state !== "declined");
@@ -477,18 +561,11 @@ const Work = ({ model, run }: { model: OfficeViewModel; run: OfficeRun }) => {
             {run.plan != null && (
                 <Section title={t("Plan")}>
                     <p className="whitespace-pre-wrap text-secondary">{run.plan.summary}</p>
-                    <ol className="list-decimal pl-5 text-secondary">
-                        {run.plan.tasks.map((task, idx) => (
-                            <li key={idx}>{task}</li>
-                        ))}
-                    </ol>
+                    <PlanTasks run={run} />
+                    <PlanChanges run={run} />
                     <PartList run={run} />
                     <div className="mt-1 text-xs text-muted">{t("Done when")}</div>
-                    <ul className="list-disc pl-5 text-secondary">
-                        {run.plan.criteria.map((item, idx) => (
-                            <li key={idx}>{item}</li>
-                        ))}
-                    </ul>
+                    <PlanCriteria run={run} />
                 </Section>
             )}
             <Opinions run={run} />
@@ -592,6 +669,8 @@ type AskProps = {
     // the ones that the user can leave out
     agents?: string[];
     command?: string;
+    change?: string;
+    reason?: string;
     env?: OfficeEnvAsk;
 };
 
@@ -689,6 +768,35 @@ function getCommandAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
     };
 }
 
+function getChangeAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
+    return {
+        key: `change:${question.agentid}:${question.change}`,
+        agentId: question.agentid,
+        text: t("{0} asks to do something different from the plan:", getSpeakerName(run, question.agentid)),
+        change: question.change,
+        reason: question.text,
+        placeholder: "Something the team should know (optional)",
+        main: { label: "Approve the change", action: "allow" },
+        other: { label: "Keep the plan", action: "deny" },
+    };
+}
+
+function getQuestionAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
+    if (!isBlank(question.command)) {
+        return getCommandAsk(run, question);
+    }
+    if (!isBlank(question.change)) {
+        return getChangeAsk(run, question);
+    }
+    return {
+        key: `question:${question.agentid}:${question.text}`,
+        agentId: question.agentid,
+        text: getQuestionText(run, question),
+        placeholder: "Your answer",
+        main: { label: "Answer", action: "answer", needsText: true },
+    };
+}
+
 function getEnvRequest(run: OfficeRun, env: OfficeEnvAsk): AskProps {
     return {
         key: `env:${env.id}`,
@@ -704,17 +812,7 @@ function getAsks(run: OfficeRun): AskProps[] {
     if (!isBlank(run.interrupted) && canResume(run)) {
         return [getResumeAsk(run, run.interrupted)];
     }
-    const asks: AskProps[] = (run.questions ?? []).map((question) =>
-        isBlank(question.command)
-            ? {
-                  key: `question:${question.agentid}:${question.text}`,
-                  agentId: question.agentid,
-                  text: getQuestionText(run, question),
-                  placeholder: "Your answer",
-                  main: { label: "Answer", action: "answer", needsText: true },
-              }
-            : getCommandAsk(run, question)
-    );
+    const asks = (run.questions ?? []).map((question) => getQuestionAsk(run, question));
     if (run.stage !== "cancelled") {
         asks.push(...(run.envasks ?? []).map((env) => getEnvRequest(run, env)));
     }
@@ -818,7 +916,7 @@ const Diagnostics = ({ model }: { model: OfficeViewModel }) => {
     }
     return (
         <button
-            className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
+            className="cursor-pointer self-start text-left text-xs text-accent-300 hover:underline"
             disabled={busy}
             title={t("Versions, times and what the office noted. Without your goal, your code or passwords.")}
             onClick={() => model.saveDiagnostics()}
@@ -915,7 +1013,23 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
     const hasWork = ["planapproval", "delivery", "blocked"].includes(ask.key);
     return (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-2.5 text-sm">
+            {ask.key === "delivery" && <Verdict run={run} />}
             <div className="max-h-72 overflow-y-auto whitespace-pre-wrap select-text">{ask.text}</div>
+            {ask.change != null && (
+                <div className="flex flex-col gap-1 select-text">
+                    <div className="border-l-2 border-warning pl-2 break-words">{ask.change}</div>
+                    <div className="text-xs break-words text-secondary">{t("Why: {0}", ask.reason)}</div>
+                </div>
+            )}
+            {ask.key === "planapproval" && run.plan != null && (
+                <div className="flex max-h-72 shrink-0 flex-col gap-1 overflow-y-auto select-text">
+                    <div className="text-xs text-muted">{t("What will be done")}</div>
+                    <PlanTasks run={run} />
+                    <div className="mt-1 text-xs text-muted">{t("Done when")}</div>
+                    <PlanCriteria run={run} />
+                </div>
+            )}
+            {ask.key === "delivery" && <PlanChanges run={run} />}
             {ask.command != null && (
                 <>
                     <code className="rounded bg-black/30 p-1.5 font-mono text-xs break-all whitespace-pre-wrap select-text">
@@ -964,11 +1078,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                     <div className="text-warning">
                         {t("Nobody in this office checked it. Please look at each point:")}
                     </div>
-                    <ul className="list-disc pl-4 text-secondary">
-                        {run.plan.criteria.map((item, idx) => (
-                            <li key={idx}>{item}</li>
-                        ))}
-                    </ul>
+                    <PlanCriteria run={run} />
                 </div>
             )}
             {ask.key === "delivery" && checks?.length > 0 && (
@@ -980,7 +1090,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             {(ask.key === "delivery" || ask.key === "blocked") && <Findings run={run} />}
             {hasWork && (
                 <button
-                    className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
+                    className="cursor-pointer self-start text-left text-xs text-accent-300 hover:underline"
                     onClick={() => setTab("work")}
                 >
                     {t(
@@ -994,7 +1104,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             )}
             {ask.main?.action === "wait" && (
                 <button
-                    className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
+                    className="cursor-pointer self-start text-left text-xs text-accent-300 hover:underline"
                     onClick={() => model.openTerminal(ask.agentId)}
                 >
                     {t("Open the terminal of {0}", getMember(run, ask.agentId).name)}
@@ -1003,7 +1113,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
             {stoppedAgent != null && (
                 <>
                     <button
-                        className="cursor-pointer self-start text-xs text-accent-300 hover:underline"
+                        className="cursor-pointer self-start text-left text-xs text-accent-300 hover:underline"
                         onClick={() => model.openTerminal(stoppedAgent.id)}
                     >
                         {t("Open the terminal of {0}", stoppedAgent.name)}
@@ -1268,15 +1378,16 @@ const SidePanel = ({ model, run, visible }: { model: OfficeViewModel; run: Offic
     const busy = jotai.useAtomValue(model.busyAtom);
     const models = jotai.useAtomValue(model.modelsAtom);
     const agent = run.team.find((a) => a.id === selected) ?? run.team[0];
+    const freedoms = getFreedoms(run);
     return (
         <aside className="flex min-h-0 flex-col border-t border-border @max-w600:flex-1 @w600:w-[300px] @w600:shrink-0 @w600:border-t-0 @w600:border-l">
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
                 <div className="flex items-center gap-2 text-sm font-medium">
                     <span className="min-w-0 flex-1">{getHeadline(run)}</span>
-                    {run.autonomous && (
+                    {freedoms.length > 0 && (
                         <span
                             className="shrink-0 rounded bg-warning/20 px-1.5 text-xs text-warning"
-                            title={t("The agents don't ask before running commands")}
+                            title={freedoms.join("\n")}
                         >
                             {t("Autonomous")}
                         </span>

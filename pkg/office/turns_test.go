@@ -190,7 +190,7 @@ func TestTheUserDecidesAboutAThirdDeveloperLater(t *testing.T) {
 		working    string
 	}{{false, wshrpc.OfficeAction_Reject, "builder developer"}, {false, wshrpc.OfficeAction_Approve, "builder thirddev developer"}, {true, "", "builder developer thirddev"}} {
 		rs := makePartsRun(t, nil, wshrpc.OfficeRole_Manager)
-		rs.run.Autonomous = test.autonomous
+		rs.run.AutoChange = test.autonomous
 		if err := playTurn(rs, "manager", &parts); err != nil {
 			t.Fatal(err)
 		}

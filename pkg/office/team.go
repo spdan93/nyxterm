@@ -116,7 +116,7 @@ func (rs *runState) suggestTeam(run *wshrpc.OfficeRun, agentId string, args tool
 	}
 	run.Suggestion = &wshrpc.OfficeSuggestion{Agents: agents, Reason: reason}
 	addLog(run, agentId, "", reason)
-	if len(agents) > 0 && !run.Autonomous {
+	if len(agents) > 0 && !run.AutoPlan {
 		rs.setStage(run, wshrpc.OfficeStage_TeamApproval)
 		return "Received. The user decides about the team." + endTurnNote, nil, nil
 	}

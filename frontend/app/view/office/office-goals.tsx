@@ -12,10 +12,12 @@ import * as jotai from "jotai";
 import * as React from "react";
 import type { OfficeViewModel } from "./office-model";
 import { AccentButton, InputClass, PlainButton } from "./office-parts";
-import { formatAgo, getGoalState, getProjectName, isGoalFinished } from "./office-util";
+import { formatAgo, getGoalState, getProjectName, goalNeedsUser, isGoalFinished, sortGoals } from "./office-util";
 
 const RefreshDebounceMs = 300;
 const ClockTickMs = 30000;
+// a goal with fewer letters than this rarely says what it is about
+const ShortGoalLen = 30;
 const SmallButton = cn(PlainButton, "shrink-0 px-2 py-1 text-xs");
 
 // Every goal of this computer, kept up to date while the component is on screen.
@@ -86,7 +88,7 @@ async function goToGoal(goal: OfficeGoal) {
 }
 
 function getGoalTone(goal: OfficeGoal): string {
-    if (goal.needsuser || !isBlank(goal.interrupted)) {
+    if (goalNeedsUser(goal)) {
         return "text-warning";
     }
     return goal.working > 0 ? "text-accent-300" : "text-muted";
@@ -101,11 +103,27 @@ const GoalRow = ({ goal, goals, children }: { goal: OfficeGoal; goals: OfficeGoa
         formatAgo(goal.updatedts),
     ];
     return (
-        <li className="flex items-center gap-3 rounded border border-border px-3 py-2">
-            <div className="min-w-0 flex-1">
+        <li
+            className={cn(
+                "flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded border px-3 py-2",
+                goalNeedsUser(goal) ? "border-warning/60 bg-warning/5" : "border-border"
+            )}
+        >
+            <div className="min-w-0 flex-1 basis-40">
+                <div
+                    className={cn("text-xs font-medium break-words", getGoalTone(goal))}
+                    title={tMessage(goal.interrupted ?? "")}
+                >
+                    {getGoalState(goal)}
+                </div>
                 <div className="line-clamp-3 text-sm break-words" title={goal.goal}>
                     {isBlank(goal.goal) ? t("A saved goal") : goal.goal}
                 </div>
+                {(goal.goal ?? "").length < ShortGoalLen && !isBlank(goal.about) && (
+                    <div className="line-clamp-2 text-xs break-words text-secondary" title={goal.about}>
+                        {goal.about}
+                    </div>
+                )}
                 {!isBlank(goal.error) && (
                     <div className="text-xs break-words text-warning select-text">
                         {tMessage(goal.error)} {goal.dir}
@@ -117,10 +135,7 @@ const GoalRow = ({ goal, goals, children }: { goal: OfficeGoal; goals: OfficeGoa
                     </div>
                 )}
                 <div className="truncate text-xs text-muted" title={isBlank(goal.remote) ? goal.dir : goal.remote}>
-                    <span className={getGoalTone(goal)} title={tMessage(goal.interrupted ?? "")}>
-                        {getGoalState(goal)}
-                    </span>{" "}
-                    · {details.filter((item) => !isBlank(item)).join(" · ")}
+                    {details.filter((item) => !isBlank(item)).join(" · ")}
                 </div>
             </div>
             {children}
@@ -133,7 +148,7 @@ export const GoalList = ({ model, goals }: { model: OfficeViewModel; goals: Offi
     if (goals == null || goals.length === 0) {
         return null;
     }
-    const open = (goal: OfficeGoal) => {
+    const show = (goal: OfficeGoal) => {
         const isElsewhere = goal.hasoffice && goal.blockid !== model.blockId;
         if (isElsewhere) {
             fireAndForget(() => model.runBusy(() => goToGoal(goal)));
@@ -141,54 +156,62 @@ export const GoalList = ({ model, goals }: { model: OfficeViewModel; goals: Offi
         }
         model.openGoal(goal.runid);
     };
+    const sorted = sortGoals(goals);
+    const open = sorted.filter((goal) => !isGoalFinished(goal));
+    const finished = sorted.filter(isGoalFinished);
+    const makeRow = (goal: OfficeGoal) => (
+        <GoalRow key={goal.runid} goal={goal} goals={goals}>
+            {goal.stage === "queued" && !isBlank(goal.interrupted) && (
+                <button
+                    type="button"
+                    className={SmallButton}
+                    disabled={busy}
+                    title={t("Every goal in the queue of this project starts in its turn again.")}
+                    onClick={() => model.actOnGoal(goal.runid, "resume")}
+                >
+                    {t("Go on with the queue")}
+                </button>
+            )}
+            {goal.stage === "queued" && (
+                <button
+                    type="button"
+                    className={SmallButton}
+                    disabled={busy}
+                    title={t("Doesn't wait for its turn. It works in a copy of its own, next to the others.")}
+                    onClick={() => model.actOnGoal(goal.runid, "startnow")}
+                >
+                    {t("Start now")}
+                </button>
+            )}
+            {goal.stage === "queued" && (
+                <button
+                    type="button"
+                    className={SmallButton}
+                    disabled={busy}
+                    onClick={() => model.actOnGoal(goal.runid, "cancel")}
+                >
+                    {t("Remove")}
+                </button>
+            )}
+            {isBlank(goal.error) && goal.stage !== "queued" && (
+                <button type="button" className={SmallButton} disabled={busy} onClick={() => show(goal)}>
+                    {t("Open")}
+                </button>
+            )}
+        </GoalRow>
+    );
     return (
         <section className="flex shrink-0 flex-col gap-1.5" aria-label={t("Goals")}>
             <h3 className="text-sm font-medium">{t("Goals")}</h3>
-            <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-                {goals.map((goal) => (
-                    <GoalRow key={goal.runid} goal={goal} goals={goals}>
-                        {goal.stage === "queued" && !isBlank(goal.interrupted) && (
-                            <button
-                                type="button"
-                                className={SmallButton}
-                                disabled={busy}
-                                title={t("Every goal in the queue of this project starts in its turn again.")}
-                                onClick={() => model.actOnGoal(goal.runid, "resume")}
-                            >
-                                {t("Go on with the queue")}
-                            </button>
-                        )}
-                        {goal.stage === "queued" && (
-                            <button
-                                type="button"
-                                className={SmallButton}
-                                disabled={busy}
-                                title={t(
-                                    "Doesn't wait for its turn. It works in a copy of its own, next to the others."
-                                )}
-                                onClick={() => model.actOnGoal(goal.runid, "startnow")}
-                            >
-                                {t("Start now")}
-                            </button>
-                        )}
-                        {goal.stage === "queued" && (
-                            <button
-                                type="button"
-                                className={SmallButton}
-                                disabled={busy}
-                                onClick={() => model.actOnGoal(goal.runid, "cancel")}
-                            >
-                                {t("Remove")}
-                            </button>
-                        )}
-                        {isBlank(goal.error) && goal.stage !== "queued" && (
-                            <button type="button" className={SmallButton} disabled={busy} onClick={() => open(goal)}>
-                                {t("Open")}
-                            </button>
-                        )}
-                    </GoalRow>
-                ))}
-            </ul>
+            {open.length > 0 && <ul className="flex max-h-96 flex-col gap-1 overflow-y-auto">{open.map(makeRow)}</ul>}
+            {finished.length > 0 && (
+                <details open={open.length === 0}>
+                    <summary className="cursor-pointer py-1 text-xs text-secondary">
+                        {t("Finished ({0})", finished.length)}
+                    </summary>
+                    <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">{finished.map(makeRow)}</ul>
+                </details>
+            )}
         </section>
     );
 };
@@ -197,7 +220,7 @@ export const GoalsPanel = () => {
     const goals = useOfficeGoals();
     const [error, setError] = React.useState("");
     jotai.useAtomValue(languageAtom);
-    const shown = (goals ?? []).filter((goal) => isBlank(goal.error) && !isGoalFinished(goal));
+    const shown = sortGoals(goals).filter((goal) => isBlank(goal.error) && !isGoalFinished(goal));
     if (shown.length === 0) {
         return null;
     }

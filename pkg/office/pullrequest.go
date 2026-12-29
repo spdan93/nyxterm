@@ -442,7 +442,7 @@ func (rs *runState) checkPr(ctx context.Context) {
 			return nil, nil
 		}
 		addLog(run, fromOffice, logBad, fmt.Sprintf("Checks of the pull request failed: %s.", shortList(checkNames(failed))))
-		if isFixing = run.Autonomous && pr.AutoFixes < maxAutoFixes && run.Stage == wshrpc.OfficeStage_Done && officeExists(run.BlockId); isFixing {
+		if isFixing = run.AutoPlan && pr.AutoFixes < maxAutoFixes && run.Stage == wshrpc.OfficeStage_Done && officeExists(run.BlockId); isFixing {
 			pr.AutoFixes++
 		}
 		return nil, nil

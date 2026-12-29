@@ -293,8 +293,13 @@ func makeGoalInfo(run *wshrpc.OfficeRun) *wshrpc.OfficeGoal {
 	need, _ := getNeed(run)
 	rtn := &wshrpc.OfficeGoal{
 		RunId: run.RunId, BlockId: run.BlockId, TabId: run.TabId, Goal: firstLine(run.Goal, 200), Dir: run.Dir, Remote: run.Remote, Stage: run.Stage,
-		HasQuestion: len(run.Questions) > 0, Interrupted: firstLine(run.Interrupted, 300), NeedsUser: need != "", Working: countWorking(run),
+		Need: need, Interrupted: firstLine(run.Interrupted, 300), Working: countWorking(run),
 		After: run.AfterId, CostUsd: totalUsage(run).CostUsd, UpdatedTs: run.UpdatedTs,
+	}
+	if run.Report != nil {
+		rtn.About = firstLine(run.Report.Summary, 200)
+	} else if run.Plan != nil {
+		rtn.About = firstLine(run.Plan.Summary, 200)
 	}
 	if run.Office != nil {
 		rtn.OfficeName = run.Office.Name

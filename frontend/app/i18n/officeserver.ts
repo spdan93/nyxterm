@@ -788,10 +788,6 @@ export const OfficeServerTexts: Texts = {
         pt: "Ninguém desta equipe confere o resultado, então a última olhada é sua.",
         es: "Nadie de este equipo revisa el resultado, así que la última mirada es tuya.",
     },
-    "Autonomous mode: the work starts without waiting for you to approve the plan.": {
-        pt: "Modo autônomo: o trabalho começa sem esperar você aprovar o plano.",
-        es: "Modo autónomo: el trabajo empieza sin esperar a que apruebes el plan.",
-    },
     "{0} created {1}, {2}: {3}": { pt: "{0} criou {1}, {2}: {3}", es: "{0} creó a {1}, {2}: {3}" },
     "{0} couldn't be kept in the office: {1}": {
         pt: "não foi possível manter {0} no escritório: {1}",
@@ -942,4 +938,12 @@ export const OfficeServerTexts: Texts = {
         es: "No se pudo guardar la regla en el servidor: {0}",
     },
     "the connection was lost: {0}": { pt: "a conexão caiu: {0}", es: "se perdió la conexión: {0}" },
+    "The work starts without your ok on the plan, as you chose for this goal.": {
+        pt: "O trabalho começa sem o seu ok no plano, como você escolheu para este objetivo.",
+        es: "El trabajo empieza sin tu ok al plan, como elegiste para este objetivo.",
+    },
+    "{0} asks to change the plan: {1}": { pt: "{0} pede para mudar o plano: {1}", es: "{0} pide cambiar el plan: {1}" },
+    "{0} changed the plan: {1}": { pt: "{0} mudou o plano: {1}", es: "{0} cambió el plan: {1}" },
+    "Plan change approved: {0}": { pt: "Mudança no plano aprovada: {0}", es: "Cambio del plan aprobado: {0}" },
+    "Plan change refused: {0}": { pt: "Mudança no plano recusada: {0}", es: "Cambio del plan rechazado: {0}" },
 };

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -154,6 +155,10 @@ func fillCopy(ctx context.Context, run *wshrpc.OfficeRun) ([]string, error) {
 	}
 	if err := placeLarge(run); err != nil {
 		return nil, err
+	}
+	if err := placeGuides(ctx, run); err != nil {
+		// the work can go on without them
+		log.Printf("[office] error bringing the instructions and skills of the project: %v\n", err)
 	}
 	return fillSubmodules(ctx, run), nil
 }

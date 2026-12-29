@@ -123,6 +123,67 @@ const TeamChoice = ({ model, office }: { model: OfficeViewModel; office: OfficeS
     );
 };
 
+const Freedoms: { key: "autonomous" | "autoplan" | "autochange"; label: string; hint: string }[] = [
+    {
+        key: "autonomous",
+        label: "Run commands without asking",
+        hint: "Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection.",
+    },
+    {
+        key: "autoplan",
+        label: "Start without my ok on the plan",
+        hint: "You read the plan while the work goes on. A plan with a new command for the tests still waits for you.",
+    },
+    {
+        key: "autochange",
+        label: "Change the plan or the direction without asking",
+        hint: "The team notes each change and why, and you see them all in the delivery. Otherwise it stops and asks you first.",
+    },
+];
+
+const ApprovalChoice = ({ model, form }: { model: OfficeViewModel; form: OfficeForm }) => {
+    const waits = [
+        !form.autonomous && t("commands"),
+        !form.autoplan && t("plan"),
+        !form.autochange && t("plan changes"),
+        t("delivery"),
+    ].filter(Boolean);
+    const isFree = form.autonomous || form.autoplan || form.autochange;
+    const shown = waits.join(", ");
+    return (
+        <ChoiceMenu
+            label={t("Waits for your ok")}
+            value=""
+            shown={shown.charAt(0).toUpperCase() + shown.slice(1)}
+            // wide enough for the longest text, or the button would move to another line while its menu is open
+            buttonClass={cn("w-76", isFree && "text-warning")}
+            choices={[]}
+            onChoose={() => {}}
+        >
+            <div className="flex flex-col gap-2.5 px-2.5 py-1.5">
+                <div className="text-xs text-muted">{t("In this goal, the team may:")}</div>
+                {Freedoms.map((item) => (
+                    <label key={item.key} className="flex cursor-pointer gap-2 text-sm">
+                        <input
+                            type="checkbox"
+                            className="mt-1 shrink-0 cursor-pointer"
+                            checked={form[item.key]}
+                            onChange={(e) => model.updateForm({ [item.key]: e.target.checked })}
+                        />
+                        <span className="flex min-w-0 flex-col">
+                            {t(item.label)}
+                            <span className="text-xs text-muted">{t(item.hint)}</span>
+                        </span>
+                    </label>
+                ))}
+                <div className="border-t border-border pt-2 text-xs text-secondary">
+                    {t("The delivery always waits for your ok. The next goal starts with everything off again.")}
+                </div>
+            </div>
+        </ChoiceMenu>
+    );
+};
+
 const Choices = ({ model, form }: { model: OfficeViewModel; form: OfficeForm }) => {
     const { office } = form;
     if (office == null) {
@@ -147,26 +208,6 @@ const Choices = ({ model, form }: { model: OfficeViewModel; form: OfficeForm }) 
                 onChoose={(newagents) => model.setOffice({ newagents })}
             />
             <ChoiceMenu
-                label={t("Approvals")}
-                value={form.autonomous ? "auto" : "both"}
-                buttonClass={form.autonomous ? "text-warning" : undefined}
-                choices={[
-                    {
-                        key: "both",
-                        label: t("Plan and delivery"),
-                        hint: t("The work starts after your ok on the plan."),
-                    },
-                    {
-                        key: "auto",
-                        label: t("Only the delivery (autonomous mode)"),
-                        hint: t(
-                            "For this goal only, the agents run commands without asking you. Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection. The work starts without waiting for your ok on the plan. You still approve the delivery."
-                        ),
-                    },
-                ]}
-                onChoose={(key) => model.updateForm({ autonomous: key === "auto" })}
-            />
-            <ChoiceMenu
                 label={t("Cost limit")}
                 value={String(form.costlimit ?? 0)}
                 shown={formatLimit(form.costlimit)}
@@ -182,6 +223,7 @@ const Choices = ({ model, form }: { model: OfficeViewModel; form: OfficeForm }) 
                     </Field>
                 </div>
             </ChoiceMenu>
+            <ApprovalChoice model={model} form={form} />
         </div>
     );
 };
@@ -364,18 +406,47 @@ const Crew = ({ model, office }: { model: OfficeViewModel; office: OfficeSetup }
     );
 };
 
-const ReadyItem = ({ ok, title, children }: { ok: boolean; title: string; children?: React.ReactNode }) => (
+type ReadyState = "ok" | "later" | "none" | "missing";
+
+const ReadyIcons: Record<ReadyState, string> = {
+    ok: "fa-solid fa-check text-success",
+    later: "fa-regular fa-clock text-secondary",
+    none: "fa-solid fa-minus text-muted",
+    missing: "fa-solid fa-triangle-exclamation text-warning",
+};
+
+const ReadyItem = ({ state, title, children }: { state: ReadyState; title: string; children?: React.ReactNode }) => (
     <li className="flex gap-2 text-sm">
-        <i
-            className={cn("mt-1 w-4 text-xs fa-solid", ok ? "fa-check text-success" : "fa-minus text-muted")}
-            aria-hidden
-        />
+        <i className={cn("mt-1 w-4 text-xs", ReadyIcons[state])} aria-hidden />
         <div className="min-w-0 flex-1">
             {title}
             <div className="text-xs break-words text-muted">{children}</div>
         </div>
     </li>
 );
+
+const SkillsItem = ({ model, count, team }: { model: OfficeViewModel; count: number; team: OfficeAgent[] }) => {
+    // Codex finds its skills by itself, so there is nothing to turn on
+    const able = team.filter((agent) => agent.engine !== "codex");
+    const users = able.filter((agent) => agent.skills);
+    if (users.length > 0) {
+        return (
+            <ReadyItem state="ok" title={t("Skills of the project: {0}", count)}>
+                {t("Who uses them: {0}", users.map((agent) => agent.name).join(", "))}
+            </ReadyItem>
+        );
+    }
+    return (
+        <ReadyItem state="missing" title={t("Skills of the project: {0}, and nobody uses them", count)}>
+            {t("They are off for each agent, because they use more tokens.")}{" "}
+            {able.length > 0 && (
+                <button type="button" className={cn(LinkButton, "text-xs")} onClick={() => model.allowSkills()}>
+                    {t("Turn on for the team")}
+                </button>
+            )}
+        </ReadyItem>
+    );
+};
 
 // What the office found by itself, so the user only opens the project's settings when something is wrong.
 const Readiness = ({ model }: { model: OfficeViewModel }) => {
@@ -393,25 +464,25 @@ const Readiness = ({ model }: { model: OfficeViewModel }) => {
     const docs = info.memory?.docs?.length ?? 0;
     const newer = getNewerPrograms(info);
     return (
-        <section className="flex flex-col gap-2.5" aria-label={t("What is ready")}>
+        <section className="flex flex-col gap-2.5" aria-label={t("What the office found here")}>
             <div className="flex items-center justify-between gap-3">
-                <h3 className="text-sm font-medium">{t("What is ready")}</h3>
+                <h3 className="text-sm font-medium">{t("What the office found here")}</h3>
                 <button type="button" className={LinkButton} onClick={() => model.openLobbyTab("project")}>
                     {t("Adjust")}
                 </button>
             </div>
             <ul className="flex flex-col gap-2.5">
                 {isBlank(form.testcmd) ? (
-                    <ReadyItem ok={false} title={t("No test command")}>
+                    <ReadyItem state="none" title={t("No test command")}>
                         {t("The team suggests one in the plan when the project has a way to test.")}
                     </ReadyItem>
                 ) : (
-                    <ReadyItem ok title={t("Tests of the project")}>
+                    <ReadyItem state="later" title={t("Tests that run before and after the work")}>
                         <code>{form.testcmd}</code>
                     </ReadyItem>
                 )}
                 <ReadyItem
-                    ok={missing.length === 0}
+                    state={missing.length === 0 ? "ok" : "missing"}
                     title={t(missing.length === 0 ? "Programs installed" : "A program is missing")}
                 >
                     {missing.length === 0 ? (
@@ -422,9 +493,16 @@ const Readiness = ({ model }: { model: OfficeViewModel }) => {
                         </span>
                     )}
                 </ReadyItem>
-                <ReadyItem ok title={t("Rules: {0}. Documents: {1}.", rules, docs)}>
-                    {t("The team reads them before it plans.")}
-                </ReadyItem>
+                {rules + docs > 0 ? (
+                    <ReadyItem state="ok" title={t("Rules: {0}. Documents: {1}.", rules, docs)}>
+                        {t("The team reads them before it plans.")}
+                    </ReadyItem>
+                ) : (
+                    <ReadyItem state="none" title={t("No rules and no documents yet")}>
+                        {t("The team learns the project from its files. You can write rules in Project.")}
+                    </ReadyItem>
+                )}
+                {info.skills > 0 && <SkillsItem model={model} count={info.skills} team={present} />}
             </ul>
             <ProjectNotes info={info} />
             {!isBlank(modelErrors) && <div className="text-xs text-warning">{modelErrors}</div>}
@@ -521,7 +599,7 @@ const Defaults = ({ model }: { model: OfficeViewModel }) => {
                 <Field
                     label={t("When the tests already fail before the work")}
                     hint={t(
-                        "In autonomous mode nobody asks: the reviewer compares the failures from before and after."
+                        "When the work starts without your ok on the plan, nobody asks: the reviewer compares the failures from before and after."
                     )}
                 >
                     <select
