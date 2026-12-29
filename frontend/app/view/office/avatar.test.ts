@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { formatLook, getReadyLooks, Hairs, Hats, Kinds, makeRandomLook, parseLook, Tops } from "./avatar";
-import { getCharacter, getStartingParts, OriginalLooks } from "./characters";
+import { drawHead, drawHeadBack, drawHeadRear, getCharacter, getStartingParts, OriginalLooks } from "./characters";
 import { getSky } from "./officeroom";
 
 // what the server accepts, in roster.go
@@ -17,11 +17,17 @@ function drawAll(look: string): number {
         count++;
     };
     const character = getCharacter(look);
-    character.drawPortraitBack(r);
-    character.drawPortraitFront(r);
-    character.drawBody(r, 10, 10);
-    character.drawHead(r, 10, 10, 2, false);
-    character.drawHead(r, 10, 10, 0, true);
+    drawHeadBack(r, character);
+    for (const turn of [-2, 0, 2]) {
+        drawHead(r, character, { turn });
+        drawHead(r, character, { turn, closed: true });
+    }
+    character.drawHood?.(r);
+    character.drawBust?.(r);
+    character.drawHeld?.(r);
+    character.drawRoomBody(r, 10, 10);
+    character.drawRoomHeld?.(r, 10, 10);
+    drawHeadRear(r, character);
     return count;
 }
 

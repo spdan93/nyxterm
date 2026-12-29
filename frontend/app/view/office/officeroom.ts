@@ -6,6 +6,9 @@ import type { Rect } from "./characters";
 export const WorkWidth = 400;
 export const WorkHeight = 270;
 export const LobbyHeight = 150;
+const NightShade = 0.42;
+// people stay easy to recognize at night
+const PeopleLight = 0.55;
 const SunUp = 5.8;
 const SunDown = 18.6;
 
@@ -359,7 +362,7 @@ export class RoomPainter {
                 }
         ctx.globalAlpha = 1;
     }
-    light() {
+    light(people: HTMLCanvasElement) {
         const { ctx, W, H, sky, r } = this;
         ctx.save();
         ctx.beginPath();
@@ -367,7 +370,12 @@ export class RoomPainter {
         for (const w of this.windows) ctx.rect(...w);
         ctx.clip("evenodd");
         if (sky.warm) r(`rgba(255,138,60,${0.1 * sky.warm})`, 0, 0, W, H);
-        if (sky.dark) r(`rgba(14,17,54,${0.42 * sky.dark})`, 0, 0, W, H);
+        if (sky.dark) r(`rgba(14,17,54,${NightShade * sky.dark})`, 0, 0, W, H);
+        if (people != null) {
+            ctx.globalAlpha = PeopleLight;
+            ctx.drawImage(people, 0, 0);
+            ctx.globalAlpha = 1;
+        }
         ctx.globalCompositeOperation = "lighter";
         if (sky.dark > 0.2 && !this.halted)
             for (const [x, y, R, c] of this.lamps)

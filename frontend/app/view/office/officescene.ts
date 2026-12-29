@@ -1,7 +1,7 @@
 // Copyright 2026, Nodyx
 // SPDX-License-Identifier: Apache-2.0
 
-import { getCharacter, type Rect } from "./characters";
+import { drawHead, drawHeadBack, drawHeadRear, getCharacter, PortraitSize, type Rect } from "./characters";
 import {
     DeskThings,
     hashText,
@@ -82,6 +82,9 @@ export type SceneAgentState = {
 };
 export type ScenePosition = { id: string; x: number; y: number; atDesk: boolean };
 
+// how far down the item stands, how to draw it and whether it's a person
+type SceneItem = [y: number, drawItem: () => void, isPerson?: boolean];
+
 type SceneAgent = SceneAgentState &
     Walker & {
         seat: number;
@@ -157,43 +160,44 @@ export function drawFigure(r: Rect, a: Figure) {
     r("#0d0f14", x + 1, y - 2 + (step < 0 ? -2 : 0), 4, 2);
     const nod = a.place !== "" && !a.asleep && (f + o * 9) % 40 < 3 ? 1 : 0;
     const top = y - 17 - (a.moving && f % 2 ? 1 : 0);
+    // the portrait's head, with its chin on the collar
+    const headTop = top - 21 + nod;
+    const onHead: Rect = (color, px, py, w, h) => r(color, x - PortraitSize / 2 + px, headTop + py, w, h);
+    if (!back) drawHeadBack(onHead, c);
     r(c.shirt, x - 6, top, 12, 11);
-    if (!back) c.drawBody(r, x, top);
+    if (!back) c.drawRoomBody(r, x, top);
     r("#0003", x + 3, top, 3, 11);
     const hand = a.typing ? (f >> 1) % 2 : 0;
-    const sip = (a.place === "coffee" || a.place === "chat") && !a.asleep && o % 3 !== 1;
+    const holds = c.drawRoomHeld != null;
+    const sip = (a.place === "coffee" || a.place === "chat") && !a.asleep && !holds && o % 3 !== 1;
     const drinking = sip && (f + o * 23) % 60 < 14;
-    const head = top - 13 + nod;
     r(c.shirt, x - 8, top + 1, 2, 6);
     r(c.skin, x - 8, top + 7 - hand, 2, 2);
-    if (a.handUp) {
-        r(c.shirt, x + 7, top - 9, 2, 12);
-        r(c.skin, x + 7, top - 12, 2, 3);
-    } else if (!sip) {
+    if (!sip) {
         r(c.shirt, x + 6, top + 1, 2, 6);
         r(c.skin, x + 6, top + 6 + hand, 2, 2);
     }
-    if (!c.ownHead) {
-        r(c.skin, x - 6, head + 2, 12, 11);
-        r(c.hair, x - 7, head, 14, back ? 10 : 5);
-        r(c.hair, x - 7, head + 4, 2, back ? 6 : 5);
-        r(c.hair, x + 5, head + 4, 2, back ? 6 : 5);
+    const turn = a.dir === "l" ? -3 : a.dir === "r" ? 3 : 0;
+    if (back) {
+        drawHeadRear(onHead, c);
+    } else {
+        drawHead(onHead, c, { turn, closed: a.asleep || (f + o * 13) % 44 < 2 });
     }
-    const look = a.dir === "l" ? -2 : a.dir === "r" ? 2 : 0;
-    const closed = a.asleep || (f + o * 13) % 44 < 2;
-    if (!back && !c.ownHead) {
-        r("#14161a", x - 4 + look, head + (closed ? 9 : 7), 2, closed ? 1 : 3);
-        r("#14161a", x + 2 + look, head + (closed ? 9 : 7), 2, closed ? 1 : 3);
-        r("#e8837a", x - 5, head + 10, 2, 1);
-        r("#e8837a", x + 3, head + 10, 2, 1);
+    if (a.handUp) {
+        // the free hand, clear of the head
+        const side = holds ? -1 : 1;
+        const arm = side < 0 ? x - 12 : x + 10;
+        r(c.shirt, side < 0 ? x - 12 : x + 6, top + 1, 6, 2);
+        r(c.shirt, arm, top - 9, 2, 10);
+        r(c.skin, arm, top - 12, 2, 3);
     }
-    c.drawHead(r, x, head, look, back);
     if (back) return;
+    c.drawRoomHeld?.(r, x, top);
     if (a.asleep) {
         const z = (f >> 3) % 3;
         for (let i = 0; i <= z; i++) {
-            const zx = x + 8 + i * 4;
-            const zy = head - 2 - i * 5;
+            const zx = x + 12 + i * 4;
+            const zy = headTop + 2 - i * 5;
             r("#fff", zx, zy, 4, 1);
             r("#fff", zx + 2, zy + 1, 1, 1);
             r("#fff", zx + 1, zy + 2, 1, 1);
@@ -201,8 +205,8 @@ export function drawFigure(r: Rect, a: Figure) {
         }
     }
     if (!sip) return;
-    const cx = drinking ? x + 1 + look : x + 6;
-    const cy = drinking ? head + 10 : top + 2;
+    const cx = drinking ? x + turn : x + 6;
+    const cy = drinking ? top - 2 : top + 2;
     r(c.shirt, x + 6, top + 1, 2, 4);
     r(c.skin, cx + 2, cy + 3, 3, 2);
     r("#f2f4fa", cx, cy, 5, 5);
@@ -218,6 +222,7 @@ export function drawFigure(r: Rect, a: Figure) {
 // works, and after a while without news only follows the light of the day.
 export class OfficeScene extends RoomPainter {
     canvas: HTMLCanvasElement;
+    people = document.createElement("canvas");
     agents: SceneAgent[] = [];
     tasks: SceneTask[] = [];
     spots: Spot[] = WorkSpots;
@@ -334,10 +339,10 @@ export class OfficeScene extends RoomPainter {
                 [t + 17, 134, "chat"],
                 [s + 15, 121, "sofa"],
                 [w - 22, 118, "coffee"],
-                [at(0.43), 108, "chat"],
-                [at(0.53), 108, "chat"],
-                [at(0.4), 134, "chat"],
-                [at(0.5), 134, "chat"],
+                [at(0.43), 102, "chat"],
+                [at(0.54), 102, "chat"],
+                [at(0.38), 141, "chat"],
+                [at(0.49), 141, "chat"],
                 [w - 58, 138, "chat"],
                 [w - 26, 140, "chat"],
                 [18, 138, "chat"],
@@ -354,11 +359,11 @@ export class OfficeScene extends RoomPainter {
             [w - 24, 108, "coffee"],
             [at(0.12), 130, "chat"],
             [at(0.12) + 24, 130, "chat"],
-            [at(0.45), 112, "chat"],
-            [at(0.45) + 24, 112, "chat"],
+            [at(0.45), 104, "chat"],
+            [at(0.45) + 24, 104, "chat"],
             [at(0.78), 132, "chat"],
             [at(0.78) + 24, 132, "chat"],
-            [at(0.43), 138, "chat"],
+            [at(0.43), 141, "chat"],
             [at(0.71), 110, "chat"],
         ];
     }
@@ -645,15 +650,31 @@ export class OfficeScene extends RoomPainter {
         this.setHour(getHour());
         this.lamps = [];
         this.drawShell(this.tasks);
-        const items = this.kind === "lobby" ? this.getLobbyItems() : this.getWorkItems();
+        const items: SceneItem[] = this.kind === "lobby" ? this.getLobbyItems() : this.getWorkItems();
         for (const agent of this.agents) {
             const onSofa = agent.pose === "resting" && this.isIdle(agent) && this.getRestingPlace(agent) === "sofa";
-            items.push([agent.y + (onSofa ? 1 : 0), () => this.drawPerson(agent)]);
+            items.push([agent.y + (onSofa ? 1 : 0), () => this.drawPerson(agent), true]);
         }
         items.push([this.cat.y, () => this.drawCat()]);
         items.sort((a, b) => a[0] - b[0]).forEach((item) => item[1]());
-        this.light();
+        this.light(this.sky.dark > 0 ? this.drawPeopleLayer(items) : null);
         this.reportPositions();
+    }
+
+    // Only the people, without what is in front of them.
+    drawPeopleLayer(items: SceneItem[]): HTMLCanvasElement {
+        const { ctx, lamps, people } = this;
+        people.width = this.W;
+        people.height = this.H;
+        this.ctx = people.getContext("2d");
+        this.lamps = [];
+        for (const [, drawItem, isPerson] of items) {
+            this.ctx.globalCompositeOperation = isPerson ? "source-over" : "destination-out";
+            drawItem();
+        }
+        this.ctx = ctx;
+        this.lamps = lamps;
+        return people;
     }
 
     reportPositions() {
