@@ -40,6 +40,8 @@ export type OfficePanel = "" | "new" | "settings";
 export type LobbyTab = "home" | "team" | "project";
 
 export type EditorTab = "look" | "profile";
+// an agent while the user creates or changes it, which the office only gets when it's saved
+export type AgentDraft = { agent: OfficeAgent; isNew: boolean; isMain: boolean };
 
 export type ChatTab = "you" | "team";
 
@@ -69,6 +71,7 @@ export class OfficeViewModel implements ViewModel {
     unsubFns: (() => void)[] = [];
     childNodeModels = new Map<string, BlockNodeModel>();
     infoTimer: ReturnType<typeof setTimeout> = null;
+    openedDraft: AgentDraft = null;
     officeTimer: ReturnType<typeof setTimeout> = null;
     infoSeq = 0;
     // the project on a server that the user wanted to have read
@@ -113,7 +116,7 @@ export class OfficeViewModel implements ViewModel {
     officePanelAtom: jotai.PrimitiveAtom<OfficePanel> = jotai.atom<OfficePanel>("");
     lobbyTabAtom: jotai.PrimitiveAtom<LobbyTab> = jotai.atom<LobbyTab>("home");
     editorTabAtom: jotai.PrimitiveAtom<EditorTab> = jotai.atom<EditorTab>("profile");
-    editedAgentAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
+    draftAtom: jotai.PrimitiveAtom<AgentDraft> = jotai.atom(null) as jotai.PrimitiveAtom<AgentDraft>;
     // null while the list is closed
     issuesAtom: jotai.PrimitiveAtom<OfficeIssue[]> = jotai.atom(null) as jotai.PrimitiveAtom<OfficeIssue[]>;
     issuesErrorAtom: jotai.PrimitiveAtom<string> = jotai.atom("");
@@ -465,8 +468,7 @@ export class OfficeViewModel implements ViewModel {
             { name: t("New agent"), title: t("Specialist"), moments: ["review"], ...(look != null && { look }) },
             team.length
         );
-        this.setOffice({ team: [...team, agent] });
-        this.editAgent(agent.id, "look");
+        this.openEditor({ agent, isNew: true, isMain: false }, "look");
     }
 
     setTools(tools: OfficeExtraTool[]) {
@@ -496,9 +498,55 @@ export class OfficeViewModel implements ViewModel {
         });
     }
 
-    editAgent(agentId: string, tab: EditorTab = "profile") {
+    openEditor(draft: AgentDraft, tab: EditorTab) {
+        this.openedDraft = draft;
         globalStore.set(this.editorTabAtom, tab);
-        globalStore.set(this.editedAgentAtom, agentId);
+        globalStore.set(this.draftAtom, draft);
+    }
+
+    editAgent(agentId: string) {
+        const { office } = globalStore.get(this.formAtom);
+        const agent = office.team.find((item) => item.id === agentId);
+        if (agent == null) {
+            return;
+        }
+        this.openEditor({ agent, isNew: false, isMain: agentId === office.coreid }, "profile");
+    }
+
+    setDraft(changes: Partial<AgentDraft>) {
+        globalStore.set(this.draftAtom, { ...globalStore.get(this.draftAtom), ...changes });
+    }
+
+    changeDraft(changes: Partial<OfficeAgent>) {
+        this.setDraft({ agent: { ...globalStore.get(this.draftAtom).agent, ...changes } });
+    }
+
+    saveDraft() {
+        const { agent, isMain } = globalStore.get(this.draftAtom);
+        const { office } = globalStore.get(this.formAtom);
+        const isInTeam = office.team.some((item) => item.id === agent.id);
+        const team = isInTeam
+            ? office.team.map((item) => (item.id === agent.id ? agent : item))
+            : [...office.team, agent];
+        this.setOffice({ team });
+        if (isMain && agent.id !== office.coreid) {
+            this.chooseMainAgent(agent.id);
+        }
+        this.closeEditor();
+    }
+
+    // Esc and a click outside are easy to do by accident, so they don't throw away changes without asking.
+    leaveEditor() {
+        if (globalStore.get(this.draftAtom) === this.openedDraft) {
+            this.closeEditor();
+            return;
+        }
+        modalsModel.pushModal("ConfirmModal", {
+            message: t("Close without saving? The changes to {0} will be lost.", this.openedDraft.agent.name),
+            okLabel: t("Close without saving"),
+            cancelLabel: t("Keep editing"),
+            onOk: () => this.closeEditor(),
+        });
     }
 
     openLobbyTab(tab: LobbyTab) {
@@ -507,7 +555,8 @@ export class OfficeViewModel implements ViewModel {
     }
 
     closeEditor() {
-        globalStore.set(this.editedAgentAtom, "");
+        this.openedDraft = null;
+        globalStore.set(this.draftAtom, null);
     }
 
     confirmDeleteAgent(agent: OfficeAgent) {
@@ -518,7 +567,7 @@ export class OfficeViewModel implements ViewModel {
             onOk: () => {
                 const { team } = globalStore.get(this.formAtom).office;
                 this.setOffice({ team: team.filter((item) => item.id !== agent.id) });
-                globalStore.set(this.editedAgentAtom, "");
+                this.closeEditor();
             },
         });
     }

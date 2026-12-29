@@ -35,7 +35,7 @@ const ProfileFacts = ({ profile }: { profile: OfficeProfile }) => (
     </dl>
 );
 
-const TemplatePicker = ({ model, agent }: { model: OfficeViewModel; agent: OfficeAgent }) => (
+const TemplatePicker = ({ model }: { model: OfficeViewModel }) => (
     <div className="flex flex-col gap-1 text-xs text-secondary">
         {t("Start from a ready-made one, and change what you want:")}
         <div className="flex flex-wrap gap-1.5">
@@ -44,7 +44,7 @@ const TemplatePicker = ({ model, agent }: { model: OfficeViewModel; agent: Offic
                     key={template.title}
                     type="button"
                     className={cn(PlainButton, "px-2 py-0.5 text-xs")}
-                    onClick={() => model.updateAgent(agent.id, template)}
+                    onClick={() => model.changeDraft(template)}
                 >
                     {template.title}
                 </button>
@@ -89,7 +89,7 @@ const CustomFields = ({ model, agent, isMain }: { model: OfficeViewModel; agent:
                 <CheckboxList
                     values={duties}
                     labels={DutyLabels}
-                    onChange={(values) => model.updateAgent(agent.id, { duties: values })}
+                    onChange={(values) => model.changeDraft({ duties: values })}
                 />
             </fieldset>
             {!isMain && (
@@ -98,7 +98,7 @@ const CustomFields = ({ model, agent, isMain }: { model: OfficeViewModel; agent:
                     <CheckboxList
                         values={moments}
                         labels={Object.fromEntries(CustomMoments.map((moment) => [moment, MomentLabels[moment]]))}
-                        onChange={(values) => model.updateAgent(agent.id, { moments: values })}
+                        onChange={(values) => model.changeDraft({ moments: values })}
                     />
                     {moments.length === 0 && duties.length === 0 && (
                         <span className="text-warning">{t("Choose at least one, here or in what they do.")}</span>
@@ -111,17 +111,16 @@ const CustomFields = ({ model, agent, isMain }: { model: OfficeViewModel; agent:
 
 const ProfileFields = ({
     model,
-    office,
     agent,
+    isMain,
     profile,
 }: {
     model: OfficeViewModel;
-    office: OfficeSetup;
     agent: OfficeAgent;
+    isMain: boolean;
     profile: OfficeProfile;
 }) => {
     const info = jotai.useAtomValue(model.infoAtom);
-    const isMain = agent.id === office.coreid;
     const isCustom = profile == null;
     const models = jotai.useAtomValue(model.modelsAtom);
     const choices = isMain ? model.getMainModels() : isCustom ? info?.custommodels : profile.models;
@@ -147,14 +146,14 @@ const ProfileFields = ({
                 </div>
                 {!isCustom && <ProfileFacts profile={profile} />}
             </div>
-            {isCustom && !isMain && isBlank(agent.persona) && <TemplatePicker model={model} agent={agent} />}
+            {isCustom && !isMain && isBlank(agent.persona) && <TemplatePicker model={model} />}
             <div className="grid grid-cols-1 gap-3 @w600:grid-cols-2">
                 <Field label={t("Name")}>
                     <input
                         className={InputClass}
                         maxLength={24}
                         value={agent.name}
-                        onChange={(e) => model.updateAgent(agent.id, { name: e.target.value })}
+                        onChange={(e) => model.changeDraft({ name: e.target.value })}
                     />
                 </Field>
                 {isCustom && (
@@ -164,7 +163,7 @@ const ProfileFields = ({
                             maxLength={40}
                             placeholder={t("Report specialist")}
                             value={agent.title ?? ""}
-                            onChange={(e) => model.updateAgent(agent.id, { title: e.target.value })}
+                            onChange={(e) => model.changeDraft({ title: e.target.value })}
                         />
                     </Field>
                 )}
@@ -173,7 +172,7 @@ const ProfileFields = ({
                         className={cn(InputClass, "cursor-pointer")}
                         value={agent.engine}
                         onChange={(e) =>
-                            model.updateAgent(agent.id, {
+                            model.changeDraft({
                                 engine: e.target.value,
                                 model: "",
                                 effort: "",
@@ -194,7 +193,7 @@ const ProfileFields = ({
                         model={model}
                         engine={agent.engine}
                         value={agent.model ?? ""}
-                        onChange={(value) => model.updateAgent(agent.id, { model: value })}
+                        onChange={(value) => model.changeDraft({ model: value })}
                     />
                 </Field>
                 {(agent.engine !== "opencode" || !isBlank(agent.model)) && (
@@ -209,7 +208,7 @@ const ProfileFields = ({
                         <EffortPicker
                             model={model}
                             agent={agent}
-                            onChange={(effort) => model.updateAgent(agent.id, { effort })}
+                            onChange={(effort) => model.changeDraft({ effort })}
                         />
                     </Field>
                 )}
@@ -222,7 +221,7 @@ const ProfileFields = ({
                     maxLength={2000}
                     placeholder={isCustom ? t("What they know, what they look at first and how they talk") : undefined}
                     value={isCustom ? (agent.persona ?? "") : t(agent.persona)}
-                    onChange={(e) => model.updateAgent(agent.id, { persona: e.target.value })}
+                    onChange={(e) => model.changeDraft({ persona: e.target.value })}
                 />
             </Field>
             <AgentTools model={model} agent={agent} />
@@ -232,7 +231,7 @@ const ProfileFields = ({
                         type="checkbox"
                         className="cursor-pointer"
                         checked={agent.skills ?? false}
-                        onChange={(e) => model.updateAgent(agent.id, { skills: e.target.checked })}
+                        onChange={(e) => model.changeDraft({ skills: e.target.checked })}
                     />
                     {t("Can use the skills installed on this computer. Uses more tokens.")}
                 </label>
@@ -242,7 +241,7 @@ const ProfileFields = ({
                     type="button"
                     className={cn(PlainButton, "self-start")}
                     onClick={() =>
-                        model.updateAgent(agent.id, {
+                        model.changeDraft({
                             persona: profile.persona,
                             name: profile.name,
                             look: "",
@@ -262,21 +261,21 @@ const EditorTabs: { key: EditorTab; label: string }[] = [
     { key: "profile", label: "Profile" },
 ];
 
-// Covers the lobby, and not the whole window, because the other blocks go on.
+// Covers the lobby, and not the whole window, because the other blocks go on. What changes here reaches the office only
+// when it's saved.
 export const AgentEditor = ({ model, seed }: { model: OfficeViewModel; seed: number }) => {
-    const { office } = jotai.useAtomValue(model.formAtom);
     const profiles = jotai.useAtomValue(model.infoAtom)?.profiles;
-    const editedId = jotai.useAtomValue(model.editedAgentAtom);
+    const draft = jotai.useAtomValue(model.draftAtom);
     const [tab, setTab] = jotai.useAtom(model.editorTabAtom);
     const panelRef = React.useRef<HTMLDivElement>(null);
-    const agent = office?.team.find((item) => item.id === editedId);
+    const agent = draft?.agent;
     React.useEffect(() => {
         panelRef.current?.focus();
     }, [agent?.id]);
     if (agent == null) {
         return null;
     }
-    const isMain = agent.id === office.coreid;
+    const { isMain, isNew } = draft;
     const isCustom = agent.role === "custom";
     const canBeMain = !isMain && (isCustom || agent.role === "planner");
     return (
@@ -284,7 +283,7 @@ export const AgentEditor = ({ model, seed }: { model: OfficeViewModel; seed: num
             className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-3"
             onPointerDown={(e) => {
                 if (e.target === e.currentTarget) {
-                    model.closeEditor();
+                    model.leaveEditor();
                 }
             }}
         >
@@ -297,7 +296,7 @@ export const AgentEditor = ({ model, seed }: { model: OfficeViewModel; seed: num
                 onKeyDown={(e) => {
                     if (e.key === "Escape") {
                         e.stopPropagation();
-                        model.closeEditor();
+                        model.leaveEditor();
                     }
                 }}
             >
@@ -329,35 +328,38 @@ export const AgentEditor = ({ model, seed }: { model: OfficeViewModel; seed: num
                             look={getAgentLook(agent)}
                             name={agent.name}
                             seed={seed}
-                            onChange={(look) => model.updateAgent(agent.id, { look })}
+                            onChange={(look) => model.changeDraft({ look })}
                         />
                     ) : (
                         <ProfileFields
                             model={model}
-                            office={office}
                             agent={agent}
+                            isMain={isMain}
                             profile={profiles?.find((item) => item.role === agent.role)}
                         />
                     )}
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2 border-t border-border px-4 py-2.5">
                     {canBeMain && (
-                        <button type="button" className={PlainButton} onClick={() => model.chooseMainAgent(agent.id)}>
+                        <button type="button" className={PlainButton} onClick={() => model.setDraft({ isMain: true })}>
                             {t("Make the main agent")}
                         </button>
                     )}
-                    {isCustom && !isMain && (
+                    {isCustom && !isMain && !isNew && (
                         <button type="button" className={PlainButton} onClick={() => model.confirmDeleteAgent(agent)}>
                             {t("Delete agent")}
                         </button>
                     )}
+                    <button type="button" className={cn(PlainButton, "ml-auto")} onClick={() => model.closeEditor()}>
+                        {t("Cancel")}
+                    </button>
                     <button
                         type="button"
-                        className={cn(AccentButton, "ml-auto")}
+                        className={AccentButton}
                         disabled={isBlank(agent.name)}
-                        onClick={() => model.closeEditor()}
+                        onClick={() => model.saveDraft()}
                     >
-                        {t("Ready")}
+                        {t(isNew ? "Create agent" : "Save")}
                     </button>
                 </div>
             </div>

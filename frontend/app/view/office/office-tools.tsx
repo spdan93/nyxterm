@@ -287,7 +287,7 @@ export const AgentTools = ({ model, agent }: { model: OfficeViewModel; agent: Of
                             className="cursor-pointer"
                             checked={chosen.includes(tool.id)}
                             onChange={(e) =>
-                                model.updateAgent(agent.id, {
+                                model.changeDraft({
                                     tools: e.target.checked
                                         ? [...chosen, tool.id]
                                         : chosen.filter((id) => id !== tool.id),

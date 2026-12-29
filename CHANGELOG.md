@@ -5,7 +5,7 @@ Each `## [version]` section becomes the notes of the GitHub release for that tag
 ## [Unreleased]
 
 - Office: a new lobby with three tabs, Home, Team and Project, and a living office. The windows follow the clock of your computer, with clouds, sun, moon and stars, and each office has its own furniture and plants.
-- Office: 24 more avatars, and a builder to put one together by its parts, for people, robots, cats, foxes and aliens.
+- Office: 24 more avatars, and a builder to put one together by its parts, for people, robots, cats, foxes and aliens. In the room, each agent looks like the avatar. Creating or changing an agent only takes effect when you save it.
 - Office: offices for any kind of work, from a ready-made model or from scratch. Every office has a main agent, who can create others when the goal needs them, within your limits. You can also ask to confirm each one.
 - Office: start in any folder, even an empty one or one without commits. At the end, bring the work to your folder, open a pull request or keep the branch. Nothing is sent before you click.
 - Office: several goals at once in the same project, a queue, and goals that come from GitHub issues.

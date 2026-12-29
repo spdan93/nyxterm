@@ -90,6 +90,41 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 });
 `;
 
+// Nothing about an agent changes before it's saved.
+async function checkDrafts(click) {
+  const nameField = page.getByLabel("Name", { exact: true });
+  const check = async (what, name, expected) => {
+    await sleep(500);
+    const found = await page.getByRole("button", { name: `Settings of ${name}`, exact: true }).count();
+    if (found > 0 !== expected) {
+      throw new Error(`${what}: ${name} is ${found > 0 ? "" : "not "}in the team`);
+    }
+  };
+  await click("New agent");
+  await shoot("agent-new");
+  await check("before saving a new agent", "New agent", false);
+  await click("Cancel");
+  await check("after canceling a new agent", "New agent", false);
+  await click("Settings of Caio");
+  await nameField.fill("Zeca");
+  await page.keyboard.press("Escape");
+  await sleep(500);
+  await shoot("agent-leave");
+  await click("Keep editing");
+  await click("Cancel");
+  await check("after canceling a change", "Caio", true);
+  await check("after canceling a change", "Zeca", false);
+  await click("New agent");
+  await click("Profile");
+  await nameField.fill("Zeca");
+  await click("Create agent");
+  await check("after creating", "Zeca", true);
+  await click("Settings of Zeca");
+  await click("Delete agent");
+  await click("Delete");
+  await check("after deleting", "Zeca", false);
+}
+
 async function openNewOffice() {
   await page
     .getByRole("button", { name: /^Office/, expanded: false })
@@ -120,7 +155,7 @@ async function createOffice(click) {
   await page.getByRole("checkbox", { name: "Say" }).check();
   await sleep(1500);
   await shoot("own-agent");
-  await click("Ready");
+  await click("Save");
 }
 
 function checkOwn(run) {
@@ -414,8 +449,13 @@ async function trustFolder(agent) {
     await page.keyboard.press("ArrowDown");
     await sleep(500);
   }
+  console.log(`--- before the answer\n${readTerminal(agent.blockid).slice(-3000)}`);
   await page.keyboard.press("Enter");
   await sleep(1500);
+  if (agent.engine === "codex") {
+    await sleep(6000);
+    console.log(`--- after the answer\n${readTerminal(agent.blockid).slice(-3000)}`);
+  }
   await page.getByRole("button", { name: "Office", exact: true }).first().click();
 }
 
@@ -493,6 +533,7 @@ async function tourLobby(click) {
     return;
   }
   await shoot("team");
+  await checkDrafts(click);
   await click("Settings of Caio");
   await click("Look");
   await click("Clothes");
@@ -500,7 +541,7 @@ async function tourLobby(click) {
   await shoot("look");
   await click("Kind");
   await click("Robot");
-  await click("Ready");
+  await click("Save");
   await sleep(1500);
   await shoot("robot");
   await openLobbyTab("Project");
@@ -759,7 +800,7 @@ try {
   await openLobbyTab("Project");
   await page.getByText("Free up space").click();
   await sleep(3000);
-  await page.getByText("Free up space").scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Refresh" }).last().scrollIntoViewIfNeeded();
   await shoot("storage");
   const branch = getRun().branch;
   const files = execFileSync("git", ["ls-tree", "-r", "--name-only", branch], { cwd: getRun().dir, encoding: "utf8" });

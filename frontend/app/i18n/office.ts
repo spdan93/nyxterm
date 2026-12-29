@@ -1323,7 +1323,6 @@ export const OfficeTexts: Texts = {
     Book: { pt: "Livro", es: "Libro" },
     "Magnifying glass": { pt: "Lupa", es: "Lupa" },
     Profile: { pt: "Perfil", es: "Perfil" },
-    Ready: { pt: "Pronto", es: "Listo" },
     "Ready-made": { pt: "Prontos", es: "Listos" },
     Kind: { pt: "Tipo", es: "Tipo" },
     Hair: { pt: "Cabelo", es: "Pelo" },
@@ -1504,5 +1503,12 @@ export const OfficeTexts: Texts = {
     "Click on somebody to change the look, the role and the way of working.": {
         pt: "Clique em alguém para mudar o visual, o papel e o jeito de trabalhar.",
         es: "Haz clic en alguien para cambiar el aspecto, el papel y la forma de trabajar.",
+    },
+    "Create agent": { pt: "Criar agente", es: "Crear agente" },
+    "Close without saving": { pt: "Fechar sem salvar", es: "Cerrar sin guardar" },
+    "Keep editing": { pt: "Continuar editando", es: "Seguir editando" },
+    "Close without saving? The changes to {0} will be lost.": {
+        pt: "Fechar sem salvar? As mudanças em {0} serão perdidas.",
+        es: "¿Cerrar sin guardar? Los cambios en {0} se perderán.",
     },
 };
