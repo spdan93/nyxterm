@@ -40,8 +40,10 @@ func subtractUsage(total wshrpc.OfficeUsage, past *wshrpc.OfficeUsage) wshrpc.Of
 		return total
 	}
 	// the count can go back a little when a program opens a conversation again
-	return wshrpc.OfficeUsage{InputTokens: max(total.InputTokens-past.InputTokens, 0), CachedTokens: max(total.CachedTokens-past.CachedTokens, 0),
-		OutputTokens: max(total.OutputTokens-past.OutputTokens, 0), CostUsd: max(total.CostUsd-past.CostUsd, 0), NoPrice: total.NoPrice}
+	rtn := wshrpc.OfficeUsage{InputTokens: max(total.InputTokens-past.InputTokens, 0), CachedTokens: max(total.CachedTokens-past.CachedTokens, 0),
+		OutputTokens: max(total.OutputTokens-past.OutputTokens, 0), CostUsd: max(total.CostUsd-past.CostUsd, 0)}
+	rtn.NoPrice = total.NoPrice && rtn.InputTokens+rtn.CachedTokens+rtn.OutputTokens > 0
+	return rtn
 }
 
 func getStep(run *wshrpc.OfficeRun) *wshrpc.OfficeStep {
@@ -75,7 +77,7 @@ func countStep(run *wshrpc.OfficeRun) {
 		run.Counted = &wshrpc.OfficeCounted{}
 	}
 	used, ms := subtractUsage(total, &run.Counted.OfficeUsage), run.ActiveMs-run.Counted.Ms
-	if run.Stage == "" || (used == wshrpc.OfficeUsage{NoPrice: used.NoPrice} && ms <= 0) {
+	if run.Stage == "" || (used == wshrpc.OfficeUsage{} && ms <= 0) {
 		return
 	}
 	step := getStep(run)

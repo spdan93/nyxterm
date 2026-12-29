@@ -1945,7 +1945,7 @@ export const OfficeTexts: Texts = {
         es: "Con tu límite del {0}%, el objetivo se pausa en cuanto lo necesite.",
     },
     "at {0}": { pt: "às {0}", es: "a las {0}" },
-    "on {0}, at {1}": { pt: "em {0}, às {1}", es: "el {0}, a las {1}" },
+    "on {0}, at {1}": { pt: "{0}, às {1}", es: "el {0}, a las {1}" },
     "Paused to save your plan": { pt: "Pausado para poupar o seu plano", es: "En pausa para cuidar tu plan" },
     "Go on anyway": { pt: "Continuar mesmo assim", es: "Continuar de todos modos" },
     "It goes on by itself {0}, if NyxTerm is open.": {
