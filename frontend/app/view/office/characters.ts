@@ -153,25 +153,10 @@ const Reviewer: Character = {
         r("#2f8553", 11, 25, 2, 7);
         r("#2f8553", 19, 25, 2, 7);
     },
-    drawHeld: (r) => {
-        r("#f2f4fa", 23, 19, 6, 1);
-        r("#f2f4fa", 22, 20, 1, 5);
-        r("#f2f4fa", 29, 20, 1, 5);
-        r("#f2f4fa", 23, 25, 6, 1);
-        r("#a9dcff", 23, 20, 6, 5);
-        r("#ffffff", 24, 21, 2, 1);
-        r("#c96f4a", 22, 26, 2, 2);
-        r("#c96f4a", 21, 28, 2, 3);
-    },
     drawRoomBody: (r, x, top) => {
         r("#ffe08a", x - 2, top, 4, 9);
         r("#2f8553", x - 3, top, 1, 10);
         r("#2f8553", x + 2, top, 1, 10);
-    },
-    drawRoomHeld: (r, x, top) => {
-        r("#f2f4fa", x + 6, top, 5, 5);
-        r("#a9dcff", x + 7, top + 1, 3, 3);
-        r("#c96f4a", x + 6, top + 5, 1, 3);
     },
 };
 
@@ -197,23 +182,10 @@ const Manager: Character = {
         r("#2b2f37", 19, 25, 1, 7);
         r("#f2f4fa", 14, 29, 4, 3);
     },
-    drawHeld: (r) => {
-        r("#8a5a34", 22, 20, 9, 12);
-        r("#f4f1e6", 23, 22, 7, 10);
-        r("#4a505c", 25, 19, 3, 2);
-        for (const y of [24, 27, 30]) {
-            r("#3faa6b", 24, y, 1, 1);
-            r("#8a93a5", 26, y, 3, 1);
-        }
-    },
     drawRoomBody: (r, x, top) => {
         r("#2b2f37", x - 2, top, 1, 5);
         r("#2b2f37", x + 1, top, 1, 5);
         r("#f2f4fa", x - 1, top + 5, 2, 3);
-    },
-    drawRoomHeld: (r, x, top) => {
-        r("#8a5a34", x + 5, top + 2, 5, 7);
-        r("#f4f1e6", x + 6, top + 3, 3, 5);
     },
 };
 const Architect: Character = {
@@ -245,18 +217,8 @@ const Architect: Character = {
     drawBust: (r) => {
         r("#3b4352", 11, 23, 10, 3);
     },
-    drawHeld: (r) => {
-        r("#2e6fd6", 23, 18, 5, 14);
-        r("#5c96ee", 24, 18, 1, 14);
-        r("#cfe2ff", 23, 17, 5, 2);
-        r("#2e6fd6", 25, 17, 1, 1);
-    },
     drawRoomBody: (r, x, top) => {
         r("#3b4352", x - 3, top - 1, 6, 3);
-    },
-    drawRoomHeld: (r, x, top) => {
-        r("#2e6fd6", x + 6, top - 1, 3, 11);
-        r("#cfe2ff", x + 6, top - 2, 3, 1);
     },
 };
 const Designer: Character = {
@@ -282,21 +244,8 @@ const Designer: Character = {
     drawBust: (r) => {
         r("#5f3fa3", 11, 25, 10, 2);
     },
-    drawHeld: (r) => {
-        r("#f4f1e6", 21, 25, 10, 7);
-        r("#ee6fae", 22, 26, 3, 3);
-        r("#2e9bff", 26, 26, 3, 2);
-        r("#f0b64a", 26, 29, 4, 2);
-        r("#6bd6c9", 22, 30, 3, 1);
-    },
     drawRoomBody: (r, x, top) => {
         r("#5f3fa3", x - 3, top, 6, 2);
-    },
-    drawRoomHeld: (r, x, top) => {
-        r("#f4f1e6", x + 4, top + 4, 7, 5);
-        r("#ee6fae", x + 5, top + 5, 2, 2);
-        r("#2e9bff", x + 8, top + 5, 2, 1);
-        r("#f0b64a", x + 8, top + 7, 2, 1);
     },
 };
 const Cto: Character = {
@@ -362,20 +311,9 @@ const Cpo: Character = {
         r("#167a73", 11, 25, 10, 2);
         r("#f2f4fa", 13, 24, 6, 2);
     },
-    drawHeld: (r) => {
-        r("#ffe08a", 24, 18, 6, 6);
-        r("#fff6cf", 25, 19, 2, 2);
-        r("#ffe08a", 25, 24, 4, 1);
-        r("#8a93a5", 25, 25, 4, 3);
-        r("#f3cda9", 24, 28, 6, 2);
-    },
     drawRoomBody: (r, x, top) => {
         r("#f2f4fa", x - 2, top, 4, 2);
         r("#167a73", x - 6, top + 5, 12, 2);
-    },
-    drawRoomHeld: (r, x, top) => {
-        r("#ffe08a", x + 6, top - 1, 4, 4);
-        r("#8a93a5", x + 7, top + 3, 2, 2);
     },
 };
 const Cmo: Character = {
@@ -403,17 +341,8 @@ const Cmo: Character = {
     drawBust: (r) => {
         r("#f2f4fa", 13, 25, 6, 5);
     },
-    drawHeld: (r) => {
-        r("#f2f4fa", 21, 24, 3, 5);
-        r("#f0b64a", 24, 22, 4, 9);
-        r("#ffd57d", 28, 21, 2, 11);
-    },
     drawRoomBody: (r, x, top) => {
         r("#f2f4fa", x - 2, top, 4, 5);
-    },
-    drawRoomHeld: (r, x, top) => {
-        r("#f0b64a", x + 7, top + 1, 3, 5);
-        r("#f2f4fa", x + 5, top + 2, 2, 3);
     },
 };
 const Coo: Character = {
@@ -442,20 +371,9 @@ const Coo: Character = {
         r("#c7443a", 15, 26, 2, 6);
         r("#c7443a", 14, 25, 4, 1);
     },
-    drawHeld: (r) => {
-        r("#cfd6e4", 24, 20, 2, 12);
-        r("#cfd6e4", 22, 17, 2, 4);
-        r("#cfd6e4", 26, 17, 2, 4);
-        r("#cfd6e4", 23, 20, 4, 2);
-    },
     drawRoomBody: (r, x, top) => {
         r("#f2f4fa", x - 3, top, 6, 2);
         r("#c7443a", x - 1, top + 1, 2, 7);
-    },
-    drawRoomHeld: (r, x, top) => {
-        r("#cfd6e4", x + 7, top + 1, 1, 8);
-        r("#cfd6e4", x + 6, top - 1, 1, 2);
-        r("#cfd6e4", x + 8, top - 1, 1, 2);
     },
 };
 function makeCasual(
@@ -545,14 +463,14 @@ const CustomLooks: Record<string, Character> = {
 const StartingParts: Record<string, string> = {
     planner: "person-1-bun-1-plain-thin-none-blazer-0-none-0",
     builder: "person-3-short-0-beard-none-headphones-hoodie-5-none-4",
-    reviewer: "person-5-afro-3-plain-none-none-blazer-7-magnifier-2",
+    reviewer: "person-5-afro-3-plain-none-none-blazer-7-none-2",
     developer: "person-0-curls-5-plain-none-none-tshirt-8-none-1",
     violet: "person-1-short-1-freckles-none-beanie-hoodie-2-none-7",
-    manager: "person-1-long-3-plain-none-none-overalls-6-clipboard-3",
+    manager: "person-1-long-3-plain-none-none-overalls-6-none-3",
     architect: "person-0-short-7-fullbeard-thick-none-tshirt-1-none-7",
-    designer: "person-2-buns-8-plain-none-none-tshirt-9-brush-6",
+    designer: "person-2-buns-8-plain-none-none-tshirt-9-none-6",
     cto: "person-1-long-0-lipstick-none-none-blazer-1-none-1",
-    cmo: "person-0-wavy-4-lipstick-none-none-blazer-4-megaphone-5",
+    cmo: "person-0-wavy-4-lipstick-none-none-blazer-4-none-5",
     coo: "person-6-bald-0-mustache-none-none-tie-2-none-7",
 };
 

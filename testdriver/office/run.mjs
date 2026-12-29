@@ -7,7 +7,8 @@
 // CODEX_FAILS=billing or CODEX_FAILS=login breaks Codex, so that the reviewer has to go on in Claude Code.
 // With Codex out of the PATH, CODEX_FAILS=missing checks the same.
 // OLD_FAILURE=1 adds a test that fails before the work, which the user has to decide about.
-// AUTONOMOUS=1 turns on the autonomous mode, without any command that Claude Code would check on its server.
+// CHANGE=1 has the developer ask for a change of the plan, in a project with a skill that Git ignores.
+// AUTONOMOUS=1 lets the team do everything without asking, except for the delivery, without any command that Claude Code would check on its server.
 // ENTRY=1 starts in a folder without Git and without a test command, and brings the work back into it.
 // PR=1 opens a pull request on a made-up GitHub, where a check fails and the team fixes it.
 // DOCS=1 starts in a project with rules and documents of its own, which the main agent brings up to date.
@@ -40,6 +41,7 @@ const Password = "hunter2-hunter2";
 const TypedKey = "typed-by-the-user";
 const EnvText = `DB_PASSWORD=${Password}\nAPP_NAME=shop\n`;
 const Hidden = [Password, TypedKey, Buffer.from(EnvText).toString("base64").slice(0, 30)];
+const SkillFile = ".claude/skills/sums/SKILL.md";
 const leaks = [];
 const SshPort = Port + 1;
 const SshConn = `${os.userInfo().username}@127.0.0.1:${SshPort}`;
@@ -216,6 +218,10 @@ function prepareHome() {
     write("shop/.gitignore", ".env\n");
     write("shop/.env", EnvText);
     execFileSync("git", ["init", "-q", "--bare", Remote], { env: makeEnv() });
+  }
+  if (process.env.CHANGE) {
+    write("shop/.gitignore", ".claude/\n");
+    write(`shop/${SkillFile}`, "---\nname: sums\ndescription: How this shop adds\n---\nAdd carefully.\n");
   }
   if (process.env.ENTRY) {
     write("shop/.env", EnvText);
@@ -504,7 +510,7 @@ async function openLobbyTab(name) {
 
 // Everything of the lobby that doesn't start a goal.
 async function tourLobby(click) {
-  await page.getByText("Tests of the project").waitFor();
+  await page.getByText("What the office found here").waitFor();
   await shoot("home");
   if (process.env.PR) {
     await click("Choose from the issues on GitHub");
@@ -554,6 +560,14 @@ async function tourLobby(click) {
   await shoot("leader");
   const look = JSON.parse(fs.readFileSync(path.join(Home, "data dir", "office", "offices.json"), "utf8"));
   console.log(JSON.stringify(look).match(/robot-[a-z0-9-]*/)?.[0]);
+  await page.getByText("settings", { exact: true }).first().click();
+  await page.getByText("Settings", { exact: true }).last().click();
+  await page.getByRole("checkbox", { name: /^The Office follows the real time/ }).click();
+  await sleep(2000);
+  await shoot("settings");
+  if (!fs.readFileSync(path.join(Home, "config", "settings.json"), "utf8").includes('"office:realtime": true')) {
+    throw new Error("the choice of the office's time wasn't saved");
+  }
 }
 
 async function acceptRules(click) {
@@ -594,7 +608,9 @@ function checkDocs(files) {
 async function openGoal(click, goal) {
   await click("Back to lobby");
   shownGoal = goal;
-  const row = page.locator("li", { hasText: goal });
+  const row = page.locator("li", { hasText: goal.slice(0, 80) });
+  await row.first().scrollIntoViewIfNeeded({ timeout: 10000 });
+  await shoot("goals");
   await row.getByRole("button", { name: "Open", exact: true }).click({ timeout: 10000 });
   await sleep(1500);
 }
@@ -605,6 +621,26 @@ async function queueGoal(click, goal, isAfter) {
   await after.setChecked(isAfter);
   await click("Add to the queue");
   await page.getByText(`In the queue: ${goal}`).waitFor({ timeout: 15000 });
+}
+
+async function turnOnSkills(click) {
+  await page.getByText("Skills of the project: 1, and nobody uses them").scrollIntoViewIfNeeded();
+  await shoot("skills-off");
+  await click("Turn on for the team");
+  await page.getByText(/^Who uses them: ClaudIA/).waitFor({ timeout: 10000 });
+  await sleep(1500);
+}
+
+function checkChange(run) {
+  const changes = run.planchanges ?? [];
+  const problems = [
+    changes.length !== 1 && `${changes.length} changes`,
+    changes[0]?.byuser === (process.env.AUTONOMOUS != null) && "the wrong one decided about the change",
+    !fs.existsSync(path.join(run.worktree, SkillFile)) && "the skill didn't reach the team",
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(problems.join(", "));
+  }
 }
 
 const SecondGoal = "Add another sum";
@@ -695,8 +731,12 @@ try {
   await page.getByPlaceholder(/Write as you would to a person/).fill(FirstGoal);
   await sleep(8000);
   if (process.env.AUTONOMOUS) {
-    await page.getByRole("button", { name: /^Approvals/ }).click();
-    await page.getByRole("button", { name: /^Only the delivery/ }).click();
+    await page.getByRole("button", { name: /^Waits for your ok/ }).click();
+    for (const name of [/^Run commands/, /^Start without/, /^Change the plan/]) {
+      await page.getByRole("checkbox", { name }).check();
+    }
+    await shoot("approvals");
+    await page.keyboard.press("Escape");
   }
   if (process.env.ENTRY) {
     await openLobbyTab("Project");
@@ -709,6 +749,9 @@ try {
   }
   if (process.env.DOCS) {
     await acceptRules(click);
+  }
+  if (process.env.CHANGE) {
+    await turnOnSkills(click);
   }
   if (process.env.TOUR) {
     await tourLobby(click);
@@ -727,6 +770,14 @@ try {
     if (getRun().questions?.some((question) => question.command)) {
       await shoot("command");
       await click("Allow in this goal").catch((e) => console.log("allow", e.message));
+      await sleep(3000);
+      isAnswering = false;
+      return;
+    }
+    if (getRun().questions?.some((question) => question.change)) {
+      await sleep(1000);
+      await shoot("change");
+      await click("Approve the change").catch((e) => console.log("change", e.message));
       await sleep(3000);
       isAnswering = false;
       return;
@@ -775,6 +826,9 @@ try {
     if ((reviewer.engine === "claude") !== (CodexFails != null)) {
       throw new Error("the reviewer used the wrong program");
     }
+  }
+  if (process.env.CHANGE) {
+    checkChange(getRun());
   }
   if (process.env.DOCS) {
     await decideProposals(click);

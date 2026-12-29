@@ -54,6 +54,9 @@ type SettingsType struct {
 	AppTheme                   string `json:"app:theme,omitempty" jsonschema:"enum=dark,enum=light,enum=system"`
 	AppLanguage                string `json:"app:language,omitempty" jsonschema:"enum=en,enum=pt,enum=es"`
 
+	OfficeClear    bool `json:"office:*,omitempty"`
+	OfficeRealTime bool `json:"office:realtime,omitempty"`
+
 	TermClear                  bool     `json:"term:*,omitempty"`
 	TermFontSize               float64  `json:"term:fontsize,omitempty"`
 	TermFontFamily             string   `json:"term:fontfamily,omitempty"`

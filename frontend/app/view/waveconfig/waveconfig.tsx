@@ -56,7 +56,7 @@ const LanguagePicker = memo(({ model }: { model: WaveConfigViewModel }) => {
             <select
                 className="w-full rounded border border-border bg-background px-2 py-1 text-xs text-primary cursor-pointer"
                 value={language}
-                onChange={(e) => fireAndForget(() => model.setLanguage(e.target.value))}
+                onChange={(e) => fireAndForget(() => model.setOption({ "app:language": e.target.value }))}
             >
                 {Languages.map((item) => (
                     <option key={item.key} value={item.key}>
@@ -70,6 +70,25 @@ const LanguagePicker = memo(({ model }: { model: WaveConfigViewModel }) => {
 });
 
 LanguagePicker.displayName = "LanguagePicker";
+
+const OfficeClockPicker = memo(({ model }: { model: WaveConfigViewModel }) => {
+    const env = useWaveEnv<WaveConfigEnv>();
+    const isRealTime = useAtomValue(env.getSettingsKeyAtom("office:realtime")) ?? false;
+    useAtomValue(languageAtom);
+    return (
+        <label className="px-4 py-3 border-t border-border flex items-start gap-2 text-xs text-muted cursor-pointer">
+            <input
+                type="checkbox"
+                className="mt-0.5 cursor-pointer"
+                checked={isRealTime}
+                onChange={(e) => fireAndForget(() => model.setOption({ "office:realtime": e.target.checked }))}
+            />
+            <span>{t("The Office follows the real time. Otherwise its day goes by in 30 minutes.")}</span>
+        </label>
+    );
+});
+
+OfficeClockPicker.displayName = "OfficeClockPicker";
 
 interface ConfigSidebarProps {
     model: WaveConfigViewModel;
@@ -151,6 +170,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                 </>
             )}
             <LanguagePicker model={model} />
+            <OfficeClockPicker model={model} />
             <UpdatesFooter />
         </div>
     );

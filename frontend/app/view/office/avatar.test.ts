@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { formatLook, getReadyLooks, Hairs, Hats, Kinds, makeRandomLook, parseLook, Tops } from "./avatar";
 import { drawHead, drawHeadBack, drawHeadRear, getCharacter, getStartingParts, OriginalLooks } from "./characters";
 import { getSky } from "./officeroom";
+import { getOfficeHour } from "./officescene";
 
 // what the server accepts, in roster.go
 const LookRe = /^[a-z0-9-]{1,100}$/;
@@ -47,6 +48,14 @@ describe("the looks of the agents", () => {
         }
     });
 
+    it("have nothing in the hands of the original agents, also when somebody starts to change one", () => {
+        for (const look of OriginalLooks) {
+            expect(getCharacter(look).drawHeld).toBeUndefined();
+            expect(getCharacter(look).drawRoomHeld).toBeUndefined();
+            expect(parseLook(getStartingParts(look)).hand).toBe("none");
+        }
+    });
+
     it("draw with every part, on people and on the others", () => {
         const base = parseLook(getReadyLooks()[0]);
         for (const kind of Object.keys(Kinds)) {
@@ -75,5 +84,13 @@ describe("the sky", () => {
         expect(getSky(0).dark).toBe(1);
         expect(getSky(23.99)).toMatchObject({ dark: 1, warm: 0 });
         expect(getSky(18).warm).toBeGreaterThan(0.7);
+    });
+
+    it("goes through a whole day in 30 minutes, 15 of them with the sun up", () => {
+        const start = Date.UTC(2026, 0, 1);
+        const hours = Array.from({ length: 30 }, (_, i) => getOfficeHour(new Date(start + (i + 0.5) * 60000), false));
+        expect(hours.filter((hour) => hour >= 6 && hour < 18)).toHaveLength(15);
+        expect(getOfficeHour(new Date(start + 30 * 60000), false)).toBe(getOfficeHour(new Date(start), false));
+        expect(getOfficeHour(new Date(2026, 0, 1, 14, 30), true)).toBe(14.5);
     });
 });

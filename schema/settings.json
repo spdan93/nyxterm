@@ -66,6 +66,12 @@
             "es"
           ]
         },
+        "office:*": {
+          "type": "boolean"
+        },
+        "office:realtime": {
+          "type": "boolean"
+        },
         "term:*": {
           "type": "boolean"
         },

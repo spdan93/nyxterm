@@ -21,6 +21,9 @@ const (
 	ConfigKey_AppTheme                       = "app:theme"
 	ConfigKey_AppLanguage                    = "app:language"
 
+	ConfigKey_OfficeClear                    = "office:*"
+	ConfigKey_OfficeRealTime                 = "office:realtime"
+
 	ConfigKey_TermClear                      = "term:*"
 	ConfigKey_TermFontSize                   = "term:fontsize"
 	ConfigKey_TermFontFamily                 = "term:fontfamily"

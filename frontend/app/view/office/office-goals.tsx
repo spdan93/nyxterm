@@ -195,7 +195,7 @@ export const GoalList = ({ model, goals }: { model: OfficeViewModel; goals: Offi
             )}
             {isBlank(goal.error) && goal.stage !== "queued" && (
                 <button type="button" className={SmallButton} disabled={busy} onClick={() => show(goal)}>
-                    {t("Open")}
+                    {isGoalFinished(goal) ? t("View") : t("Open")}
                 </button>
             )}
         </GoalRow>

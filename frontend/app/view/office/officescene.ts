@@ -18,7 +18,9 @@ const FrameMs = 125;
 // while nobody works or walks, the sky and the people need fewer pictures
 const CalmFrameMs = 250;
 // after a while without news only the light of the day goes on
-const StillFrameMs = 60 * 1000;
+const StillFrameMs = 5 * 1000;
+// a whole day of the office, half of it with the sun up
+const DayMs = 30 * 60 * 1000;
 const RestingLimitMs = 3 * 60 * 1000;
 const WalkStep = 5;
 const CatStep = 2;
@@ -98,9 +100,12 @@ function gapX(x: number): number {
     return x > 280 ? x : Math.round((x - 4) / 68) * 68 + 4;
 }
 
-function getHour(): number {
-    const now = new Date();
-    return now.getHours() + now.getMinutes() / 60;
+// Every room of this computer shows the same hour, because it comes from the clock and not from when the room opened.
+export function getOfficeHour(now: Date, isRealTime: boolean): number {
+    if (isRealTime) {
+        return now.getHours() + now.getMinutes() / 60;
+    }
+    return ((now.getTime() % DayMs) / DayMs) * 24;
 }
 
 function walk(walker: Walker, step: number) {
@@ -169,7 +174,7 @@ export function drawFigure(r: Rect, a: Figure) {
     r("#0003", x + 3, top, 3, 11);
     const hand = a.typing ? (f >> 1) % 2 : 0;
     const holds = c.drawRoomHeld != null;
-    const sip = (a.place === "coffee" || a.place === "chat") && !a.asleep && !holds && o % 3 !== 1;
+    const sip = a.place === "coffee" && !a.asleep && !holds && o % 3 !== 1;
     const drinking = sip && (f + o * 23) % 60 < 14;
     r(c.shirt, x - 8, top + 1, 2, 6);
     r(c.skin, x - 8, top + 7 - hand, 2, 2);
@@ -235,6 +240,7 @@ export class OfficeScene extends RoomPainter {
     timer: ReturnType<typeof setInterval> = null;
     timerMs = 0;
     changedTs = Date.now();
+    isRealTime = false;
     chatId: string = null;
     positionsKey = "";
     visible = true;
@@ -562,6 +568,11 @@ export class OfficeScene extends RoomPainter {
         this.timer = setInterval(() => this.tick(), frameMs);
     }
 
+    setRealTime(isRealTime: boolean) {
+        this.isRealTime = isRealTime;
+        this.draw();
+    }
+
     stopTimer() {
         clearInterval(this.timer);
         this.timer = null;
@@ -647,7 +658,7 @@ export class OfficeScene extends RoomPainter {
     }
 
     draw() {
-        this.setHour(getHour());
+        this.setHour(getOfficeHour(new Date(), this.isRealTime));
         this.lamps = [];
         this.drawShell(this.tasks);
         const items: SceneItem[] = this.kind === "lobby" ? this.getLobbyItems() : this.getWorkItems();

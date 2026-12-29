@@ -226,7 +226,7 @@ export class WaveConfigViewModel implements ViewModel {
         return window.confirm("You have unsaved changes. Discard and continue?");
     }
 
-    async setLanguage(language: string) {
+    async setOption(settings: SettingsType) {
         const file = globalStore.get(this.selectedFileAtom);
         const isOpen = file?.path === SettingsFilePath;
         // saving the old text later would undo the choice, so the file on screen is read again
@@ -234,9 +234,9 @@ export class WaveConfigViewModel implements ViewModel {
             return;
         }
         try {
-            await this.env.rpc.SetConfigCommand(TabRpcClient, { "app:language": language });
+            await this.env.rpc.SetConfigCommand(TabRpcClient, settings);
         } catch (err) {
-            globalStore.set(this.errorMessageAtom, `Failed to change the language: ${err.message || String(err)}`);
+            globalStore.set(this.errorMessageAtom, `Failed to change the setting: ${err.message || String(err)}`);
             return;
         }
         if (isOpen) {

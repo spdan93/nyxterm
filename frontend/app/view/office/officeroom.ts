@@ -9,8 +9,8 @@ export const LobbyHeight = 150;
 const NightShade = 0.42;
 // people stay easy to recognize at night
 const PeopleLight = 0.55;
-const SunUp = 5.8;
-const SunDown = 18.6;
+const SunUp = 6;
+const SunDown = 18;
 
 export type RoomKind = "lobby" | "work";
 export type RoomTask = "todo" | "doing" | "done" | "bad";
@@ -82,10 +82,10 @@ const SkyHours: SkyHour[] = [
     { hour: 6, top: "#4b5c9e", low: "#f0a07c", dark: 0.55, warm: 0.7 },
     { hour: 7.4, top: "#6fb0e8", low: "#ffdcae", dark: 0.1, warm: 0.5 },
     { hour: 9.5, top: "#4fa3ea", low: "#bfe4fb", dark: 0, warm: 0 },
-    { hour: 15.5, top: "#4a9ce6", low: "#c6e7fa", dark: 0, warm: 0 },
-    { hour: 17.3, top: "#6a90d2", low: "#ffc684", dark: 0.08, warm: 0.7 },
-    { hour: 18.4, top: "#5c4c94", low: "#f5835c", dark: 0.45, warm: 1 },
-    { hour: 19.4, top: "#262b64", low: "#70508c", dark: 0.85, warm: 0.3 },
+    { hour: 15.1, top: "#4a9ce6", low: "#c6e7fa", dark: 0, warm: 0 },
+    { hour: 16.9, top: "#6a90d2", low: "#ffc684", dark: 0.08, warm: 0.7 },
+    { hour: 18, top: "#5c4c94", low: "#f5835c", dark: 0.45, warm: 1 },
+    { hour: 19, top: "#262b64", low: "#70508c", dark: 0.85, warm: 0.3 },
     { hour: 21, top: "#0d1436", low: "#1f2c5c", dark: 1, warm: 0 },
     { hour: 24, top: "#0a1030", low: "#1c2856", dark: 1, warm: 0 },
 ];

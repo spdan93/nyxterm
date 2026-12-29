@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { t } from "@/app/i18n/i18n";
+import { getSettingsKeyAtom } from "@/app/store/global";
 import { staticTabActiveAtom } from "@/app/store/tabactive";
 import { cn } from "@/util/util";
 import * as jotai from "jotai";
@@ -82,6 +83,7 @@ const RoomFrame = ({
     const tagRefs = React.useRef<Record<string, HTMLButtonElement>>({});
     const tabActive = jotai.useAtomValue(staticTabActiveAtom);
     const [chat, setChat] = React.useState<{ id: string; text: string }>(null);
+    const isRealTime = jotai.useAtomValue(getSettingsKeyAtom("office:realtime")) ?? false;
 
     // before the effects of whoever sets the people, so they find the scene
     React.useLayoutEffect(() => {
@@ -139,6 +141,9 @@ const RoomFrame = ({
             scene.dispose();
         };
     }, [kind, sceneRef]);
+    React.useEffect(() => {
+        sceneRef.current.setRealTime(isRealTime);
+    }, [isRealTime]);
     React.useEffect(() => {
         sceneRef.current.setSeed(seed);
     }, [seed]);

@@ -201,6 +201,7 @@ export const OfficeTexts: Texts = {
 
     // saved goals
     Open: { pt: "Abrir", es: "Abrir" },
+    View: { pt: "Ver", es: "Ver" },
     "Question waiting for you": { pt: "Pergunta esperando você", es: "Una pregunta te espera" },
     "Plan waiting for you": { pt: "Plano esperando você", es: "El plan te espera" },
     "Work waiting for you": { pt: "Trabalho esperando você", es: "El trabajo te espera" },
@@ -1496,7 +1497,7 @@ export const OfficeTexts: Texts = {
     "Runs commands without asking": { pt: "Roda comandos sem perguntar", es: "Ejecuta comandos sin preguntar" },
     "Starts without your ok on the plan": { pt: "Começa sem o seu ok no plano", es: "Empieza sin tu ok al plan" },
     "Changes the plan without asking": { pt: "Muda o plano sem perguntar", es: "Cambia el plan sin preguntar" },
-    "Finished ({0})": { pt: "Encerrados ({0})", es: "Terminados ({0})" },
+    "Finished ({0})": { pt: "Finalizados ({0})", es: "Terminados ({0})" },
     "Run commands without asking": { pt: "Rodar comandos sem perguntar", es: "Ejecutar comandos sin preguntar" },
     "Claude Code reviews each one before it runs, and Codex can't write outside the project's copy. OpenCode has neither protection.":
         {

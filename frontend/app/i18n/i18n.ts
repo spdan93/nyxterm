@@ -19,6 +19,10 @@ export const Languages: { key: AppLanguage; label: string }[] = [
 ];
 
 const SettingsTexts: Texts = {
+    "The Office follows the real time. Otherwise its day goes by in 30 minutes.": {
+        pt: "O Office segue a hora real. Desligado, o dia dele passa em 30 minutos.",
+        es: "La Office sigue la hora real. Si está apagado, su día pasa en 30 minutos.",
+    },
     Language: { pt: "Idioma", es: "Idioma" },
     "For now it changes the Office. The other screens come later.": {
         pt: "Por enquanto muda o Office. As outras telas vêm depois.",
