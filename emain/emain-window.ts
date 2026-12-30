@@ -5,15 +5,19 @@ import { ClientService, ObjectService, WindowService, WorkspaceService } from "@
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { fireAndForget } from "@/util/util";
-import { BaseWindow, BaseWindowConstructorOptions, dialog, globalShortcut, ipcMain, screen, webContents } from "electron";
+import {
+    BaseWindow,
+    BaseWindowConstructorOptions,
+    dialog,
+    globalShortcut,
+    ipcMain,
+    screen,
+    webContents,
+} from "electron";
 import { globalEvents } from "emain/emain-events";
 import path from "path";
 import { debounce } from "throttle-debounce";
-import {
-    getGlobalIsQuitting,
-    getGlobalIsRelaunching,
-    setGlobalIsRelaunching,
-} from "./emain-activity";
+import { getGlobalIsQuitting, getGlobalIsRelaunching, setGlobalIsRelaunching } from "./emain-activity";
 import { log } from "./emain-log";
 import { getElectronAppBasePath, isDev, unamePlatform } from "./emain-platform";
 import { getOrCreateWebViewForTab, getWaveTabViewByWebContentsId, WaveTabView } from "./emain-tabview";
@@ -150,6 +154,7 @@ export class WaveBrowserWindow extends BaseWindow {
     workspaceId: string;
     allLoadedTabViews: Map<string, WaveTabView>;
     activeTabView: WaveTabView;
+    tabWaitsForFocus: boolean = false;
     private canClose: boolean;
     private deleteAllowed: boolean;
     private actionQueue: WindowActionQueueEntry[];
@@ -285,6 +290,9 @@ export class WaveBrowserWindow extends BaseWindow {
             }
             focusedWaveWindow = this; // eslint-disable-line @typescript-eslint/no-this-alias
             console.log("focus win", this.waveWindowId);
+            if (this.tabWaitsForFocus && this.activeTabView != null) {
+                this.focusTabView(this.activeTabView);
+            }
             fireAndForget(() => ClientService.FocusWindow(this.waveWindowId));
             setTimeout(() => globalEvents.emit("windows-updated"), 50);
         });
@@ -526,9 +534,7 @@ export class WaveBrowserWindow extends BaseWindow {
             this.finalizePositioning();
             tabView.initTask = this.initializeTab(tabView, false)
                 .then(() => {
-                    if (this.activeTabView == tabView && !tabView.webContents.isDestroyed()) {
-                        tabView.webContents.focus();
-                    }
+                    this.focusTabView(tabView);
                 })
                 .catch((e) => {
                     console.log("error initializing tab in the background", tabView.waveTabId, e);
@@ -545,17 +551,22 @@ export class WaveBrowserWindow extends BaseWindow {
         }
 
         // something is causing the new tab to lose focus so it requires manual refocusing
+        this.focusTabView(tabView);
+        setTimeout(() => this.focusTabView(tabView), 10);
+        setTimeout(() => this.focusTabView(tabView), 30);
+    }
+
+    // On macOS webContents.focus() also brings the window to the front and activates the app. A tab can finish loading
+    // when the user already works in another app or screen, so the tab then waits until they come back to this window.
+    private focusTabView(tabView: WaveTabView) {
+        if (this.isDestroyed() || this.activeTabView != tabView || tabView.webContents?.isDestroyed() !== false) {
+            return;
+        }
+        this.tabWaitsForFocus = !this.isFocused();
+        if (this.tabWaitsForFocus || tabView.webContents.isFocused()) {
+            return;
+        }
         tabView.webContents.focus();
-        setTimeout(() => {
-            if (tabView.webContents && this.activeTabView == tabView && !tabView.webContents.isFocused()) {
-                tabView.webContents.focus();
-            }
-        }, 10);
-        setTimeout(() => {
-            if (tabView.webContents && this.activeTabView == tabView && !tabView.webContents.isFocused()) {
-                tabView.webContents.focus();
-            }
-        }, 30);
     }
 
     private finalizePositioning() {
