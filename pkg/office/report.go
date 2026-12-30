@@ -21,7 +21,7 @@ func (rs *runState) enterReporting(run *wshrpc.OfficeRun) effect {
 		return rs.skipReport(run)
 	}
 	rs.setStage(run, wshrpc.OfficeStage_Reporting)
-	run.DocTries, run.DocsObjection = 0, ""
+	run.DocTries, run.DocsLooked, run.DocsObjection = 0, false, ""
 	openDocs(run)
 	planner := getPlanner(run)
 	if !rs.agents[planner.Id].launched {

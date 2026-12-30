@@ -1079,8 +1079,8 @@ type OfficeQuestion struct {
 	Command string   `json:"command,omitempty"` // what the agent wants to run. The text is the reason
 	Change  string   `json:"change,omitempty"`  // what the agent wants to do differently from the plan. The text is the reason
 	Id      string   `json:"id,omitempty"`
-	Kind    string   `json:"kind,omitempty"`    // OfficeAsk_*
-	Block   string   `json:"block,omitempty"`   // OfficeBlock_*, for the kind block
+	Kind    string   `json:"kind,omitempty"`  // OfficeAsk_*
+	Block   string   `json:"block,omitempty"` // OfficeBlock_*, for the kind block
 	Hook    string   `json:"hook,omitempty"`
 	Tool    string   `json:"tool,omitempty"`
 	Input   string   `json:"input,omitempty"` // of the tool
@@ -1153,6 +1153,7 @@ type OfficeRun struct {
 	DocTries      int                  `json:"doctries,omitempty"`
 	DocsWanted    []string             `json:"docswanted,omitempty"` // that the user asked for
 	DocChanges    []string             `json:"docchanges,omitempty"`
+	DocsLooked    bool                 `json:"docslooked,omitempty"`    // the reviewer already saw the documents of this report
 	DocsObjection string               `json:"docsobjection,omitempty"` // of the reviewer, when the documents stayed as they are
 	Proposals     []*OfficeProposal    `json:"proposals,omitempty"`
 	TestCmd       string               `json:"testcmd,omitempty"`

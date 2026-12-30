@@ -1074,4 +1074,8 @@ export const OfficeServerTexts: Texts = {
         pt: "Este objetivo chegou ao limite de custo, então ninguém escreveu o relatório. O trabalho em si está pronto.",
         es: "Este objetivo llegó a su límite de costo, así que nadie escribió el informe. El trabajo en sí está listo.",
     },
+    "The documents changed as {0} asked, without another look at them.": {
+        pt: "Os documentos mudaram como {0} pediu, sem uma nova conferência.",
+        es: "Los documentos cambiaron como pidió {0}, sin otra revisión.",
+    },
 };

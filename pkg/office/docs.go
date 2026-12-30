@@ -568,8 +568,11 @@ func (rs *runState) finishReport(epoch int, agentId string, report *wshrpc.Offic
 		run.DocsWanted = nil
 		run.Report = report
 		addLog(run, agentId, logGood, report.Summary)
-		if len(result.changes) > 0 && getReviewer(run) != nil && getReviewer(run).Id != agentId && !overLimit(run) {
-			return rs.enterDocsCheck(run), nil
+		if reviewer := getReviewer(run); len(result.changes) > 0 && reviewer != nil && reviewer.Id != agentId && !overLimit(run) {
+			if !run.DocsLooked {
+				return rs.enterDocsCheck(run), nil
+			}
+			addLog(run, fromOffice, "", fmt.Sprintf("The documents changed as %s asked, without another look at them.", reviewer.Name))
 		}
 		rs.setStage(run, wshrpc.OfficeStage_Delivery)
 		return nil, nil
@@ -599,6 +602,8 @@ func (rs *runState) submitDocsReview(run *wshrpc.OfficeRun, agentId string, args
 	}
 	const reply = "Review received." + endTurnNote
 	run.DocsObjection = ""
+	// one look is enough: each more costs as much as a small goal
+	run.DocsLooked = true
 	if *args.Approved {
 		addLog(run, agentId, logGood, args.Summary)
 		addLog(run, fromOffice, logGood, fmt.Sprintf("%s checked the documents.", getAgent(run, agentId).Name))
@@ -652,7 +657,7 @@ func (rs *runState) decideProposal(run *wshrpc.OfficeRun, id string, choice stri
 		run.Interrupted = ""
 		keepFiles(run, []string{proposal.Path})
 		eff := rs.reopenReport(run, fmt.Sprintf("The user wants the document that you proposed. Write only %s now: %s\nThen hand in the whole report again.", proposal.Path, proposal.Text))
-		run.DocTries = 0
+		run.DocTries, run.DocsLooked = 0, false
 		return eff, nil
 	default:
 		return nil, fmt.Errorf("this isn't possible right now")
@@ -769,7 +774,7 @@ func makeMemorySection(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) []strin
 	return []string{text}
 }
 
-const docsTask = `First bring the documents up to date, and only where this work made them wrong or incomplete. Read the ones that this change touches, not all of them. Most goals need a few lines, and many need none.
+const docsTask = `First bring the documents up to date, and only where this work made them wrong or incomplete. Read the ones that this change touches, not all of them. Most goals need a few lines, and many need none. Don't add general advice or rules that this goal didn't ask for.
 Then the report. `
 
 const docsRules = `You can edit now, but only this. Anything else that changes goes back.
@@ -808,7 +813,7 @@ func makeDocsSection(run *wshrpc.OfficeRun) string {
 }
 
 const docsCheckTask = "Check only the documents. The work itself was already approved. Compare what they say with the change and with the project: every sentence has to be true, and nothing that this change made wrong may stay. " +
-	"A note has to be useful to the next team and short. Then call submit_review without checks. Reject only for something false, misleading or missing that would lead somebody to a mistake."
+	"A note has to be useful to the next team and short. Name everything at once, because you only look once. Then call submit_review without checks. Reject only for something false, misleading or missing that would lead somebody to a mistake."
 
 func makeDocsCheckSections(run *wshrpc.OfficeRun) []string {
 	text := "# Documents that changed\n" + bulletList(run.DocChanges)

@@ -1900,6 +1900,7 @@ declare global {
         doctries?: number;
         docswanted?: string[];
         docchanges?: string[];
+        docslooked?: boolean;
         docsobjection?: string;
         proposals?: OfficeProposal[];
         testcmd?: string;

@@ -140,7 +140,7 @@ func TestOnlyDocumentsChangeWithTheReport(t *testing.T) {
 	if brief := makeBrief(rs.run, getReviewer(rs.run)); !strings.Contains(brief, "Check only the documents") {
 		t.Fatalf("task of the reviewer:\n%s", brief)
 	}
-	no, yes := false, true
+	no := false
 	rs.agents[getReviewer(rs.run).Id].launched = true
 	mustCall(t, rs, getReviewer(rs.run).Id, Tool_SubmitReview, toolArgs{Approved: &no, Summary: "wrong", Issues: []string{"README.md lies"}})
 	expectStage(t, rs, wshrpc.OfficeStage_Reporting)
@@ -150,8 +150,10 @@ func TestOnlyDocumentsChangeWithTheReport(t *testing.T) {
 	setTurn(rs, getMain(rs.run).Id)
 	writeWork(t, rs, "README.md", "# App\nbetter\n")
 	report(t, rs)
-	mustCall(t, rs, getReviewer(rs.run).Id, Tool_SubmitReview, toolArgs{Approved: &yes, Summary: "fine"})
 	expectStage(t, rs, wshrpc.OfficeStage_Delivery)
+	if readWork(rs, "README.md") != "# App\nbetter\n" || rs.run.DocsObjection != "" {
+		t.Fatal("the correction got lost")
+	}
 	rs.deliver(rs.epoch)
 	if rs.run.Interrupted != "" {
 		t.Fatal(rs.run.Interrupted)
