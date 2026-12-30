@@ -303,6 +303,10 @@ const codexApproval = "{granular={sandbox_approval=false,rules=false,mcp_elicita
 
 var codexAskArgs = []string{"-c", `tui.notifications=["approval-requested"]`, "-c", `tui.notification_condition="always"`, "-c", `tui.notification_method="osc9"`}
 
+// Codex can control the screen, the pointer and the user's own browser without a question that the office would see, so
+// a report of what an agent did there would come too late.
+var codexNoScreenArgs = []string{"-c", "features.computer_use=false", "-c", "features.browser_use_external=false"}
+
 func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt string) []string {
 	permissions := append([]string{"-c", "approval_policy=" + codexApproval}, makeCodexLimits(run, agent)...)
 	args := []string{"codex"}
@@ -325,6 +329,7 @@ func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt stri
 			"-c", fmt.Sprintf("%s.tool_timeout_sec=%d", key, int(extraToolTimeout.Seconds())))
 	}
 	args = append(args, codexAskArgs...)
+	args = append(args, codexNoScreenArgs...)
 	for _, name := range agent.NoServers {
 		if serverNameRe.MatchString(name) && slices.Contains(codexServerNames(run), name) {
 			args = append(args, "-c", fmt.Sprintf("mcp_servers.%s.enabled=false", name))
