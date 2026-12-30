@@ -30,7 +30,7 @@ const (
 	officeRpcTimeoutMs       = 30000
 	officeMaxMcpLine         = 10 * 1024 * 1024
 	officeStatusTimeoutMs    = 3000
-	officeMaxHookInput       = 1500
+	officeMaxHookInput       = 20000
 	officePermissionPoll     = time.Second
 )
 
@@ -558,7 +558,8 @@ func makeHookOutput(event string, reply string) map[string]any {
 func makeHookText(event string, data hookInput) string {
 	switch event {
 	case "permission", "tooluse":
-		text, _ := json.Marshal(map[string]string{"tool": data.ToolName, "input": cutHookInput(string(data.ToolInput))})
+		input := string(data.ToolInput)
+		text, _ := json.Marshal(map[string]any{"tool": data.ToolName, "input": cutHookInput(input), "cut": len(input) > officeMaxHookInput})
 		return string(text)
 	case "asks":
 		return data.Message

@@ -1058,4 +1058,8 @@ export const OfficeServerTexts: Texts = {
         pt: "o limite do plano precisa ficar entre 1 e 100",
         es: "el límite del plan tiene que estar entre 1 y 100",
     },
+    "this is too long to show here, so look at all of it in the terminal before you allow it": {
+        pt: "isto é longo demais para mostrar aqui, então veja tudo no terminal antes de permitir",
+        es: "esto es demasiado largo para mostrarlo aquí, así que míralo entero en la terminal antes de permitirlo",
+    },
 };

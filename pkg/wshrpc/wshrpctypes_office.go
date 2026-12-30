@@ -1082,7 +1082,8 @@ type OfficeQuestion struct {
 	Block   string   `json:"block,omitempty"` // OfficeBlock_*, for the kind block
 	Hook    string   `json:"hook,omitempty"`
 	Tool    string   `json:"tool,omitempty"`
-	Input   string   `json:"input,omitempty"` // of the tool, short
+	Input   string   `json:"input,omitempty"` // of the tool
+	Cut     bool     `json:"cut,omitempty"`   // the input is longer than what is here, so the user has to see it in the terminal
 	Told    string   `json:"told,omitempty"`  // the same in the main agent's words
 	Also    []string `json:"also,omitempty"`  // other agents that wait for the same answer
 }

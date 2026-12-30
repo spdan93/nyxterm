@@ -17,7 +17,8 @@ import (
 // first answer counts.
 
 const (
-	maxPermissionInput = 600
+	maxPermissionInput = 20000
+	maxBlockedInput    = 600
 	maxAllowedTools    = 50
 
 	Permission_Wait     = "wait"
@@ -36,6 +37,7 @@ type permissionAsk struct {
 	Tool  string `json:"tool"`
 	Input string `json:"input"`
 	Text  string `json:"text,omitempty"`
+	Cut   bool   `json:"cut,omitempty"`
 }
 
 func readPermissionAsk(run *wshrpc.OfficeRun, text string) permissionAsk {
@@ -43,7 +45,7 @@ func readPermissionAsk(run *wshrpc.OfficeRun, text string) permissionAsk {
 	json.Unmarshal([]byte(text), &ask)
 	runes := []rune(hideValues(ask.Input, envSecrets(run.Dir)))
 	if len(runes) > maxPermissionInput {
-		runes = append(runes[:maxPermissionInput], '…')
+		runes, ask.Cut = runes[:maxPermissionInput], true
 	}
 	ask.Input = string(runes)
 	return ask
@@ -60,7 +62,7 @@ func (rs *runState) askPermission(run *wshrpc.OfficeRun, agentId string, text st
 	if slices.Contains(run.AllowedTools, ask.Tool) {
 		return Permission_Allow, nil
 	}
-	question := &wshrpc.OfficeQuestion{AgentId: agentId, Kind: wshrpc.OfficeAsk_Permission, Tool: ask.Tool, Input: ask.Input, Text: ask.Text}
+	question := &wshrpc.OfficeQuestion{AgentId: agentId, Kind: wshrpc.OfficeAsk_Permission, Tool: ask.Tool, Input: ask.Input, Text: ask.Text, Cut: ask.Cut}
 	eff := rs.askUser(run, question)
 	return question.Id, eff
 }
@@ -127,6 +129,9 @@ func (rs *runState) answerPermission(run *wshrpc.OfficeRun, question *wshrpc.Off
 	if question.Tool == "" {
 		return nil, fmt.Errorf("this one can only be answered in the terminal")
 	}
+	if question.Cut && action == wshrpc.OfficeAction_Allow {
+		return nil, fmt.Errorf("this is too long to show here, so look at all of it in the terminal before you allow it")
+	}
 	agent, rt := getAgent(run, question.AgentId), rs.agents[question.AgentId]
 	answer := Permission_Deny
 	if action == wshrpc.OfficeAction_Allow {
@@ -138,7 +143,7 @@ func (rs *runState) answerPermission(run *wshrpc.OfficeRun, question *wshrpc.Off
 		addLog(run, fromUser, logGood, fmt.Sprintf("Allowed: %s", question.Tool))
 	} else {
 		addLog(run, fromUser, logBad, fmt.Sprintf("Not allowed: %s", question.Tool))
-		addBlock(run, agent.Id, wshrpc.OfficeBlock_Permission, programEvent{tool: question.Tool, text: question.Input})
+		addBlock(run, agent.Id, wshrpc.OfficeBlock_Permission, programEvent{tool: question.Tool, text: firstLine(question.Input, maxBlockedInput)})
 	}
 	dropQuestion(run, question)
 	if getQuestion(run, agent.Id) == nil {

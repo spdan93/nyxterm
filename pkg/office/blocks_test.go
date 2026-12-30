@@ -283,3 +283,26 @@ func TestProjectServersNeedTheOkOfTheUser(t *testing.T) {
 		t.Errorf("denied %q", got)
 	}
 }
+
+func TestALongCommandIsAllowedInTheTerminal(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Building)
+	builder := getAgentByRole(rs.run, wshrpc.OfficeRole_Builder)
+	ask := func(input string) *wshrpc.OfficeQuestion {
+		id, _ := rs.askPermission(rs.run, builder.Id, jsonStr(permissionAsk{Tool: "Bash", Input: input}))
+		return findQuestion(rs.run, id, "")
+	}
+	short := ask(strings.Repeat("x", 5000))
+	if short.Cut || len(short.Input) != 5000 {
+		t.Fatalf("cut=%v len=%d", short.Cut, len(short.Input))
+	}
+	if _, err := rs.answerPermission(rs.run, short, wshrpc.OfficeAction_Allow, false); err != nil {
+		t.Fatal(err)
+	}
+	long := ask(strings.Repeat("x", maxPermissionInput+1))
+	if _, err := rs.answerPermission(rs.run, long, wshrpc.OfficeAction_Allow, false); !long.Cut || err == nil {
+		t.Fatalf("cut=%v err=%v", long.Cut, err)
+	}
+	if _, err := rs.answerPermission(rs.run, long, wshrpc.OfficeAction_Deny, false); err != nil {
+		t.Fatal(err)
+	}
+}

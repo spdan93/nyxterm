@@ -173,6 +173,9 @@ func makeClaudeArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, agentDir s
 		"SubagentStart":     hook(Hook_HelperStart),
 		"SubagentStop":      hook(Hook_HelperStop),
 	}
+	if err := os.MkdirAll(getDraftDir(run), 0700); err != nil {
+		return nil, err
+	}
 	settings := map[string]any{"hooks": hooks, "statusLine": map[string]any{"type": "command", "command": getHookProgram() + " office statusline"}}
 	permissions := map[string]any{"deny": append(claudeDenyRules(run), deniedServers(agent)...), "ask": claudeAskRules()}
 	addRepoRules(run, agent, hooks, permissions)

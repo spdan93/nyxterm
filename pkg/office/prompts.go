@@ -5,6 +5,7 @@ package office
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -70,6 +71,10 @@ How the office works:
 
 const teammateRules = `
 - Only %s speaks with the user. What you hand in goes to your teammates. The exceptions are ask_user, the document and the evidence of a criterion, which are in the language of the user's goal.`
+
+// Claude Code can't check a variable before the command runs, so it asks the user even inside of the sandbox.
+const claudeCommandRules = `
+- What you write only to try something out goes in %s, never in the project. Write every path in a command in full: a variable in it, such as $TMPDIR or $PWD, stops your work until the user allows the command.`
 
 const adviserRules = `The office calls you as a specialist. You never edit files: what you hand in goes to your teammates, and whoever does the work applies it.
 - Be brief. Read only the code your subject needs, and don't do a teammate's part.
@@ -262,6 +267,9 @@ func makeSystemPrompt(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) string {
 		kind = "team working"
 	}
 	text := fmt.Sprintf(commonRules, agent.Name, agentTitle(agent), kind, envOwner)
+	if agent.Engine == wshrpc.OfficeEngine_Claude {
+		text += fmt.Sprintf(claudeCommandRules, filepath.ToSlash(getDraftDir(run)))
+	}
 	if main := getMain(run); main != nil && main.Id != agent.Id {
 		text += fmt.Sprintf(teammateRules, main.Name)
 	}

@@ -878,3 +878,16 @@ export function getTeamFileName(office: OfficeSetup): string {
     const name = office.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-");
     return `team-${name.replace(/^-|-$/g, "")}.json`;
 }
+
+// getToolInput shows a command as the person would type it, and anything else as the program sent it.
+export function getToolInput(input: string): string {
+    try {
+        const { command, description } = JSON.parse(input);
+        if (typeof command === "string") {
+            return isBlank(description) ? command : `# ${String(description).replace(/\s+/g, " ")}\n${command}`;
+        }
+    } catch {
+        // the beginning of something longer
+    }
+    return input;
+}

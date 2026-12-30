@@ -56,6 +56,7 @@ import {
     getStatusLabel,
     getStoppedTurn,
     getTeamNotes,
+    getToolInput,
     getTotalUsage,
     getTurn,
     isAnswering,
@@ -891,9 +892,10 @@ function getPermissionAsk(run: OfficeRun, question: OfficeQuestion): AskProps {
         agentId: question.agentid,
         text: `${getMainAgent(run).name}: ${text}`,
         question,
-        main: isInTerminal
-            ? { label: "Open the terminal", action: "terminal" }
-            : { label: "Allow once", action: "allow" },
+        main:
+            isInTerminal || question.cut
+                ? { label: "Open the terminal", action: "terminal" }
+                : { label: "Allow once", action: "allow" },
         other: isInTerminal ? undefined : { label: "Don't allow", action: "deny" },
         extra: question.tool?.startsWith("mcp__")
             ? { label: "Allow in this goal", action: "allow", remember: true }
@@ -1109,7 +1111,7 @@ function getToolLabel(tool: string): string {
 
 const QuestionDetails = ({ question }: { question: OfficeQuestion }) => {
     const isPermission = question.kind === "permission";
-    const said = question.kind === "block" ? question.text : question.input;
+    const said = question.kind === "block" ? question.text : getToolInput(question.input);
     if (isBlank(said) && isBlank(question.hook) && isBlank(question.tool)) {
         return isPermission && !isBlank(question.text) ? (
             <div className="text-xs text-secondary select-text">{question.text}</div>
@@ -1124,9 +1126,14 @@ const QuestionDetails = ({ question }: { question: OfficeQuestion }) => {
                 <div className="break-all text-secondary">{t("Your rule: {0}", question.hook)}</div>
             )}
             {!isBlank(said) && (
-                <code className="max-h-40 overflow-y-auto rounded bg-black/30 p-1.5 font-mono break-words whitespace-pre-wrap">
+                <code className="max-h-60 overflow-y-auto rounded bg-black/30 p-1.5 font-mono break-words whitespace-pre-wrap">
                     {said}
                 </code>
+            )}
+            {question.cut && (
+                <div className="text-secondary">
+                    {t("This is only the beginning. Look at all of it in the terminal before you allow it.")}
+                </div>
             )}
         </div>
     );

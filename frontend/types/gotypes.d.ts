@@ -1787,6 +1787,7 @@ declare global {
         hook?: string;
         tool?: string;
         input?: string;
+        cut?: boolean;
         told?: string;
         also?: string[];
     };

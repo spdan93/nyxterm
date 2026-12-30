@@ -80,6 +80,15 @@ func claudeDenyRules(run *wshrpc.OfficeRun) []string {
 	return rtn
 }
 
+// getDraftDir is for what an agent writes to try something out. The system clears the folder around it by itself.
+func getDraftDir(run *wshrpc.OfficeRun) string {
+	dir := os.TempDir()
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	return filepath.Join(dir, "nyxterm-office-"+run.RunId)
+}
+
 // makeClaudeSandbox limits the commands of Claude Code. When a command needs more, there is run_command.
 func makeClaudeSandbox(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) map[string]any {
 	if runtime.GOOS == "windows" {
@@ -106,7 +115,7 @@ func makeClaudeSandbox(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent) map[str
 		"autoAllowBashIfSandboxed": true,
 		"allowUnsandboxedCommands": false,
 		"filesystem": map[string]any{
-			"allowWrite": existingDirs(wavebase.GetHomeDir(), packageCaches),
+			"allowWrite": append(existingDirs(wavebase.GetHomeDir(), packageCaches), getDraftDir(run)),
 			"denyRead":   denyRead,
 			"denyWrite":  denyWrite,
 		},

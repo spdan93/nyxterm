@@ -1960,4 +1960,8 @@ export const OfficeTexts: Texts = {
         pt: "Abra o terminal de {0} para continuar",
         es: "Abre la terminal de {0} para continuar",
     },
+    "This is only the beginning. Look at all of it in the terminal before you allow it.": {
+        pt: "Isto é só o começo. Veja tudo no terminal antes de permitir.",
+        es: "Esto es solo el principio. Míralo entero en la terminal antes de permitirlo.",
+    },
 };
