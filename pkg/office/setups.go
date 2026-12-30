@@ -4,7 +4,6 @@
 package office
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -105,7 +104,7 @@ func readOldTeam() *wshrpc.OfficeSetup {
 		Out     bool `json:"out"`
 		Blocked bool `json:"blocked"`
 	}
-	if json.Unmarshal(data, &saved) != nil {
+	if readSaved(data, &saved) != nil {
 		return rtn
 	}
 	ownTeam := loadPrefs().OwnTeam
@@ -139,7 +138,7 @@ func readSetups_nolock() []*wshrpc.OfficeSetup {
 		return []*wshrpc.OfficeSetup{readOldTeam()}
 	}
 	var saved, rtn []*wshrpc.OfficeSetup
-	if err := json.Unmarshal(data, &saved); err != nil {
+	if err := readSaved(data, &saved); err != nil {
 		log.Printf("[office] error reading %s: %v\n", setupsFileName, err)
 	}
 	for _, item := range saved {

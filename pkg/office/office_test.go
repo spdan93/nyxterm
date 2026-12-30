@@ -22,10 +22,54 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	wavebase.DataHome_VarCache = dataDir
+	// Git cleans up in the background after a fetch, while the folder of a test is being removed
+	os.Setenv("GIT_CONFIG_COUNT", "2")
+	os.Setenv("GIT_CONFIG_KEY_0", "maintenance.auto")
+	os.Setenv("GIT_CONFIG_VALUE_0", "false")
+	os.Setenv("GIT_CONFIG_KEY_1", "gc.auto")
+	os.Setenv("GIT_CONFIG_VALUE_1", "0")
 	officeExists = func(blockId string) bool { return blockId != "closed" }
 	code := runWithMoves(m)
 	os.RemoveAll(dataDir)
 	os.Exit(code)
+}
+
+func writeFile(t *testing.T, dir string, name string, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readFile(t *testing.T, dir string, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func saveTestRun(t *testing.T, id string, text string) string {
+	t.Helper()
+	dir := getRunDir(id)
+	os.MkdirAll(dir, 0700)
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	path := filepath.Join(dir, runFileName)
+	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func useRuns(t *testing.T, runs ...*runState) {
+	t.Helper()
+	old := mgr
+	mgr = &manager{runs: make(map[string]*runState)}
+	for _, rs := range runs {
+		mgr.runs[rs.run.RunId] = rs
+	}
+	t.Cleanup(func() { mgr = old })
 }
 
 func makeTestRepo(t *testing.T) string {

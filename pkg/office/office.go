@@ -171,7 +171,7 @@ func (m *manager) loadRuns() {
 			continue
 		}
 		var run wshrpc.OfficeRun
-		if err := json.Unmarshal(data, &run); err != nil || run.RunId == "" {
+		if err := readSaved(data, &run); err != nil || run.RunId == "" {
 			m.addBroken_nolock(fileName, "", "This saved goal is damaged and can't be read.")
 			continue
 		}

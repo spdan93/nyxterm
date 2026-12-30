@@ -114,22 +114,6 @@ func makePartsRun(t *testing.T, parts []partArgs, roles ...string) *runState {
 
 var secondDev = []partArgs{{Agent: "developer", Tasks: []int{2, 3}}}
 
-func writeFile(t *testing.T, dir string, name string, text string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func readFile(t *testing.T, dir string, name string) string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
 func TestPartsFollowTheRules(t *testing.T) {
 	rs := makeTeamRun(t)
 	rs.run.MaxActive = 3

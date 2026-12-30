@@ -18,16 +18,6 @@ import (
 	"github.com/spdan93/nyxterm/pkg/wshrpc"
 )
 
-func useRuns(t *testing.T, runs ...*runState) {
-	t.Helper()
-	old := mgr
-	mgr = &manager{runs: make(map[string]*runState)}
-	for _, rs := range runs {
-		mgr.runs[rs.run.RunId] = rs
-	}
-	t.Cleanup(func() { mgr = old })
-}
-
 func TestStopAndResumeKeepThePlace(t *testing.T) {
 	rs := makeTestRun(t, wshrpc.OfficeStage_Building)
 	setTurn(rs, wshrpc.OfficeRole_Builder)

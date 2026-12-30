@@ -241,18 +241,6 @@ func TestSlowWorkIsShownToTheUser(t *testing.T) {
 	}
 }
 
-func saveTestRun(t *testing.T, id string, text string) string {
-	t.Helper()
-	dir := getRunDir(id)
-	os.MkdirAll(dir, 0700)
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	path := filepath.Join(dir, runFileName)
-	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 func TestUnreadableGoalsAreShown(t *testing.T) {
 	makeTestRepo(t)
 	saveTestRun(t, "broken", `{"runid":"broken","goal":"x`)
