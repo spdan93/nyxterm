@@ -406,7 +406,7 @@ func TestAutonomousArgs(t *testing.T) {
 			if strings.Contains(claude+codex, "--dangerously-") || !strings.Contains(claude, "Bash(git push:*)") {
 				t.Errorf("autonomous=%v %s: %s %s", autonomous, agent.Role, claude, codex)
 			}
-			if !strings.Contains(codex, "features.computer_use=false") || !strings.Contains(codex, "features.browser_use_external=false") {
+			if !strings.Contains(codex, "features.computer_use=false") || !strings.Contains(codex, "unified-computer-use@openai-bundled.enabled=false") {
 				t.Errorf("autonomous=%v %s can control the screen: %s", autonomous, agent.Role, codex)
 			}
 			if strings.Contains(claude, "--permission-mode auto") != autonomous {

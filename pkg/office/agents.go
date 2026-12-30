@@ -305,7 +305,8 @@ var codexAskArgs = []string{"-c", `tui.notifications=["approval-requested"]`, "-
 
 // Codex can control the screen, the pointer and the user's own browser without a question that the office would see, so
 // a report of what an agent did there would come too late.
-var codexNoScreenArgs = []string{"-c", "features.computer_use=false", "-c", "features.browser_use_external=false"}
+var codexNoScreenArgs = []string{"-c", "features.computer_use=false", "-c", "features.browser_use_external=false",
+	"-c", "plugins.unified-computer-use@openai-bundled.enabled=false"}
 
 func makeCodexArgs(run *wshrpc.OfficeRun, agent *wshrpc.OfficeAgent, prompt string) []string {
 	permissions := append([]string{"-c", "approval_policy=" + codexApproval}, makeCodexLimits(run, agent)...)
