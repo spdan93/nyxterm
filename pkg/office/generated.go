@@ -25,7 +25,7 @@ const (
 )
 
 // Folders that are never written by hand, left out unless the project already keeps them in Git.
-var packageDirs = []string{"node_modules", "__pycache__", ".pytest_cache", ".venv", ".nyc_output", ".gradle", ".playwright-mcp"}
+var packageDirs = []string{"node_modules", "__pycache__", ".pytest_cache", ".venv", ".nyc_output", ".gradle", ".playwright-mcp", ".pnpm-store"}
 
 func dirPattern(name string) string {
 	return "**/" + name

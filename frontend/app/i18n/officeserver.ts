@@ -1070,4 +1070,8 @@ export const OfficeServerTexts: Texts = {
         pt: "Não consegui recuperar a versão que passou nos testes: {0}",
         es: "No pude recuperar la versión que pasó las pruebas: {0}",
     },
+    "This goal reached its cost limit, so nobody wrote the report. The work itself is ready.": {
+        pt: "Este objetivo chegou ao limite de custo, então ninguém escreveu o relatório. O trabalho em si está pronto.",
+        es: "Este objetivo llegó a su límite de costo, así que nadie escribió el informe. El trabajo en sí está listo.",
+    },
 };

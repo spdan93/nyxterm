@@ -33,7 +33,11 @@ func (rs *runState) enterReporting(run *wshrpc.OfficeRun) effect {
 
 // skipReport hands over the work without a report, because the work is ready and shouldn't wait for it.
 func (rs *runState) skipReport(run *wshrpc.OfficeRun) effect {
-	addLog(run, fromOffice, "", "The report couldn't be written. The work itself is ready.")
+	text := "The report couldn't be written. The work itself is ready."
+	if overLimit(run) {
+		text = "This goal reached its cost limit, so nobody wrote the report. The work itself is ready."
+	}
+	addLog(run, fromOffice, "", text)
 	rs.setStage(run, wshrpc.OfficeStage_Delivery)
 	if !run.DocsOpen {
 		return nil

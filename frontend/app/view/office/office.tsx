@@ -1131,6 +1131,7 @@ const QuestionDetails = ({ question }: { question: OfficeQuestion }) => {
             {!isBlank(question.tool) && (
                 <div className="text-secondary">{t("Tool: {0}", getToolLabel(question.tool))}</div>
             )}
+            {isPermission && !isBlank(question.text) && <div className="text-secondary">{question.text}</div>}
             {!isBlank(question.hook) && (
                 <div className="break-all text-secondary">{t("Your rule: {0}", question.hook)}</div>
             )}
