@@ -57,6 +57,33 @@ func TestWorkIsTakenAfterTheChecksOfTheUser(t *testing.T) {
 	}
 }
 
+func TestAQuestionAfterTheWorkWaitsForItsAnswer(t *testing.T) {
+	rs, lead := makeWorkingRun(t)
+	if err := callTool(rs, lead.Id, Tool_SubmitWork, toolArgs{Summary: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	endTurn := func() {
+		rs.handleHook(rs.run, lead.Id, Hook_Stop, "")
+		rs.agents[lead.Id].endingTs = time.Now().UnixMilli()
+		block(rs, lead.Id, event_Ended, "")
+	}
+	rs.handleHook(rs.run, lead.Id, Hook_Stop, "")
+	block(rs, lead.Id, event_Held, "this project has no gate")
+	if err := callTool(rs, lead.Id, Tool_AskUser, toolArgs{Question: "Build the gate now or later?"}); err != nil {
+		t.Fatal(err)
+	}
+	endTurn()
+	if rs.run.Stage != wshrpc.OfficeStage_Building || getQuestion(rs.run, lead.Id) == nil {
+		t.Fatalf("stage=%s questions=%d: the work went on without the answer", rs.run.Stage, len(rs.run.Questions))
+	}
+	mustActLocked(t, rs, wshrpc.OfficeAction_Answer, "later")
+	rs.agents[lead.Id].idle, rs.agents[lead.Id].pending = false, false
+	endTurn()
+	if rs.run.Stage != wshrpc.OfficeStage_Testing || rs.run.WorkSummary != "done" {
+		t.Fatalf("stage=%s summary=%q", rs.run.Stage, rs.run.WorkSummary)
+	}
+}
+
 func TestARuleThatKeepsHoldingAnAgentReachesTheUser(t *testing.T) {
 	rs, lead := makeWorkingRun(t)
 	rs.run.Autonomous, rs.run.AutoPlan, rs.run.AutoChange = true, true, true

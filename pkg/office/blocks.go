@@ -239,6 +239,10 @@ func (rs *runState) finishHanded(run *wshrpc.OfficeRun, agentId string) (effect,
 	if turn == nil || turn.Handed == nil || run.Interrupted != "" {
 		return nil, false
 	}
+	if isAsking(run, agentId) {
+		// the answer to what they asked after handing it in can still change the work
+		return nil, false
+	}
 	handed := turn.Handed
 	turn.Handed = nil
 	dropBlockQuestions(run, agentId)
