@@ -91,6 +91,7 @@ func TestEveryStageGetsWhatItUsed(t *testing.T) {
 func TestNumbersThatCantBeReadStay(t *testing.T) {
 	file := filepath.Join(getOfficeDir(), recordsFileName)
 	defer os.Remove(file)
+	os.MkdirAll(getOfficeDir(), 0700)
 	const text = `{"version":99}`
 	if err := os.WriteFile(file, []byte(text), 0600); err != nil {
 		t.Fatal(err)

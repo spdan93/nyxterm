@@ -215,3 +215,22 @@ func TestCodexUsage(t *testing.T) {
 		t.Fatal(args)
 	}
 }
+
+func TestTheClockWaitsForTheUser(t *testing.T) {
+	rs := makeTestRun(t, wshrpc.OfficeStage_Building)
+	now := time.Now()
+	builder := getAgentByRole(rs.run, wshrpc.OfficeRole_Builder)
+	rs.run.Turns = []*wshrpc.OfficeTurn{{AgentId: builder.Id}}
+	rs.meterTs = now
+	for _, step := range []struct {
+		status string
+		want   int64
+	}{{wshrpc.OfficeAgentStatus_NeedsYou, 0}, {wshrpc.OfficeAgentStatus_Working, 1000}, {wshrpc.OfficeAgentStatus_NeedsYou, 1000}} {
+		builder.Status = step.status
+		now = now.Add(time.Second)
+		rs.moveClock(rs.run, now)
+		if rs.run.ActiveMs != step.want {
+			t.Fatalf("%s: %d ms, want %d", step.status, rs.run.ActiveMs, step.want)
+		}
+	}
+}

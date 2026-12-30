@@ -711,6 +711,11 @@ export function getHeadline(run: OfficeRun): string {
         }
         return t(isBlank(last.command) ? "The team has a question for you" : "The team asks to run a command");
     }
+    const working = isBlank(run.interrupted) ? (run.turns ?? []).filter((turn) => isWorkingTurn(run, turn)) : [];
+    if (working.length > 0 && working.every((turn) => getMember(run, turn.agentid)?.status === "needsyou")) {
+        const waiting = working.map((turn) => getSpeakerName(run, turn.agentid));
+        return t("Open the terminal of {0} to continue", joinNames(waiting));
+    }
     switch (run.stage) {
         case "queued":
             return t("Waiting for its turn");

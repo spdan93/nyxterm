@@ -1956,4 +1956,8 @@ export const OfficeTexts: Texts = {
         pt: "O plano renova {0}. O trabalho espera você até lá e depois disso.",
         es: "El plan se renueva {0}. El trabajo te espera hasta entonces y después.",
     },
+    "Open the terminal of {0} to continue": {
+        pt: "Abra o terminal de {0} para continuar",
+        es: "Abre la terminal de {0} para continuar",
+    },
 };

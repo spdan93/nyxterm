@@ -550,8 +550,23 @@ func (rs *runState) setProcs(agentId string, blockId string, procs map[int32]int
 	procBook.setOwned(blockId, rt.procs)
 }
 
+// isWaitingForUser is about what only the user can answer in a terminal, such as whether they trust the folder.
+func isWaitingForUser(run *wshrpc.OfficeRun) bool {
+	needsUser := false
+	for _, turn := range run.Turns {
+		if !isWorkingTurn(run, turn) {
+			continue
+		}
+		if getAgent(run, turn.AgentId).Status != wshrpc.OfficeAgentStatus_NeedsYou {
+			return false
+		}
+		needsUser = true
+	}
+	return needsUser
+}
+
 func (rs *runState) moveClock(run *wshrpc.OfficeRun, now time.Time) {
-	if isRunning(run) && !rs.meterTs.IsZero() {
+	if isRunning(run) && !isWaitingForUser(run) && !rs.meterTs.IsZero() {
 		// a computer that slept wasn't working
 		run.ActiveMs += max(min(now.Sub(rs.meterTs), maxMeterStep), 0).Milliseconds()
 	}
