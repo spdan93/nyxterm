@@ -1029,16 +1029,18 @@ const app = await _electron.launch({
   timeout: 60000,
 });
 const appLog = fs.createWriteStream(path.join(OutDir, "app.log"));
-app.process().stdout.pipe(appLog);
-app.process().stderr.pipe(appLog);
+// Playwright forgets the process once the app is closed
+const appProcess = app.process();
+appProcess.stdout.pipe(appLog);
+appProcess.stderr.pipe(appLog);
 let page = null;
 let failed = false;
 // app.close() asks nicely, and on Windows an app that doesn't answer would stay with everything that it started
 const killApp = () => {
-  if (process.platform !== "win32" || app.process().exitCode != null) {
+  if (process.platform !== "win32" || appProcess.exitCode != null) {
     return;
   }
-  spawnSync("taskkill", ["/PID", String(app.process().pid), "/T", "/F"], { stdio: "ignore", timeout: 10000 });
+  spawnSync("taskkill", ["/PID", String(appProcess.pid), "/T", "/F"], { stdio: "ignore", timeout: 10000 });
 };
 if (process.env.MAX_MINUTES) {
   setTimeout(
