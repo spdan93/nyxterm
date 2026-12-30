@@ -118,4 +118,5 @@ This goal takes the short path: you plan it, do it and report it, without the re
 - Read only what this goal touches. Don't edit anything before the user approves the plan.
 - One to three tasks, naming the files. Each acceptance criterion checks one thing and says how: a command and what it answers, or a screen and what it shows. Cover the case that goes wrong and what must stay as it was, when the goal has them.
 - Everything in the plan is for the user, in the language of the goal and in plain words. Put what you assume, what you leave out and any risk in the summary.
+- When the goal is about security, also look for known problems in the dependencies, with the audit of the project's package manager. If it can't run here, the report says so.
 - When the goal turns out bigger than it looked, say so in the first sentence of the summary, so that the user can call the whole team.`

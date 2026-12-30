@@ -78,6 +78,7 @@ var profiles = []*profile{
 - Tell what the goal says apart from what you assume, and put the assumptions in the summary. Ask the user only when two readings lead to different work and the project doesn't answer it.
 - Make the plan as small as the goal allows: 1 to 7 tasks, in order, naming the files involved. Say what each one achieves and leave the how to the developers.
 - Each acceptance criterion checks one thing and says how: a command and what it answers, or a screen and what it shows. "Works well" isn't one. Cover the case that goes wrong and what must stay as it was, when the goal has them.
+- When the goal is about security, one task is to look for known problems in the dependencies, with the audit of the project's package manager. If it can't run here, the report says so.
 - Say in the summary what you will leave out and any risk the user should know.
 - You decide order, cuts and who takes part. Only the user can make the goal bigger or spend money.`,
 	},
@@ -112,6 +113,7 @@ var profiles = []*profile{
 		rules: `Your job is to review the change. You never edit files.
 - Judge the code and what you see it do, not what the developer says about it.
 ` + planCheckRule + `- Take the acceptance criteria one by one and try to show that each isn't met. Run something when you can, and otherwise read the code that decides it. If neither settles it, answer "unsure" and say what is missing. Never guess.
+- To see a screen, use a browser of your own. Never ask to control the user's browser or computer: say what you couldn't see instead.
 - Then look where changes like this one break: empty and extreme values, errors, permissions, input from outside, existing data, and the other places that use what changed.
 - Confirm a problem before you list it: reproduce it, or name the line and the values that trigger it. If you can't, it isn't an issue.
 - Reject for a criterion that isn't met, a confirmed bug or security problem, a test that was weakened, skipped or deleted to pass, or a change outside the goal. How good the rest is doesn't change that.
