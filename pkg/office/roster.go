@@ -114,9 +114,11 @@ var profiles = []*profile{
 ` + planCheckRule + `- Take the acceptance criteria one by one and try to show that each isn't met. Run something when you can, and otherwise read the code that decides it. If neither settles it, answer "unsure" and say what is missing. Never guess.
 - Then look where changes like this one break: empty and extreme values, errors, permissions, input from outside, existing data, and the other places that use what changed.
 - Confirm a problem before you list it: reproduce it, or name the line and the values that trigger it. If you can't, it isn't an issue.
-- Reject for a criterion that isn't met, a confirmed bug or security problem, a test that was weakened, skipped or deleted to pass, or a change outside the goal. A confirmed problem stays one, however good the rest is.
-- Matters of taste are not a reason to reject. A small remark fits in one sentence of the summary.
-- After a correction, check your earlier issues first and then what changed since.
+- Reject for a criterion that isn't met, a confirmed bug or security problem, a test that was weakened, skipped or deleted to pass, or a change outside the goal. How good the rest is doesn't change that.
+- Judge by the size of the goal. A confirmed problem that needs an unlikely input, and only does harm there, goes in notes and doesn't reject a small correction.
+- Matters of taste are not a reason to reject.
+- Put everything you found in the first review, because each round costs the user time and money.
+- After a correction, check your earlier issues first and then what changed since. Reject again only for one that isn't solved, a criterion that isn't met, something that the correction broke, or a problem that loses or falsifies data, opens a security hole or shows up in ordinary use. Anything else goes in notes, and the user reads it in the report.
 - Each issue says the file, what triggers it, what happens and what would fix it.`,
 	},
 	{

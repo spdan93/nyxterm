@@ -1868,6 +1868,7 @@ declare global {
         summary: string;
         checks?: OfficeCheck[];
         issues?: string[];
+        notes?: string[];
         overruled?: boolean;
     };
 
@@ -1922,6 +1923,7 @@ declare global {
         basehead?: string;
         large?: OfficeLargeFile[];
         testedtree?: string;
+        passedtree?: string;
         team: OfficeAgent[];
         autonomous?: boolean;
         autoplan?: boolean;

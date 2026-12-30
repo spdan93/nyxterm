@@ -234,3 +234,43 @@ func TestTheClockWaitsForTheUser(t *testing.T) {
 		}
 	}
 }
+
+func TestTheVersionThatPassedCanBeTakenAtTheLimit(t *testing.T) {
+	ctx := context.Background()
+	rs := makeTestRun(t, wshrpc.OfficeStage_Building)
+	builder := getAgentByRole(rs.run, wshrpc.OfficeRole_Builder)
+	write := func(name string, text string) {
+		if err := os.WriteFile(filepath.Join(rs.run.Worktree, name), []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt", "works\n")
+	tree, err := snapshotTree(ctx, rs.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs.run.PassedTree, rs.run.TestedTree = tree, tree
+	rs.run.Reviews = []*wshrpc.OfficeReview{{Summary: "a rare case", Issues: []string{"rare"}}}
+	setTurn(rs, builder.Id)
+	write("a.txt", "half done\n")
+	write("b.txt", "half done\n")
+	rs.run.CostLimit = 1
+	builder.Usage = &wshrpc.OfficeUsage{CostUsd: 1}
+	if _, err := rs.userAction(rs.run, wshrpc.CommandOfficeActionData{Action: wshrpc.OfficeAction_Accept}); err == nil {
+		t.Fatal("taken while the team still works")
+	}
+	rs.tickMeter(time.Now())
+	rs.closing.Wait()
+	mustActLocked(t, rs, wshrpc.OfficeAction_Accept, "")(rs.epoch)
+	run := rs.snapshot()
+	if run.Stage != wshrpc.OfficeStage_Delivery || run.Interrupted != "" || len(run.Turns) > 0 || !run.Reviews[0].Overruled {
+		t.Fatalf("stage=%s interrupted=%q turns=%d", run.Stage, run.Interrupted, len(run.Turns))
+	}
+	if data, _ := os.ReadFile(filepath.Join(run.Worktree, "a.txt")); string(data) != "works\n" || fileExists(filepath.Join(run.Worktree, "b.txt")) {
+		t.Fatalf("a.txt=%q", data)
+	}
+	mustAct(t, rs, wshrpc.OfficeAction_Approve, "")(rs.epoch)
+	if run := rs.snapshot(); run.Stage != wshrpc.OfficeStage_Done || run.Commit == "" {
+		t.Fatalf("stage=%s interrupted=%q", run.Stage, run.Interrupted)
+	}
+}

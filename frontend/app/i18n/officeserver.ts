@@ -1062,4 +1062,12 @@ export const OfficeServerTexts: Texts = {
         pt: "isto é longo demais para mostrar aqui, então veja tudo no terminal antes de permitir",
         es: "esto es demasiado largo para mostrarlo aquí, así que míralo entero en la terminal antes de permitirlo",
     },
+    "Take the version that passed the tests.": {
+        pt: "Usar a versão que passou nos testes.",
+        es: "Usar la versión que pasó las pruebas.",
+    },
+    "Couldn't put back the version that passed the tests: {0}": {
+        pt: "Não consegui recuperar a versão que passou nos testes: {0}",
+        es: "No pude recuperar la versión que pasó las pruebas: {0}",
+    },
 };

@@ -324,6 +324,18 @@ func snapshotTree(ctx context.Context, run *wshrpc.OfficeRun) (string, error) {
 	return gitLine(ctx, run.Worktree, "write-tree")
 }
 
+// restoreTree makes the files the same as in a tree of an earlier round, and returns what it changes in the project.
+func restoreTree(ctx context.Context, run *wshrpc.OfficeRun, tree string) (string, error) {
+	// new files have to be known to Git, or they would stay
+	if _, err := snapshotTree(ctx, run); err != nil {
+		return "", err
+	}
+	if _, err := gitLine(ctx, run.Worktree, "read-tree", "--reset", "-u", tree); err != nil {
+		return "", err
+	}
+	return diffStat(ctx, run, tree)
+}
+
 func diffStat(ctx context.Context, run *wshrpc.OfficeRun, tree string) (string, error) {
 	ctx, cancelFn := context.WithTimeout(ctx, gitTimeout)
 	defer cancelFn()

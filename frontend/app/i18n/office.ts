@@ -1964,4 +1964,12 @@ export const OfficeTexts: Texts = {
         pt: "Isto é só o começo. Veja tudo no terminal antes de permitir.",
         es: "Esto es solo el principio. Míralo entero en la terminal antes de permitirlo.",
     },
+    "Take the version that passed the tests": {
+        pt: "Usar a versão que passou nos testes",
+        es: "Usar la versión que pasó las pruebas",
+    },
+    "A version that passed the tests is kept, although the work on it wasn't over.": {
+        pt: "Uma versão que passou nos testes está guardada, embora o trabalho nela não tivesse terminado.",
+        es: "Hay una versión guardada que pasó las pruebas, aunque el trabajo en ella no había terminado.",
+    },
 };

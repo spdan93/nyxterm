@@ -312,6 +312,7 @@ func (rs *runState) moveToNewBase(ctx context.Context, run *wshrpc.OfficeRun) ([
 	}
 	err = rs.update(-1, func(run *wshrpc.OfficeRun) (effect, error) {
 		run.BaseCommit, run.BaseHead, run.Large = newBase, head, large
+		run.PassedTree = ""
 		run.MergeParent = mergeParent
 		if repos != nil {
 			run.Repos = repos

@@ -352,6 +352,7 @@ func getOfficeTools(duties officeDuties) []map[string]any {
 				},
 			}},
 			"issues": list("What must be fixed: file, problem and fix. Required when not approved"),
+			"notes":  list("Confirmed problems that are too small to send the work back. The user reads them in the report"),
 		}))
 	}
 	if duties.canAdvise {

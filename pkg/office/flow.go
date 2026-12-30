@@ -395,7 +395,39 @@ func (rs *runState) runTests(epoch int) {
 		if stat == "" && len(changedLarge(run)) == 0 {
 			return rs.enterCorrection(run, wshrpc.OfficeRework_Empty, "Nothing was changed", "There are no changes in the project folder. Make sure you edit the files in your current folder."), nil
 		}
+		if len(run.Large) == 0 && !isGroup(run) {
+			run.PassedTree = tree
+		}
 		return rs.enterReviewing(run), nil
+	})
+}
+
+// canTakePassed is for a goal that ran out of money in the middle of a correction, when an earlier round already worked.
+func canTakePassed(run *wshrpc.OfficeRun) bool {
+	return run.Stopped == wshrpc.OfficeStopped_Limit && canMove(run.Stage, wshrpc.OfficeStage_Delivery) && run.PassedTree != "" && run.MergeParent == "" && !run.DocsOpen
+}
+
+// takePassed puts the last version that passed the tests back, without what the team was still changing.
+func (rs *runState) takePassed(epoch int) {
+	rs.closing.Wait()
+	ctx := context.Background()
+	run := rs.snapshot()
+	stat, err := restoreTree(ctx, run, run.PassedTree)
+	var findings []*wshrpc.OfficeFinding
+	if err == nil {
+		findings, _, err = inspectChange(ctx, run, run.PassedTree)
+	}
+	rs.update(epoch, func(run *wshrpc.OfficeRun) (effect, error) {
+		if err != nil {
+			addLog(run, fromOffice, logBad, fmt.Sprintf("Couldn't put back the version that passed the tests: %v", err))
+			return nil, nil
+		}
+		addLog(run, fromUser, logGood, "Take the version that passed the tests.")
+		run.TestedTree, run.DiffStat, run.Findings = run.PassedTree, stat, findings
+		overruleObjections(run)
+		run.AsItIs = true
+		run.Turns, run.Questions, run.Report = nil, nil, nil
+		return rs.skipReport(run), nil
 	})
 }
 
@@ -755,7 +787,7 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		return rs.startBring(run)
 	case action == wshrpc.OfficeAction_OpenPr:
 		return rs.startPr(run, data.Repo)
-	case overLimit(run) && action != wshrpc.OfficeAction_Decide && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
+	case overLimit(run) && action != wshrpc.OfficeAction_Decide && action != wshrpc.OfficeAction_Accept && !(action == wshrpc.OfficeAction_Approve && run.Stage == wshrpc.OfficeStage_Delivery):
 		return nil, fmt.Errorf("this goal reached its cost limit. Raise the limit to go on")
 	case action == wshrpc.OfficeAction_CatchUp:
 		return rs.startCatchUp(run)
@@ -826,6 +858,8 @@ func (rs *runState) userAction(run *wshrpc.OfficeRun, data wshrpc.CommandOfficeA
 		overruleObjections(run)
 		run.AsItIs = true
 		return rs.enterReporting(run), nil
+	case action == wshrpc.OfficeAction_Accept && canTakePassed(run):
+		return rs.takePassed, nil
 	case action == wshrpc.OfficeAction_Wait && run.Concern != nil:
 		rs.waitLonger(run)
 		return nil, nil
@@ -1211,6 +1245,7 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 			plan.TestCmd, plan.SetupCmd = firstLine(args.TestCmd, maxCommandLen), firstLine(args.SetupCmd, maxCommandLen)
 		}
 		run.Plan, run.Parts, run.PlanChanges = plan, nil, nil
+		run.PassedTree = ""
 		if err := askForParts(run, agentId, args); err != nil {
 			return "", nil, err
 		}
@@ -1235,7 +1270,7 @@ func (rs *runState) handleTool(run *wshrpc.OfficeRun, agentId string, tool strin
 		if run.DocsCheck {
 			return rs.submitDocsReview(run, agentId, args)
 		}
-		review := &wshrpc.OfficeReview{Attempt: run.Attempt, Approved: *args.Approved, Summary: args.Summary, Issues: cleanList(args.Issues)}
+		review := &wshrpc.OfficeReview{Attempt: run.Attempt, Approved: *args.Approved, Summary: args.Summary, Issues: cleanList(args.Issues), Notes: cleanList(args.Notes)}
 		if !review.Approved && len(review.Issues) == 0 {
 			return "", nil, fmt.Errorf("list at least one issue when you don't approve")
 		}

@@ -68,6 +68,14 @@ func (rs *runState) submitReport(run *wshrpc.OfficeRun, agentId string, args too
 	return "Report received. The user is reading it and may write to you." + endTurnNote, nil, nil
 }
 
+func listReviewNotes(run *wshrpc.OfficeRun) []string {
+	var rtn []string
+	for _, review := range run.Reviews {
+		rtn = append(rtn, review.Notes...)
+	}
+	return rtn
+}
+
 func makeReportSections(run *wshrpc.OfficeRun) []string {
 	sections := makeChangeSections(run)
 	if len(run.Reviews) > 0 {
@@ -77,6 +85,9 @@ func makeReportSections(run *wshrpc.OfficeRun) []string {
 			items = append(items, fmt.Sprintf("Criterion %d: %s. %s", check.Criterion, check.Result, check.Evidence))
 		}
 		sections = append(sections, "# What the reviewer found\n"+bulletList(items))
+		if notes := listReviewNotes(run); len(notes) > 0 {
+			sections = append(sections, "# Small problems that the reviewer left for the user. Each one goes in \"open\", unless it was solved\n"+bulletList(notes))
+		}
 	}
 	if getReviewer(run) == nil {
 		sections = append(sections, "# Nobody checked the criteria\nThe user does. Say so in \"open\", and put in \"try\" how to check each one.")

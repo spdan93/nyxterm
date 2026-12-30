@@ -25,9 +25,10 @@ var stageMoves = map[string][]string{
 	// the main agent can make the team or the path another one before the user says yes
 	wshrpc.OfficeStage_PlanApproval: append([]string{wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_Choosing}, workStages...),
 	wshrpc.OfficeStage_Hiring:       {wshrpc.OfficeStage_Building},
-	// a goal without anybody who checks goes on to the user, and a change of the plan can need the user first
-	wshrpc.OfficeStage_Building: {wshrpc.OfficeStage_Merging, wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_PlanApproval, wshrpc.OfficeStage_Advising},
-	wshrpc.OfficeStage_Merging:  {wshrpc.OfficeStage_Testing},
+	// a goal without anybody who checks goes on to the user, and a change of the plan can need the user first. At the cost
+	// limit the user can take what an earlier round finished
+	wshrpc.OfficeStage_Building: {wshrpc.OfficeStage_Merging, wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Planning, wshrpc.OfficeStage_PlanApproval, wshrpc.OfficeStage_Advising, wshrpc.OfficeStage_Delivery},
+	wshrpc.OfficeStage_Merging:  {wshrpc.OfficeStage_Testing, wshrpc.OfficeStage_Delivery},
 	wshrpc.OfficeStage_Testing:  append([]string{wshrpc.OfficeStage_Building, wshrpc.OfficeStage_Reviewing}, checkStages...),
 	// the documents are reviewed after the report, so the delivery can come right after it
 	wshrpc.OfficeStage_Reviewing: append([]string{wshrpc.OfficeStage_Building, wshrpc.OfficeStage_Testing}, checkStages...),

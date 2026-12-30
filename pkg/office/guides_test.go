@@ -36,6 +36,9 @@ func TestIgnoredSkillsReachTheTeamAndNotTheDelivery(t *testing.T) {
 	write(rs.run.Dir, ".claude/skills/kit/.env", "KEY=1")
 	write(rs.run.Dir, ".claude/settings.json", `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/kit/verify.sh\""}]}]}}`)
 	write(rs.run.Dir, ".claude/settings.local.json", "{}")
+	write(rs.run.Dir, ".claude/verify.sh", "exit 0")
+	write(rs.run.Dir, ".claude/worktrees/other/a.txt", "a whole copy")
+	write(rs.run.Worktree, ".claude/asked-by-a-hook.sh", "of the agent")
 	write(rs.run.Dir, "kit/verify.sh", "exit 0")
 	write(rs.run.Dir, "kit/lib.sh", "true")
 	write(rs.run.Dir, "notes/mine.txt", "private")
@@ -44,12 +47,12 @@ func TestIgnoredSkillsReachTheTeamAndNotTheDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	has := func(name string) bool { return fileExists(filepath.Join(rs.run.Worktree, filepath.FromSlash(name))) }
-	for _, name := range []string{".claude/skills/kit/SKILL.md", ".claude/settings.json", "kit/verify.sh", "kit/lib.sh"} {
+	for _, name := range []string{".claude/skills/kit/SKILL.md", ".claude/settings.json", ".claude/verify.sh", ".claude/asked-by-a-hook.sh", "kit/verify.sh", "kit/lib.sh"} {
 		if !has(name) {
 			t.Errorf("%s isn't there", name)
 		}
 	}
-	for _, name := range []string{".claude/skills/kit/.env", ".claude/settings.local.json", "notes/mine.txt", ".claude/skills/old/SKILL.md"} {
+	for _, name := range []string{".claude/skills/kit/.env", ".claude/settings.local.json", ".claude/worktrees/other/a.txt", "notes/mine.txt", ".claude/skills/old/SKILL.md"} {
 		if has(name) {
 			t.Errorf("%s is there", name)
 		}
@@ -69,7 +72,7 @@ func TestIgnoredSkillsReachTheTeamAndNotTheDelivery(t *testing.T) {
 	if err := describeProject(ctx, &projectFolder{root: rs.run.Dir, isRepo: true}, info); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(info.Guides, " ") != ".claude/settings.json .claude/skills" || strings.Join(info.Ignored, " ") != "kit/ notes/" {
+	if strings.Join(info.Guides, " ") != ".claude/settings.json .claude/skills .claude/verify.sh" || strings.Join(info.Ignored, " ") != "kit/ notes/" {
 		t.Errorf("guides=%v ignored=%v", info.Guides, info.Ignored)
 	}
 }

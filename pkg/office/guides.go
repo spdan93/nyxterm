@@ -33,6 +33,15 @@ var skillDirs = []string{".claude/skills", ".agents/skills"}
 var guidePaths = append([]string{"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/rules", ".claude/settings.json", ".claude/hooks",
 	".claude/commands", ".claude/agents", ".claude/output-styles", ".mcp.json", ".codex", ".opencode", "opencode.json", "opencode.jsonc"}, skillDirs...)
 
+const claudeDir = ".claude"
+
+// isOwnGuide is about a file right inside .claude, such as a script that a hook of the user's account looks for in every
+// project. Folders there can be anything, even whole copies of the project, so only the known ones come along.
+func isOwnGuide(name string, dir string) bool {
+	base := path.Base(name)
+	return path.Dir(name) == dir && !strings.HasPrefix(base, ".") && base != "settings.local.json" && path.Ext(base) != ".lock"
+}
+
 // a file in the command of a hook, with what stands for the project's folder
 var hookFileRe = regexp.MustCompile(`(?:\$\{?CLAUDE_PROJECT_DIR\}?"?/|\./|(?:^|[\s"'=]))((?:[\w.@-]+/)*[\w.@-]+\.\w+)`)
 
@@ -77,8 +86,12 @@ func listGuides(ctx context.Context, root string, subDir string, hookFiles []str
 			specs = append(specs, path.Join(subDir, name))
 		}
 	}
+	ownDirs := []string{claudeDir}
+	if subDir != "" && subDir != "." {
+		ownDirs = append(ownDirs, path.Join(subDir, claudeDir))
+	}
 	args := []string{"--literal-pathspecs", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--full-name", "--"}
-	names, err := listGitFiles(ctx, root, append(args, specs...)...)
+	names, err := listGitFiles(ctx, root, append(append(args, specs...), ownDirs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -91,6 +104,9 @@ func listGuides(ctx context.Context, root string, subDir string, hookFiles []str
 			if name == spec || strings.HasPrefix(name, spec+"/") {
 				rtn[spec] = append(rtn[spec], name)
 			}
+		}
+		if slices.ContainsFunc(ownDirs, func(dir string) bool { return isOwnGuide(name, dir) }) && !slices.Contains(specs, name) {
+			rtn[name] = append(rtn[name], name)
 		}
 	}
 	return rtn, nil
@@ -112,8 +128,12 @@ func placeGuides(ctx context.Context, run *wshrpc.OfficeRun) error {
 	if err != nil {
 		return err
 	}
-	for _, names := range old {
+	for spec, names := range old {
 		for _, name := range names {
+			if path.Base(path.Dir(spec)) == claudeDir && !slices.Contains(guidePaths, spec) && !fileExists(filepath.Join(run.Dir, filepath.FromSlash(name))) {
+				// the agent may have written it because a hook asked for it
+				continue
+			}
 			if !hasLinkedParent(run.Worktree, name) {
 				os.Remove(filepath.Join(run.Worktree, filepath.FromSlash(name)))
 			}

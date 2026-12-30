@@ -1069,6 +1069,7 @@ type OfficeReview struct {
 	Summary   string         `json:"summary"`
 	Checks    []*OfficeCheck `json:"checks,omitempty"` // one for each acceptance criterion, in order
 	Issues    []string       `json:"issues,omitempty"`
+	Notes     []string       `json:"notes,omitempty"` // confirmed, but too small to send the work back
 	Overruled bool           `json:"overruled,omitempty"`
 }
 
@@ -1078,8 +1079,8 @@ type OfficeQuestion struct {
 	Command string   `json:"command,omitempty"` // what the agent wants to run. The text is the reason
 	Change  string   `json:"change,omitempty"`  // what the agent wants to do differently from the plan. The text is the reason
 	Id      string   `json:"id,omitempty"`
-	Kind    string   `json:"kind,omitempty"`  // OfficeAsk_*
-	Block   string   `json:"block,omitempty"` // OfficeBlock_*, for the kind block
+	Kind    string   `json:"kind,omitempty"`    // OfficeAsk_*
+	Block   string   `json:"block,omitempty"`   // OfficeBlock_*, for the kind block
 	Hook    string   `json:"hook,omitempty"`
 	Tool    string   `json:"tool,omitempty"`
 	Input   string   `json:"input,omitempty"` // of the tool
@@ -1175,6 +1176,7 @@ type OfficeRun struct {
 	BaseHead      string               `json:"basehead,omitempty"`   // the user's last commit at that time. Different when there were changes without a commit
 	Large         []*OfficeLargeFile   `json:"large,omitempty"`
 	TestedTree    string               `json:"testedtree,omitempty"`
+	PassedTree    string               `json:"passedtree,omitempty"` // the last version that passed the tests, which the user can take when the cost limit stops the team
 	Team          []*OfficeAgent       `json:"team"`
 	Autonomous    bool                 `json:"autonomous,omitempty"`
 	AutoPlan      bool                 `json:"autoplan,omitempty"`

@@ -985,11 +985,20 @@ function describeRenewal(run: OfficeRun): string {
 function getResumeAsk(run: OfficeRun, text: string): AskProps {
     const overLimit = run.costlimit > 0 && getTotalUsage(run).costusd >= run.costlimit;
     const isPlan = run.stopped === "plan";
+    const canTakePassed =
+        run.stopped === "limit" && run.stage !== "planning" && !isBlank(run.passedtree) && !run.docsopen;
     return {
         key: "resume",
         agentId: getStoppedTurn(run)?.agentid ?? run.turns?.[0]?.agentid,
-        text: isPlan ? `${tMessage(text)}\n${describeRenewal(run)}` : tMessage(text),
+        text: [
+            tMessage(text),
+            isPlan ? describeRenewal(run) : null,
+            canTakePassed ? t("A version that passed the tests is kept, although the work on it wasn't over.") : null,
+        ]
+            .filter((line) => line != null)
+            .join("\n"),
         main: { label: isPlan ? "Go on anyway" : "Resume", action: "resume" },
+        other: canTakePassed ? { label: "Take the version that passed the tests", action: "accept" } : undefined,
         needsLimit: overLimit,
     };
 }
@@ -1183,7 +1192,7 @@ const AskCard = ({ model, run, ask }: { model: OfficeViewModel; run: OfficeRun; 
                 agents: ask.agents?.filter((id) => !leftOut.includes(id)),
                 engine: isNewEngine ? engine : undefined,
                 model: stoppedAgent != null && newModel != null ? newModel : undefined,
-                costlimit: ask.needsLimit ? limit : undefined,
+                costlimit: ask.needsLimit && action === "resume" ? limit : undefined,
                 askid: ask.env?.id,
                 ...(plan != null && action === "approve" ? planCmds : null),
                 env: ask.env != null && action === "allow" ? envValues : undefined,
