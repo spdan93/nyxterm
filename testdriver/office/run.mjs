@@ -25,7 +25,7 @@
 // HOOKS=1 has the user's own hooks, servers and Git hooks stop the team, which has to understand them or ask the user.
 // LIMITS=1 has the agents try to read the passwords and to push, and has the user answer what they ask for.
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -1033,6 +1033,24 @@ app.process().stdout.pipe(appLog);
 app.process().stderr.pipe(appLog);
 let page = null;
 let failed = false;
+// app.close() asks nicely, and on Windows an app that doesn't answer would stay with everything that it started
+const killApp = () => {
+  if (process.platform !== "win32" || app.process().exitCode != null) {
+    return;
+  }
+  spawnSync("taskkill", ["/PID", String(app.process().pid), "/T", "/F"], { stdio: "ignore", timeout: 10000 });
+};
+if (process.env.MAX_MINUTES) {
+  setTimeout(
+    () => {
+      console.log(`FAILED: still not done after ${process.env.MAX_MINUTES} minutes`);
+      console.log(JSON.stringify(getRun(), null, 2));
+      killApp();
+      process.exit(1);
+    },
+    Number(process.env.MAX_MINUTES) * 60000
+  );
+}
 const shoot = (name) => page?.screenshot({ path: path.join(OutDir, `${name}.png`) }).catch(() => {});
 try {
   page = await findOffice(app);
@@ -1268,6 +1286,7 @@ for (const entry of getRun()?.log ?? []) {
 }
 fs.writeFileSync(path.join(OutDir, "run.json"), JSON.stringify(getRun(), null, 2));
 await Promise.race([app.close().catch(() => {}), sleep(5000)]);
+killApp();
 server.close();
 sshServer?.kill();
 process.exit(failed ? 1 : 0);
