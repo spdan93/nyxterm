@@ -34,6 +34,12 @@ const waveDirName = `${waveDirNamePrefix}${waveDirNameSuffix ? `-${waveDirNameSu
 const paths = envPaths("nyxterm", { suffix: waveDirNameSuffix });
 
 app.setName(isDev ? "NyxTerm (Dev)" : "NyxTerm");
+// Electron allows one app per folder, so a second one with its own data, as in a test, needs its own folder for this too
+if (isDev && process.env.NYXTERM_DATA_HOME) {
+    const electronDir = path.join(process.env.NYXTERM_DATA_HOME, "electron");
+    mkdirSync(electronDir, { recursive: true });
+    app.setPath("userData", electronDir);
+}
 const unamePlatform = process.platform;
 const unameArch: string = process.arch;
 keyutil.setKeyUtilPlatform(unamePlatform);
