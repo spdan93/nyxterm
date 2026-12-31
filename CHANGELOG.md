@@ -2,6 +2,12 @@
 
 Each `## [version]` section becomes the notes of the GitHub release for that tag.
 
+## [1.0.1] - 2026-12-31
+
+- Grouped terminals: a terminal hidden behind another one no longer keeps drawing its frames on top of each other.
+- macOS: NyxTerm no longer comes to the front when a tab finishes loading while you work in another app.
+- Closing a block while its program is still starting now stops that program, instead of leaving it running in the background.
+
 ## [1.0.0] - 2026-12-17
 
 - First stable release.
