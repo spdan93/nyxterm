@@ -519,6 +519,10 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 		bc.ProcStatus = Status_Running
 		return true
 	})
+	if getController(bc.BlockId) != Controller(bc) {
+		// the block was closed while its process was starting, so nobody else would stop it
+		shellProc.Close()
+	}
 	return shellProc, nil
 }
 
